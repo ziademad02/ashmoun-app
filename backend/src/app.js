@@ -5,6 +5,7 @@ const auth = require('./auth');
 const db = require('./db');
 const { searchAll } = require('./search');
 const { createRateLimiter } = require('./rateLimit');
+const { sendPrivacy } = require('./privacy');
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
@@ -39,6 +40,8 @@ app.use((err, req, res, next) => {
   }
   return next(err);
 });
+// صفحة عامة لمتاجر التطبيقات والمستخدمين، من غير تسجيل دخول أو قاعدة بيانات.
+app.get('/privacy', sendPrivacy);
 app.use(db.middleware);
 app.use(auth.attachUser);
 const loginLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
