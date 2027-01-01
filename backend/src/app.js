@@ -14,7 +14,7 @@ app.get('/api/shops/:id/reviews', wrap(req=>store.reviews.filter(r=>r.shopId===N
 app.post('/api/shops/:id/reviews', wrap(req=>store.addReview(req.params.id,req.body)));
 app.get('/api/orders', wrap(req=>req.query.status?store.orders.filter(o=>o.status===req.query.status):store.orders));
 app.post('/api/orders', wrap(req=>store.createOrder(req.body,percent())));
-app.patch('/api/orders/:id/status', wrap(req=>store.setOrderStatus(req.params.id,req.body.status,req.body.total,percent())));
+app.patch('/api/orders/:id/status', wrap(req=>store.setOrderStatus(req.params.id,req.body.status,req.body.total,percent(),req.body.rejectReason)));
 app.post('/api/orders/:id/location', wrap(req=>{store.locations[req.params.id]={lat:req.body.lat,lng:req.body.lng,at:new Date().toISOString()};return store.locations[req.params.id];}));
 app.get('/api/orders/:id/location', wrap(req=>store.locations[req.params.id]||null));
 app.get('/api/admin/summary', wrap(()=>store.adminSummary()));
