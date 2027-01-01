@@ -471,7 +471,7 @@ class _HomeScreenState extends State<HomeScreen> {
           _reloadShops();
         }),
         child: SizedBox(
-          height: 98,
+          height: 118,
           child: Row(
             children: [
               Expanded(
@@ -534,7 +534,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               SizedBox(
                 width: MediaQuery.sizeOf(context).width < 360 ? 76 : 96,
-                height: 98,
+                height: 118,
                 child: Image.network(
                   'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=500&q=70',
                   fit: BoxFit.cover,
