@@ -5,15 +5,15 @@ import 'models.dart';
 Map<String, dynamic> _cat(int id, String name, String icon, bool delivery) =>
     {'id': id, 'name': name, 'icon': icon, 'delivery': delivery};
 
-final demoCategories = <Category>[
-  Category.fromJson(_cat(1, 'سوبر ماركت', 'cart', true)),
-  Category.fromJson(_cat(2, 'صيدلية', 'pharmacy', true)),
-  Category.fromJson(_cat(3, 'مطاعم', 'restaurant', true)),
-  Category.fromJson(_cat(4, 'رياضة وجيم', 'gym', false)),
-  Category.fromJson(_cat(5, 'حلاقة وتجميل', 'barber', false)),
-  Category.fromJson(_cat(6, 'سباكة', 'plumber', false)),
-  Category.fromJson(_cat(7, 'كهرباء', 'electrician', false)),
-  Category.fromJson(_cat(8, 'تدريب وكورسات', 'training', false)),
+final demoCategories = <ShopCategory>[
+  ShopCategory.fromJson(_cat(1, 'سوبر ماركت', 'cart', true)),
+  ShopCategory.fromJson(_cat(2, 'صيدلية', 'pharmacy', true)),
+  ShopCategory.fromJson(_cat(3, 'مطاعم', 'restaurant', true)),
+  ShopCategory.fromJson(_cat(4, 'رياضة وجيم', 'gym', false)),
+  ShopCategory.fromJson(_cat(5, 'حلاقة وتجميل', 'barber', false)),
+  ShopCategory.fromJson(_cat(6, 'سباكة', 'plumber', false)),
+  ShopCategory.fromJson(_cat(7, 'كهرباء', 'electrician', false)),
+  ShopCategory.fromJson(_cat(8, 'تدريب وكورسات', 'training', false)),
 ];
 
 Map<String, dynamic> _shop(

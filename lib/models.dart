@@ -1,12 +1,12 @@
 double _num(dynamic v) => v == null ? 0 : (v as num).toDouble();
 bool _bool(dynamic v) => v == true || v == 1;
 
-class Category {
+class ShopCategory {
   final int id;
   final String name;
   final String icon;
   final bool delivery; // true: توصيل، false: حجز/استفسار فقط
-  Category.fromJson(Map<String, dynamic> j)
+  ShopCategory.fromJson(Map<String, dynamic> j)
       : id = j['id'],
         name = j['name'],
         icon = j['icon'] ?? 'shop',

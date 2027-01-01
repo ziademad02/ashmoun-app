@@ -54,10 +54,10 @@ class Api {
             headers: {'Content-Type': 'application/json'}, body: jsonEncode(b)),
       );
 
-  static Future<List<Category>> categories() async {
+  static Future<List<ShopCategory>> categories() async {
     try {
       return (await _get('/categories') as List)
-          .map((e) => Category.fromJson(e))
+          .map((e) => ShopCategory.fromJson(e))
           .toList();
     } catch (_) {
       demoMode.value = true;

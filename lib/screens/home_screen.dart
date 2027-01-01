@@ -15,7 +15,7 @@ class _HomeScreenState extends State<HomeScreen> {
   int? categoryId;
   bool topRated = false;
   String query = '';
-  late Future<List<Category>> _categories;
+  late Future<List<ShopCategory>> _categories;
   late Future<List<Shop>> _shops;
 
   @override
@@ -89,7 +89,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
-                  color: Colors.white14,
+                  color: Colors.white.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(color: Colors.white24),
                 ),
@@ -174,7 +174,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _categoryGrid() {
-    return FutureBuilder<List<Category>>(
+    return FutureBuilder<List<ShopCategory>>(
       future: _categories,
       builder: (context, snap) {
         if (snap.hasError) {
@@ -225,7 +225,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         width: 42,
                         height: 42,
                         decoration: BoxDecoration(
-                          color: selected ? Colors.white14 : kGreenSoft,
+                          color: selected ? Colors.white.withValues(alpha: 0.14) : kGreenSoft,
                           shape: BoxShape.circle,
                         ),
                         child: Icon(
@@ -274,11 +274,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _shopList() {
-    return FutureBuilder<List<Category>>(
+    return FutureBuilder<List<ShopCategory>>(
       future: _categories,
       builder: (context, catSnap) {
         final iconKeys = {
-          for (final c in catSnap.data ?? <Category>[]) c.id: c.icon
+          for (final c in catSnap.data ?? <ShopCategory>[]) c.id: c.icon
         };
         return FutureBuilder<List<Shop>>(
           future: _shops,
