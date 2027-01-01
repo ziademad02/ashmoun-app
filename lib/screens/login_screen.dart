@@ -172,6 +172,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     height: 128,
                     width: double.infinity,
                     fit: BoxFit.cover,
+                    cacheWidth: 900,
                     errorBuilder: (_, __, ___) => Container(
                       height: 128,
                       decoration: const BoxDecoration(

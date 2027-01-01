@@ -334,7 +334,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_searching && _results == null) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 28),
-        child: Center(child: CircularProgressIndicator()),
+        child: Center(child: AshmounLoader(compact: true, message: 'بندور لك عليها...')),
       );
     }
     final results = _results;
@@ -538,6 +538,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Image.network(
                   'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=500&q=70',
                   fit: BoxFit.cover,
+                  cacheWidth: 360,
                   errorBuilder: (_, __, ___) => const ColoredBox(
                     color: kGreenDark,
                     child: Icon(Icons.fastfood_outlined,
@@ -559,7 +560,16 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (context, snap) {
         if (!snap.hasData) {
           return const SizedBox(
-              height: 112, child: Center(child: CircularProgressIndicator()));
+              height: 112,
+              child: Row(children: [
+                ShimmerBox(width: 74, height: 112, radius: 18),
+                SizedBox(width: 10),
+                ShimmerBox(width: 74, height: 112, radius: 18),
+                SizedBox(width: 10),
+                ShimmerBox(width: 74, height: 112, radius: 18),
+                SizedBox(width: 10),
+                ShimmerBox(width: 74, height: 112, radius: 18),
+              ]));
         }
         final items = <({int? id, String name, String icon, bool? delivery, String? image})>[
           (id: null, name: 'الكل', icon: 'shop', delivery: null, image: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=700&q=70'),
@@ -772,10 +782,7 @@ class _HomeScreenState extends State<HomeScreen> {
           future: _shops,
           builder: (context, snap) {
             if (!snap.hasData) {
-              return const Padding(
-                padding: EdgeInsets.only(top: 32),
-                child: Center(child: CircularProgressIndicator()),
-              );
+              return const SkeletonList(message: 'بنجيب المحلات...');
             }
             final shops = snap.data!
                 .where((s) =>

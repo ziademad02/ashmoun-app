@@ -120,12 +120,16 @@ class OrderItem {
   final double price;
   final int quantity;
   final double lineTotal;
+  final String? imageUrl;
   OrderItem.fromJson(Map<String, dynamic> j)
       : productId = j['productId'] ?? 0,
         name = j['name'] ?? '',
         price = _num(j['price']),
         quantity = j['quantity'] ?? 1,
-        lineTotal = _num(j['lineTotal']);
+        lineTotal = _num(j['lineTotal']) == 0
+            ? _num(j['price']) * ((j['quantity'] ?? 1) as num)
+            : _num(j['lineTotal']),
+        imageUrl = j['imageUrl'];
 }
 
 class Order {
@@ -209,7 +213,7 @@ class Order {
       'createdAt': createdAt,
       'items': items.map((i) => {
             'productId': i.productId, 'name': i.name, 'price': i.price,
-            'quantity': i.quantity, 'lineTotal': i.lineTotal,
+            'quantity': i.quantity, 'lineTotal': i.lineTotal, 'imageUrl': i.imageUrl,
           }).toList(),
       'note': note, 'text': text,
       'status': status ?? this.status,

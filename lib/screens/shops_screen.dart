@@ -122,10 +122,7 @@ class _ShopsScreenState extends State<ShopsScreen> {
           future: _shops,
           builder: (context, snap) {
             if (!snap.hasData) {
-              return const Padding(
-                padding: EdgeInsets.only(top: 48),
-                child: Center(child: CircularProgressIndicator()),
-              );
+return const SkeletonList(message: 'بنجيب المحلات...');
             }
             final shops = snap.data!.where((s) {
               final matchesQuery = query.isEmpty ||

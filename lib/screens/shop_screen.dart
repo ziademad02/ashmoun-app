@@ -329,10 +329,7 @@ class _ShopScreenState extends State<ShopScreen> {
       future: _products,
       builder: (context, snap) {
         if (!snap.hasData) {
-          return const Padding(
-            padding: EdgeInsets.all(36),
-            child: Center(child: CircularProgressIndicator()),
-          );
+return const SkeletonList(message: 'بنجيب منتجات المحل...');
         }
         _loaded = [...snap.data!];
         // منتج البحث أول واحد عشان عين العميل توصله من غير ما يدور.
@@ -407,6 +404,7 @@ class _ShopScreenState extends State<ShopScreen> {
                     Image.network(
                       p.imageUrl!,
                       fit: BoxFit.cover,
+                      cacheWidth: 480,
                       errorBuilder: (_, __, ___) => _thumbFallback(),
                     )
                   else
@@ -552,7 +550,7 @@ class _ShopScreenState extends State<ShopScreen> {
         if (!snap.hasData) {
           return const Padding(
             padding: EdgeInsets.all(24),
-            child: Center(child: CircularProgressIndicator()),
+            child: Center(child: AshmounLoader(compact: true, message: 'بنجيب التقييمات...')),
           );
         }
         if (snap.data!.isEmpty) {

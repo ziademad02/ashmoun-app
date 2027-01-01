@@ -18,7 +18,7 @@ const CREATE_TABLES = [
   `CREATE TABLE IF NOT EXISTS products (id INT PRIMARY KEY, shop_id INT, name VARCHAR(200), price DECIMAL(10,2), image_url TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(shop_id))`,
   `CREATE TABLE IF NOT EXISTS reviews (id INT PRIMARY KEY, shop_id INT, customer_name VARCHAR(100), stars INT, comment TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(shop_id))`,
   `CREATE TABLE IF NOT EXISTS orders (id INT PRIMARY KEY, shop_id INT, shop_name VARCHAR(200), shop_phone VARCHAR(30), type VARCHAR(20) DEFAULT 'order', delivery TINYINT DEFAULT 1, customer_name VARCHAR(100), customer_phone VARCHAR(30), address TEXT, location_name TEXT, customer_lat DOUBLE NULL, customer_lng DOUBLE NULL, shop_lat DOUBLE NULL, shop_lng DOUBLE NULL, order_text TEXT, note TEXT, status VARCHAR(30) DEFAULT 'pending', reject_reason VARCHAR(30) NULL, total DECIMAL(10,2) NULL, commission DECIMAL(10,2) DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(shop_id), INDEX(status))`,
-  `CREATE TABLE IF NOT EXISTS order_items (id INT AUTO_INCREMENT PRIMARY KEY, order_id INT, product_id INT, product_name VARCHAR(200), price DECIMAL(10,2), quantity INT, line_total DECIMAL(10,2), INDEX(order_id))`,
+  `CREATE TABLE IF NOT EXISTS order_items (id INT AUTO_INCREMENT PRIMARY KEY, order_id INT, product_id INT, product_name VARCHAR(200), price DECIMAL(10,2), quantity INT, line_total DECIMAL(10,2), image_url TEXT, INDEX(order_id))`,
   `CREATE TABLE IF NOT EXISTS order_locations (order_id INT PRIMARY KEY, lat DOUBLE, lng DOUBLE, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)`,
 ];
 
@@ -70,8 +70,8 @@ async function upsertAll(p) {
     await p.query('DELETE FROM order_items WHERE order_id=?', [o.id]);
     for (const item of o.items || []) {
       await p.query(
-        'INSERT INTO order_items (order_id,product_id,product_name,price,quantity,line_total) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE product_name=VALUES(product_name),price=VALUES(price),quantity=VALUES(quantity),line_total=VALUES(line_total)',
-        [o.id, item.productId, item.name, item.price, item.quantity, item.lineTotal]);
+        'INSERT INTO order_items (order_id,product_id,product_name,price,quantity,line_total,image_url) VALUES (?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE product_name=VALUES(product_name),price=VALUES(price),quantity=VALUES(quantity),line_total=VALUES(line_total),image_url=VALUES(image_url)',
+        [o.id, item.productId, item.name, item.price, item.quantity, item.lineTotal, item.imageUrl || null]);
     }
   }
   for (const [orderId, loc] of Object.entries(store.locations)) {
@@ -132,7 +132,7 @@ async function loadAll(p) {
     // إزالة أي تكرار قديم في order_items (سباق كتابة بين نسخ serverless).
     items: [...new Map(items.filter((i) => i.order_id === o.id).map((i) => [i.product_id, {
       productId: i.product_id, name: i.product_name, price: Number(i.price),
-      quantity: i.quantity, lineTotal: Number(i.line_total),
+      quantity: i.quantity, lineTotal: Number(i.line_total), imageUrl: i.image_url || (store.products.find((pr) => pr.id === i.product_id) || {}).imageUrl || null,
     }])).values()],
     status: o.status, rejectReason: o.reject_reason,
     total: num(o.total), commission: Number(o.commission || 0),
@@ -179,6 +179,7 @@ async function init(options = {}) {
         // حذف صفوف order_items المكررة ثم منع تكرارها مستقبلًا.
         'DELETE oi FROM order_items oi JOIN order_items keep ON oi.order_id=keep.order_id AND oi.product_id=keep.product_id AND oi.id>keep.id',
         'ALTER TABLE order_items ADD UNIQUE KEY uniq_order_product (order_id, product_id)',
+        'ALTER TABLE order_items ADD COLUMN image_url TEXT',
       ]) { try { await pool.query(sql); } catch (_) {} }
       const loaded = await loadAll(pool);
       if (!loaded) await upsertAll(pool); // بذرة أول مرة
@@ -250,7 +251,7 @@ async function refreshOrders() {
       text: o.order_text || '', note: o.note || '',
       items: [...new Map(items.filter((i) => i.order_id === o.id).map((i) => [i.product_id, {
         productId: i.product_id, name: i.product_name, price: Number(i.price),
-        quantity: i.quantity, lineTotal: Number(i.line_total),
+        quantity: i.quantity, lineTotal: Number(i.line_total), imageUrl: i.image_url || (store.products.find((pr) => pr.id === i.product_id) || {}).imageUrl || null,
       }])).values()],
       status: o.status, rejectReason: o.reject_reason,
       total: num(o.total), commission: Number(o.commission || 0),

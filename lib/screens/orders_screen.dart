@@ -46,28 +46,31 @@ class _State extends State<OrdersScreen> {
             );
           }
           if (!snap.hasData) {
-            return const Center(child: CircularProgressIndicator());
+            return const SkeletonList(message: 'بنجيب طلباتك...');
           }
           final orders = snap.data!;
-          return ListView(
+          return ListView.builder(
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
-            children: [
-              const SectionTitle(
-                title: 'طلباتي',
-                subtitle: 'تابع طلبات التوصيل من الصيدليات والمطاعم والسوبر ماركت',
-              ),
-              if (orders.isEmpty)
-                const EmptyState(
+            itemCount: orders.isEmpty ? 2 : orders.length + 1,
+            itemBuilder: (_, i) {
+              if (i == 0) {
+                return const SectionTitle(
+                  title: 'طلباتي',
+                  subtitle: 'تابع طلبات التوصيل من الصيدليات والمطاعم والسوبر ماركت',
+                );
+              }
+              if (orders.isEmpty) {
+                return const EmptyState(
                   icon: Icons.receipt_long_outlined,
                   title: 'لا توجد طلبات بعد',
                   subtitle: 'أول طلب توصيل تعمله هيظهر هنا',
-                )
-              else
-                for (final order in orders) ...[
-                  _orderCard(order),
-                  const SizedBox(height: 14),
-                ],
-            ],
+                );
+              }
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: RepaintBoundary(child: _orderCard(orders[i - 1])),
+              );
+            },
           );
         },
       ),
@@ -135,10 +138,7 @@ class _State extends State<OrdersScreen> {
                 ],
               ),
               const SizedBox(height: 14),
-              Text(order.summary,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(height: 1.55)),
+              OrderItemsList(order: order, compact: true),
               if (order.note.isNotEmpty) ...[
                 const SizedBox(height: 5),
                 Text(order.note,

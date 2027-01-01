@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 import '../location_service.dart';
 import '../models.dart';
 import '../theme.dart';
+import '../widgets.dart';
 
 // اختيار موقع العميل بالضغط على الخريطة (بديل GPS لو الصلاحية اترفضت).
 // بيرجع LatLng للشاشة اللي فتحته عشان يتحفظ مع الطلب.
@@ -167,11 +168,7 @@ class _State extends State<LocationPickerScreen> {
                     foregroundColor: kGreen,
                     onPressed: _locating ? null : _gps,
                     child: _locating
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2.5),
-                          )
+                        ? const InlineLoader(color: kGreen, size: 20)
                         : const Icon(Icons.my_location_rounded),
                   ),
                 ),

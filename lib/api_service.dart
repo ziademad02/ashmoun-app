@@ -45,8 +45,8 @@ class Api {
       'customerLat': 30.3075, 'customerLng': 30.9905,
       'shopLat': 30.3042, 'shopLng': 30.9845,
       'items': [
-        {'productId': 1, 'name': 'سكر 1 كيلو', 'price': 35, 'quantity': 2, 'lineTotal': 70},
-        {'productId': 2, 'name': 'زيت 1 لتر', 'price': 90, 'quantity': 1, 'lineTotal': 90},
+        {'productId': 1, 'name': 'سكر 1 كيلو', 'price': 35, 'quantity': 2, 'lineTotal': 70, 'imageUrl': 'https://images.unsplash.com/photo-1581441363689-1790c1cbf35d?auto=format&fit=crop&w=700&q=70'},
+        {'productId': 2, 'name': 'زيت 1 لتر', 'price': 90, 'quantity': 1, 'lineTotal': 90, 'imageUrl': 'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?auto=format&fit=crop&w=700&q=70'},
       ],
       'note': 'من فضلك اتصل قبل ما توصل',
       'text': 'سكر 1 كيلو ×2، زيت 1 لتر ×1',
@@ -392,7 +392,7 @@ class Api {
         'name': p.name,
         'price': p.price,
         'quantity': qty,
-        'lineTotal': p.price * qty,
+        'lineTotal': p.price * qty, 'imageUrl': p.imageUrl,
       });
     }
     final note = (b['note'] ?? '').toString();
@@ -510,7 +510,7 @@ class Api {
                 'name': i.name,
                 'price': i.price,
                 'quantity': i.quantity,
-                'lineTotal': i.lineTotal,
+                'lineTotal': i.lineTotal, 'imageUrl': i.imageUrl,
               })
           .toList(),
       'note': o.note,
@@ -688,7 +688,7 @@ class Api {
               'items': o.items
                   .map((i) => {
                         'name': i.name, 'price': i.price,
-                        'quantity': i.quantity, 'lineTotal': i.lineTotal,
+                        'quantity': i.quantity, 'lineTotal': i.lineTotal, 'imageUrl': i.imageUrl, 'imageUrl': i.imageUrl,
                       })
                   .toList(),
             },

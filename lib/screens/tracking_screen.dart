@@ -41,7 +41,7 @@ class _State extends State<TrackingScreen> {
     super.initState();
     _load();
     // تحديث الحالة من الباك إند كل 5 ثواني عشان تغيير صاحب المحل يظهر فورًا.
-    timer = Timer.periodic(const Duration(seconds: 5), (_) => _load());
+    timer = Timer.periodic(const Duration(seconds: 8), (_) => _load());
   }
 
   @override
@@ -419,6 +419,7 @@ class _State extends State<TrackingScreen> {
         height: 150,
         width: double.infinity,
         fit: BoxFit.cover,
+        cacheWidth: 900,
         errorBuilder: (_, __, ___) => Container(
           height: 150,
           color: kMintSoft,
@@ -659,7 +660,7 @@ class _State extends State<TrackingScreen> {
             ],
           ),
           const SizedBox(height: 14),
-          Text(o.summary, style: const TextStyle(height: 1.6)),
+          OrderItemsList(order: o),
           if (o.note.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(o.note,

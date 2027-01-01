@@ -48,7 +48,7 @@ class _State extends State<OwnerScreen> {
     });
     _reload();
     // تحديث تلقائي: أي طلب توصيل جديد يوصل لمحلك يظهر لوحده.
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+    _timer = Timer.periodic(const Duration(seconds: 8), (_) {
       if (mounted) {
         setState(() {
           _orders = Api.orders(shopId: shopId);
@@ -300,7 +300,7 @@ class _State extends State<OwnerScreen> {
       builder: (context, snap) {
         if (!snap.hasData) {
           return const SizedBox(
-              height: 52, child: Center(child: CircularProgressIndicator()));
+              height: 92, child: Center(child: AshmounLoader(compact: true, message: 'بنجيب محلك...')));
         }
         final loaded =
             snap.data!.where((s) => s.id == shopId).firstOrNull ??
@@ -384,10 +384,7 @@ class _State extends State<OwnerScreen> {
       future: _orders,
       builder: (context, snap) {
         if (!snap.hasData) {
-          return const Padding(
-            padding: EdgeInsets.all(32),
-            child: Center(child: CircularProgressIndicator()),
-          );
+return const SkeletonList(message: 'بنجيب طلبات التوصيل اللي جاتلك...');
         }
         final mine = snap.data!
             .where((o) => o.shopId == shopId && o.delivery)
@@ -488,30 +485,7 @@ class _State extends State<OwnerScreen> {
             ],
           ),
           const SizedBox(height: 15),
-          if (o.items.isNotEmpty)
-            for (final item in o.items)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  children: [
-                    const Icon(Icons.check_rounded, size: 18, color: kGreen),
-                    const SizedBox(width: 8),
-                    Expanded(
-                        child: Text('${item.name} ×${item.quantity}',
-                            maxLines: 2, overflow: TextOverflow.ellipsis)),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 84),
-                      child: Text(money(item.lineTotal),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.end,
-                          style: const TextStyle(color: kMuted)),
-                    ),
-                  ],
-                ),
-              )
-          else
-            Text(o.text, style: const TextStyle(fontSize: 16, height: 1.6)),
+          OrderItemsList(order: o),
           if (o.note.isNotEmpty) ...[
             const SizedBox(height: 10),
             Container(
@@ -645,7 +619,7 @@ class _State extends State<OwnerScreen> {
         if (!snap.hasData) {
           return const Padding(
             padding: EdgeInsets.all(24),
-            child: Center(child: CircularProgressIndicator()),
+            child: SkeletonList(message: 'بنجيب طلبات التوصيل اللي جاتلك...'),
           );
         }
         if (snap.data!.isEmpty) {

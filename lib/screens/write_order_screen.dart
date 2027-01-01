@@ -309,11 +309,7 @@ class _State extends State<WriteOrderScreen> {
                 child: OutlinedButton.icon(
                   onPressed: locating ? null : _locateGps,
                   icon: locating
-                      ? const SizedBox(
-                          width: 19,
-                          height: 19,
-                          child: CircularProgressIndicator(strokeWidth: 2.4),
-                        )
+                      ? const InlineLoader(color: kGreen, size: 19)
                       : Icon(customerLat == null
                           ? Icons.my_location_outlined
                           : Icons.check_circle_outlined),
@@ -373,12 +369,7 @@ class _State extends State<WriteOrderScreen> {
           FilledButton.icon(
             onPressed: busy ? null : send,
             icon: busy
-                ? const SizedBox(
-                    width: 21,
-                    height: 21,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2.5, color: Colors.white),
-                  )
+                ? const InlineLoader(size: 21)
                 : const Icon(Icons.send_outlined),
             label: Text(busy ? 'جاري الإرسال...' : 'ابعت الطلب دلوقتي',
                     maxLines: 1, overflow: TextOverflow.ellipsis),

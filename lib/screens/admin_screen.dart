@@ -71,7 +71,7 @@ class _State extends State<AdminScreen> {
           future: _overview,
           builder: (context, snap) {
             if (!snap.hasData) {
-              return const Center(child: CircularProgressIndicator());
+              return const SkeletonList(message: 'بنجيب لوحة الإدارة...');
             }
             final data = snap.data!;
             return ListView(

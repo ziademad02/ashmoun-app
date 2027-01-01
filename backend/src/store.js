@@ -75,8 +75,8 @@ const orders = [{
   locationName: 'شارع الجمهورية، أشمون، المنوفية',
   customerLat: 30.3075, customerLng: 30.9905,
   items: [
-    { productId: 1, name: 'سكر 1 كيلو', price: 35, quantity: 2, lineTotal: 70 },
-    { productId: 2, name: 'زيت 1 لتر', price: 90, quantity: 1, lineTotal: 90 },
+    { productId: 1, name: 'سكر 1 كيلو', price: 35, quantity: 2, lineTotal: 70, imageUrl: products[0].imageUrl },
+    { productId: 2, name: 'زيت 1 لتر', price: 90, quantity: 1, lineTotal: 90, imageUrl: products[1].imageUrl },
   ],
   note: 'من فضلك اتصل قبل ما توصل',
   text: 'سكر 1 كيلو ×2، زيت 1 لتر ×1',
@@ -148,6 +148,7 @@ function buildOrderItems(shopId, rawItems) {
         price: product.price,
         quantity,
         lineTotal: product.price * quantity,
+        imageUrl: product.imageUrl || null,
       });
     }
   }

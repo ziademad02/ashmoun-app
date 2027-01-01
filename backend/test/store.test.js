@@ -38,6 +38,7 @@ test('tap-to-order: items total computed from product prices', () => {
   assert.equal(o.commission, 13.5);
   assert.equal(o.items.length, 2);
   assert.equal(o.items[0].lineTotal, 70);
+  assert.ok(o.items[0].imageUrl.includes('http'));
   assert.match(o.text, /سكر 1 كيلو ×2/);
   assert.equal(o.note, 'وعايز عيش بلدي لو موجود');
 });

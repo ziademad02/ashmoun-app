@@ -391,6 +391,7 @@ class ShopThumb extends StatelessWidget {
         width: size,
         height: size,
         fit: BoxFit.cover,
+        cacheWidth: (size * 3).round(),
         errorBuilder: (_, __, ___) => fallback,
       ),
     );
@@ -423,6 +424,7 @@ class ShopCover extends StatelessWidget {
             Image.network(
               shop.imageUrl!,
               fit: BoxFit.cover,
+              cacheWidth: 900,
               errorBuilder: (_, __, ___) => _fallback(),
             )
           else
@@ -998,6 +1000,308 @@ class ShopListCard extends StatelessWidget {
                   color: color, fontSize: 12.5, fontWeight: FontWeight.w600)),
         ),
       ],
+    );
+  }
+}
+
+// كل منتج في الطلب صف لوحده: صورة + اسم + سعر الوحدة × الكمية + إجمالي الصف.
+class OrderItemsList extends StatelessWidget {
+  final Order order;
+  final bool compact;
+  const OrderItemsList({super.key, required this.order, this.compact = false});
+  @override
+  Widget build(BuildContext context) {
+    if (order.items.isEmpty) {
+      return Text(order.text.isEmpty ? order.summary : order.text,
+          style: const TextStyle(height: 1.6));
+    }
+    return Column(
+      children: [
+        for (var i = 0; i < order.items.length; i++) ...[
+          if (i > 0) const Divider(height: 18),
+          _row(order.items[i]),
+        ],
+      ],
+    );
+  }
+  Widget _row(OrderItem item) {
+    final size = compact ? 44.0 : 54.0;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        ShopThumb(imageUrl: item.imageUrl,
+            icon: Icons.shopping_bag_outlined, size: size, radius: 13),
+        const SizedBox(width: 11),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(item.name, maxLines: 2, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+              const SizedBox(height: 3),
+              Text('${money(item.price)} × ${item.quantity}',
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: kMuted, fontSize: 13)),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 82),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(color: kGreenSoft,
+                    borderRadius: BorderRadius.circular(999)),
+                child: Text('×${item.quantity}',
+                    style: const TextStyle(color: kGreenDark,
+                        fontWeight: FontWeight.w800, fontSize: 12.5)),
+              ),
+              const SizedBox(height: 5),
+              Text(money(item.lineTotal), maxLines: 1,
+                  overflow: TextOverflow.ellipsis, textAlign: TextAlign.end,
+                  style: const TextStyle(fontWeight: FontWeight.w800, color: kGreen)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// لودر أشمون: دبوس بيتنطط واسكوتر بيتحرك ونقط، بدل سبينر عادي.
+// بيقف لو الأنيميشن مقفولة في إعدادات الموبايل (reduce motion).
+class AshmounLoader extends StatefulWidget {
+  final String message;
+  final bool compact;
+  const AshmounLoader({super.key, this.message = 'ثواني وبنجيب لك كل حاجة...', this.compact = false});
+  @override
+  State<AshmounLoader> createState() => _AshmounLoaderState();
+}
+class _AshmounLoaderState extends State<AshmounLoader>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c;
+  @override
+  void initState() {
+    super.initState();
+    _c = AnimationController(vsync: this,
+        duration: const Duration(milliseconds: 1400))..repeat();
+  }
+  @override
+  void dispose() { _c.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) {
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    return RepaintBoundary(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: widget.compact ? 120 : 170,
+            height: widget.compact ? 62 : 86,
+            child: AnimatedBuilder(
+              animation: _c,
+              builder: (_, __) {
+                final t = reduce ? 0.25 : _c.value;
+                final bounce = (t < 0.5 ? t * 2 : (1 - t) * 2);
+                final slide = Curves.easeInOut.transform(t);
+                return Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Positioned(
+                      bottom: 8, left: 8, right: 8,
+                      child: Container(height: 4,
+                        decoration: BoxDecoration(color: kMint,
+                            borderRadius: BorderRadius.circular(999))),
+                    ),
+                    Positioned(
+                      bottom: 16 + bounce * 12,
+                      right: 18 + slide * (widget.compact ? 52 : 82),
+                      child: const Icon(Icons.delivery_dining_rounded,
+                          size: 38, color: kGreen),
+                    ),
+                    Positioned(
+                      top: 2 + (1 - bounce) * 8, left: 12,
+                      child: const Icon(Icons.location_on_rounded,
+                          size: 30, color: kGold),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(widget.message, textAlign: TextAlign.center,
+              maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: kGreenDark, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          _Dots(controller: _c, reduce: reduce),
+        ],
+      ),
+    );
+  }
+}
+class _Dots extends StatelessWidget {
+  final Animation<double> controller;
+  final bool reduce;
+  const _Dots({required this.controller, required this.reduce});
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: controller,
+        builder: (_, __) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < 3; i++)
+              Container(
+                width: 8, height: 8,
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: (!reduce && ((controller.value * 3).floor() % 3) == i)
+                      ? kGreen : kMint,
+                ),
+              ),
+          ],
+        ),
+      );
+}
+
+// لودر صغير جوه زرار: نقط بتتحرك.
+class InlineLoader extends StatefulWidget {
+  final Color color;
+  final double size;
+  const InlineLoader({super.key, this.color = Colors.white, this.size = 20});
+  @override
+  State<InlineLoader> createState() => _InlineLoaderState();
+}
+class _InlineLoaderState extends State<InlineLoader>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c;
+  @override
+  void initState() {
+    super.initState();
+    _c = AnimationController(vsync: this,
+        duration: const Duration(milliseconds: 900))..repeat();
+  }
+  @override
+  void dispose() { _c.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) {
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    return SizedBox(
+      width: widget.size + 10, height: widget.size,
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (_, __) => Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (var i = 0; i < 3; i++)
+              Transform.translate(
+                offset: Offset(0, reduce ? 0 :
+                    -3 * (((_c.value * 3 - i) % 1).clamp(0.0, 1.0))),
+                child: Container(
+                  width: 6, height: 6,
+                  margin: const EdgeInsets.symmetric(horizontal: 2),
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: widget.color),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// هيكل تحميل شيمر: شكل الكروت قبل ما البيانات توصل.
+class ShimmerBox extends StatefulWidget {
+  final double height;
+  final double? width;
+  final double radius;
+  const ShimmerBox({super.key, this.height = 16, this.width, this.radius = 10});
+  @override
+  State<ShimmerBox> createState() => _ShimmerBoxState();
+}
+class _ShimmerBoxState extends State<ShimmerBox>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c;
+  @override
+  void initState() {
+    super.initState();
+    _c = AnimationController(vsync: this,
+        duration: const Duration(milliseconds: 1200))..repeat();
+  }
+  @override
+  void dispose() { _c.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) {
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (_, __) {
+          final x = reduce ? 0.0 : (_c.value * 2 - 1);
+          return Container(
+            width: widget.width, height: widget.height,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(widget.radius),
+              gradient: LinearGradient(
+                begin: Alignment(-1 + x, 0), end: Alignment(1 + x, 0),
+                colors: const [Color(0xFFE9E4D2), Color(0xFFF7F1DE), Color(0xFFE9E4D2)],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class SkeletonList extends StatelessWidget {
+  final int count;
+  final String message;
+  const SkeletonList({super.key, this.count = 3, this.message = 'ثواني وبنجيب لك كل حاجة...'});
+  @override
+  Widget build(BuildContext context) {
+    return ListView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+      itemCount: count + 1,
+      itemBuilder: (_, i) {
+        if (i == 0) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 18),
+            child: Center(child: AshmounLoader(message: message, compact: true)),
+          );
+        }
+        return Container(
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: kLine)),
+          child: Row(
+            children: [
+              const ShimmerBox(width: 58, height: 58, radius: 14),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: const [
+                    ShimmerBox(height: 16, width: 150),
+                    SizedBox(height: 9),
+                    ShimmerBox(height: 13, width: 210),
+                    SizedBox(height: 9),
+                    ShimmerBox(height: 13, width: 110),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

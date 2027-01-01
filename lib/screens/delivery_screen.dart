@@ -25,7 +25,7 @@ class _State extends State<DeliveryScreen> {
   void initState() {
     super.initState();
     _orders = Api.orders();
-    refreshTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+    refreshTimer = Timer.periodic(const Duration(seconds: 8), (_) {
       if (mounted) {
         setState(() {
           _orders = Api.orders();
@@ -50,7 +50,7 @@ class _State extends State<DeliveryScreen> {
       _orders = Api.orders();
     });
     timer?.cancel();
-    timer = Timer.periodic(const Duration(seconds: 5), (_) async {
+    timer = Timer.periodic(const Duration(seconds: 10), (_) async {
       final result = await LocationService.currentPosition();
       if (result.ok) {
         await Api.sendLocation(
@@ -91,7 +91,7 @@ class _State extends State<DeliveryScreen> {
           future: _orders,
           builder: (context, snap) {
             if (!snap.hasData) {
-              return const Center(child: CircularProgressIndicator());
+              return const SkeletonList(message: 'بنجيب طلبات التوصيل...');
             }
             final list = snap.data!
                 .where((o) =>
@@ -99,25 +99,28 @@ class _State extends State<DeliveryScreen> {
                     ['accepted', 'preparing', 'out_for_delivery']
                         .contains(o.status))
                 .toList();
-            return ListView(
+            return ListView.builder(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 34),
-              children: [
-                const SectionTitle(
-                  title: 'طلبات جاهزة للتوصيل',
-                  subtitle: 'طلبات محلات التوصيل المقبولة فقط',
-                ),
-                if (list.isEmpty)
-                  const EmptyState(
+              itemCount: list.isEmpty ? 2 : list.length + 1,
+              itemBuilder: (_, i) {
+                if (i == 0) {
+                  return const SectionTitle(
+                    title: 'طلبات جاهزة للتوصيل',
+                    subtitle: 'طلبات محلات التوصيل المقبولة فقط',
+                  );
+                }
+                if (list.isEmpty) {
+                  return const EmptyState(
                     icon: Icons.delivery_dining_outlined,
                     title: 'لا توجد طلبات توصيل حاليًا',
                     subtitle: 'سيظهر هنا أي طلب توصيل يقبله المحل',
-                  )
-                else
-                  for (final order in list) ...[
-                    _card(order),
-                    const SizedBox(height: 14),
-                  ],
-              ],
+                  );
+                }
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: RepaintBoundary(child: _card(list[i - 1])),
+                );
+              },
             );
           },
         ),
@@ -158,7 +161,7 @@ class _State extends State<DeliveryScreen> {
             ],
           ),
           const SizedBox(height: 15),
-          Text(o.summary, style: const TextStyle(height: 1.6)),
+          OrderItemsList(order: o, compact: true),
           if (o.note.isNotEmpty) ...[
             const SizedBox(height: 6),
             Text(o.note,

@@ -5,6 +5,9 @@ import 'screens/splash_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // حد لكاش الصور عشان الذاكرة ما تتمليش بصور المحلات والمنتجات.
+  PaintingBinding.instance.imageCache.maximumSize = 120;
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 40 << 20;
   runApp(const AshmounApp());
 }
 
