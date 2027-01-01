@@ -35,6 +35,7 @@ class _State extends State<OwnerScreen> {
   final Map<int, Order> _optimistic = {};
   final Set<int> _busyOrders = {};
   final Map<int, String> _saveErrors = {};
+  String _filter = 'all';
 
   bool get _delivery => currentShop?.delivery ?? false;
 
@@ -241,53 +242,373 @@ class _State extends State<OwnerScreen> {
     );
   }
 
+  String get _filterTitle => switch (_filter) {
+        'new' => 'طلبات جديدة',
+        'preparing' => 'جاري التجهيز',
+        'out' => 'خرجت للتوصيل',
+        'delivered' => 'تم تسليمها',
+        'rejected' => 'مرفوضة',
+        'products' => _delivery ? 'منتجاتك' : 'خدماتك',
+        'info' => 'بيانات المحل',
+        _ => 'صفحة صاحب المحل',
+      };
+
+  bool get _showOrders =>
+      _delivery &&
+      const {'all', 'new', 'preparing', 'out', 'delivered', 'rejected'}
+          .contains(_filter);
+  bool get _showProducts => _filter == 'all' || _filter == 'products';
+  bool get _showInfo => _filter == 'all' || _filter == 'info';
+
   @override
   Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
     return Scaffold(
+      drawer: _ownerDrawer(),
       appBar: AppBar(
-          title: const Text('صفحة صاحب المحل',
-              maxLines: 1, overflow: TextOverflow.ellipsis)),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _addProduct,
-        backgroundColor: kGreen,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add_rounded),
-        label: Text(_delivery ? 'منتج جديد' : 'خدمة جديدة',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w800)),
+        leading: Builder(
+          builder: (context) => IconButton(
+            tooltip: 'أقسام صفحة المحل',
+            onPressed: () => Scaffold.of(context).openDrawer(),
+            icon: const Icon(Icons.menu_rounded),
+          ),
+        ),
+        title: Text(_filterTitle,
+            maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
+      floatingActionButton: _filter == 'products' || _filter == 'all'
+          ? FloatingActionButton.extended(
+              onPressed: _addProduct,
+              backgroundColor: kGreen,
+              foregroundColor: Colors.white,
+              icon: const Icon(Icons.add_rounded),
+              label: Text(_delivery ? 'منتج جديد' : 'خدمة جديدة',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w800)),
+            )
+          : null,
       body: RefreshIndicator(
         onRefresh: () async => setState(_reload),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
+          padding: EdgeInsets.fromLTRB(
+              width < 360 ? 12 : 16, 12, width < 360 ? 12 : 16, 104),
           children: [
-            _shopPicker(),
-            const SizedBox(height: 18),
-            if (_delivery) ...[
+            if (_showInfo) ...[
+              _shopPicker(),
+              const SizedBox(height: 14),
+              _shopInfoCard(),
+              const SizedBox(height: 18),
+            ],
+            if (_showOrders) ...[
               const SectionTitle(
                 title: 'طلبات التوصيل اللي جاتلك',
                 subtitle:
-                    'بتتحدث لوحدها كل 10 ثواني. اقبل بالسعر، جهّز، خرّج للتوصيل، وبعدين سلّم',
+                    'اختار القسم من القائمة الجانبية، والطلبات بتتحدث لوحدها',
               ),
               _orderList(),
               const SizedBox(height: 18),
-            ] else ...[
+            ] else if (!_delivery && _filter == 'all') ...[
               const SectionTitle(
                 title: 'دليل فقط',
                 subtitle:
                     'مكانك يظهر للعملاء بالتفاصيل والتقييمات، والتواصل مكالمة أو واتساب',
               ),
+              const SizedBox(height: 18),
             ],
-            SectionTitle(
-              title: _delivery ? 'منتجاتك' : 'خدماتك',
-              subtitle: _delivery
-                  ? 'هذه المنتجات يختارها العميل بالضغط'
-                  : 'هذه الخدمات تظهر في الدليل للعرض فقط',
-            ),
-            _productList(),
+            if (_showProducts) ...[
+              SectionTitle(
+                title: _delivery ? 'منتجاتك' : 'خدماتك',
+                subtitle: _delivery
+                    ? 'هذه المنتجات يختارها العميل بالضغط'
+                    : 'هذه الخدمات تظهر في الدليل للعرض فقط',
+              ),
+              _productList(),
+            ],
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _ownerDrawer() {
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final drawerWidth = screenWidth < 360 ? screenWidth * 0.86 : 320.0;
+    return Drawer(
+      width: drawerWidth,
+      backgroundColor: kCream,
+      child: SafeArea(
+        child: FutureBuilder<List<Order>>(
+          future: _orders,
+          builder: (context, orderSnap) {
+            final orders = (orderSnap.data ?? const <Order>[])
+                .where((o) => o.shopId == shopId && o.delivery)
+                .map((o) => _optimistic[o.id] ?? o)
+                .toList();
+            int count(bool Function(Order) test) =>
+                orders.where(test).length;
+            return FutureBuilder<List<Product>>(
+              future: _products,
+              builder: (context, productSnap) {
+                final items = <({
+                  String key,
+                  String title,
+                  String subtitle,
+                  IconData icon,
+                  int? badge,
+                })>[
+                  (
+                    key: 'all',
+                    title: 'كل الصفحة',
+                    subtitle: 'الطلبات والمنتجات والبيانات',
+                    icon: Icons.dashboard_outlined,
+                    badge: null,
+                  ),
+                  if (_delivery) ...[
+                    (
+                      key: 'new',
+                      title: 'طلبات جديدة',
+                      subtitle: 'مستنية قبولك',
+                      icon: Icons.notifications_active_outlined,
+                      badge: count((o) => o.status == 'pending'),
+                    ),
+                    (
+                      key: 'preparing',
+                      title: 'جاري التجهيز',
+                      subtitle: 'مقبولة وبتتجهز',
+                      icon: Icons.inventory_2_outlined,
+                      badge: count((o) =>
+                          o.status == 'accepted' ||
+                          o.status == 'preparing'),
+                    ),
+                    (
+                      key: 'out',
+                      key: 'out',
+            title: 'خرجت للتوصيل',
+                      subtitle: 'في الطريق للعميل',
+                      icon: Icons.delivery_dining_outlined,
+                      badge: count((o) => o.status == 'out_for_delivery'),
+                    ),
+                    (
+                      key: 'delivered',
+                      key: 'delivered',
+            title: 'تم تسليمها',
+                      subtitle: 'طلبات خلصت',
+                      icon: Icons.check_circle_outlined,
+                      badge: count((o) => o.status == 'delivered'),
+                    ),
+                    (
+                      key: 'rejected',
+                      title: 'مرفوضة',
+                      subtitle: 'غير متوفرة أو مرفوضة',
+                      icon: Icons.cancel_outlined,
+                      badge: count((o) => o.status == 'rejected'),
+                    ),
+                  ],
+                  (
+                    key: 'products',
+                    title: _delivery ? 'المنتجات' : 'الخدمات',
+                    subtitle: _delivery
+                        ? 'منتجات محلك وأسعارها'
+                        : 'خدماتك المعروضة في الدليل',
+                    icon: Icons.shopping_bag_outlined,
+                    badge: productSnap.data?.length,
+                  ),
+                  (
+                    key: 'info',
+                    title: 'بيانات المحل',
+                    subtitle: 'الاسم والتليفون والمنطقة',
+                    icon: Icons.storefront_outlined,
+                    badge: null,
+                  ),
+                ];
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(14, 16, 14, 24),
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: kGreenDeep,
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(15),
+                            ),
+                            child: const Icon(Icons.storefront_rounded,
+                                color: Colors.white, size: 26),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(currentShop?.name ?? 'محلك',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w900)),
+                                const SizedBox(height: 3),
+                                Text(
+                                    _delivery
+                                        ? 'إدارة الطلبات والتوصيل'
+                                        : 'إدارة بيانات الدليل',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                        color: kMint,
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700)),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    for (final item in items) ...[
+                      _drawerItem(item),
+                      const SizedBox(height: 8),
+                    ],
+                  ],
+                );
+              },
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _drawerItem(
+      ({String key, String title, String subtitle, IconData icon, int? badge})
+          item) {
+    final selected = _filter == item.key;
+    return Material(
+      color: selected ? kGreenSoft : Colors.white,
+      borderRadius: BorderRadius.circular(17),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(17),
+        onTap: () {
+          setState(() => _filter = item.key);
+          Navigator.of(context).pop();
+        },
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 64),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(17),
+            border: Border.all(
+                color: selected ? kGreen.withValues(alpha: 0.45) : kLine),
+          ),
+          child: Row(
+            children: [
+              Icon(item.icon,
+                  color: selected ? kGreenDark : kMuted, size: 24),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w900,
+                            color: selected ? kGreenDark : kInk)),
+                    Text(item.subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 12,
+                            color: kMuted,
+                            fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ),
+              if (item.badge != null) ...[
+                const SizedBox(width: 8),
+                Container(
+                  constraints: const BoxConstraints(minWidth: 32),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: selected ? kGreen : kSand,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text('${item.badge}',
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      style: TextStyle(
+                          color: selected ? Colors.white : kGreenDark,
+                          fontWeight: FontWeight.w900)),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _shopInfoCard() {
+    final shop = currentShop;
+    if (shop == null) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: kLine),
+        boxShadow: kShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionTitle(
+            title: 'بيانات المحل',
+            subtitle: 'البيانات اللي بتظهر للعملاء',
+          ),
+          _infoRow(Icons.storefront_outlined, shop.name),
+          if (shop.description.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            _infoRow(Icons.description_outlined, shop.description),
+          ],
+          if (shop.phone.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            _infoRow(Icons.phone_outlined, shop.phone),
+          ],
+          if (shop.area.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            _infoRow(Icons.location_on_outlined, shop.area),
+          ],
+          const SizedBox(height: 8),
+          _infoRow(
+            shop.delivery
+                ? Icons.delivery_dining_outlined
+                : Icons.menu_book_outlined,
+            shop.delivery ? 'محل توصيل' : 'دليل فقط: مكالمة أو واتساب',
+          ),
+          const SizedBox(height: 8),
+          _infoRow(
+            shop.isOpen ? Icons.check_circle_outlined : Icons.schedule_outlined,
+            shop.isOpen ? 'مفتوح دلوقتي' : 'مقفل دلوقتي',
+          ),
+          if (shop.ratingCount > 0) ...[
+            const SizedBox(height: 8),
+            _infoRow(Icons.star_outline_rounded,
+                'التقييم ${shop.rating.toStringAsFixed(1)} من ${shop.ratingCount} تقييم'),
+          ],
+        ],
       ),
     );
   }
@@ -417,6 +738,7 @@ return const SkeletonList(message: 'بنجيب طلبات التوصيل الل�
         // تقسيم الطلبات لأقسام حسب الحالة عشان صاحب المحل
         // يلاقي كل مجموعة في حتة واحدة بسرعة.
         final sections = <({
+          String key,
           String title,
           String subtitle,
           IconData icon,
@@ -425,6 +747,7 @@ return const SkeletonList(message: 'بنجيب طلبات التوصيل الل�
           List<Order> orders,
         })>[
           (
+            key: 'new',
             title: 'طلبات جديدة مستنية قبولك',
             subtitle: 'اقبل بالسعر أو قول غير متوفر',
             icon: Icons.notifications_active_outlined,
@@ -433,6 +756,7 @@ return const SkeletonList(message: 'بنجيب طلبات التوصيل الل�
             orders: mine.where((o) => o.status == 'pending').toList(),
           ),
           (
+            key: 'preparing',
             title: 'مقبولة وجاري تجهيزها',
             subtitle: 'جهّز الطلب وخرّجه للتوصيل',
             icon: Icons.inventory_2_outlined,
@@ -461,6 +785,7 @@ return const SkeletonList(message: 'بنجيب طلبات التوصيل الل�
             orders: mine.where((o) => o.status == 'delivered').toList(),
           ),
           (
+            key: 'rejected',
             title: 'مرفوضة / غير متوفرة',
             subtitle: 'طلبات اتقفلت ومفيش عليها عمولة',
             icon: Icons.cancel_outlined,
@@ -469,11 +794,22 @@ return const SkeletonList(message: 'بنجيب طلبات التوصيل الل�
             orders: mine.where((o) => o.status == 'rejected').toList(),
           ),
         ];
+        final visibleSections = sections
+            .where((section) =>
+                (_filter == 'all' || _filter == section.key) &&
+                section.orders.isNotEmpty)
+            .toList();
+        if (visibleSections.isEmpty) {
+          return EmptyState(
+            icon: Icons.inbox_outlined,
+            title: 'مفيش طلبات في القسم ده',
+            subtitle: 'لما ييجي طلب في الحالة دي هيظهر هنا على طول',
+          );
+        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final section in sections)
-              if (section.orders.isNotEmpty) ...[
+            for (final section in visibleSections) ...[
                 _sectionHeader(
                   title: section.title,
                   subtitle: section.subtitle,
