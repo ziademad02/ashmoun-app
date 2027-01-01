@@ -125,208 +125,179 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final narrow = MediaQuery.sizeOf(context).width < 360;
     return Scaffold(
       backgroundColor: kCream,
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          padding: EdgeInsets.fromLTRB(narrow ? 14 : 20, 8, narrow ? 14 : 20, 22),
           children: [
             const Align(
-              alignment: Alignment.centerLeft,
+              alignment: Alignment.centerRight,
               child: Text('تسجيل الدخول',
-                  style: TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.w700, color: kMuted)),
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: kInk)),
             ),
-            const SizedBox(height: 8),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(28),
+            // مدينة أشمون مرسومة ورا الشعار زي المرجع، من غير صورة تقيلة.
+            SizedBox(
+              height: narrow ? 178 : 205,
               child: Stack(
+                alignment: Alignment.topCenter,
                 children: [
-                  Image.network(
-                    'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1000&q=70',
-                    height: 128,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                    cacheWidth: 900,
-                    errorBuilder: (_, __, ___) => Container(
-                      height: 128,
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                            colors: [kMintSoft, kMint],
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter),
-                      ),
-                      child: const CitySkyline(
-                          height: 118, color: kGreen, accent: kGold),
+                  Positioned(
+                    left: -24, right: -24, bottom: 0,
+                    child: Opacity(
+                      opacity: .34,
+                      child: CitySkyline(height: narrow ? 112 : 132, color: const Color(0xFFB99B62), accent: kGreen),
                     ),
                   ),
-                  const Positioned.fill(
+                  Positioned(
+                    left: 0, right: 0, bottom: 0, height: 58,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
-                          colors: [Colors.transparent, Color(0x6606402B)],
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
+                          begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                          colors: [kCream.withValues(alpha: 0), kCream],
                         ),
                       ),
                     ),
+                  ),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AppLogo(size: narrow ? 58 : 66, onGreen: false),
+                      const SizedBox(height: 2),
+                      Text('أشمون', textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: narrow ? 39 : 45, height: 1.05, fontWeight: FontWeight.w900, color: kGreenDeep)),
+                      Text('في جيبك', textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: narrow ? 29 : 34, height: 1.05, fontWeight: FontWeight.w900, color: kGreen)),
+                    ],
                   ),
                 ],
               ),
             ),
+            const Text('أهلاً بيك في أشمون', textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: kInk)),
+            const SizedBox(height: 5),
+            const Text('سجّل دخولك واطلب واتابع بسهولة\nمن أي مكان في المدينة',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: kMuted, height: 1.55, fontSize: 14.5)),
             const SizedBox(height: 18),
-            const Center(child: AppLogo(size: 58, onGreen: false)),
-            const SizedBox(height: 8),
-            const Text(
-              'أشمون في جيبك',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w800,
-                  color: kGreenDeep,
-                  height: 1.25),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'أهلاً بيك في أشمون\nاختر نوع حسابك وسجّل دخولك',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: kMuted, height: 1.6, fontSize: 14.5),
-            ),
-            const SizedBox(height: 16),
             OutlinedButton.icon(
               onPressed: busy ? null : google,
               icon: busyAction == 'google'
                   ? const InlineLoader(color: kGreen, size: 20)
-                  : const GoogleMark(size: 23),
-              label: const Text('المتابعة باستخدام Google (عميل)',
+                  : const GoogleMark(size: 24),
+              label: const Text('المتابعة باستخدام Google',
                   maxLines: 1, overflow: TextOverflow.ellipsis),
               style: OutlinedButton.styleFrom(
+                backgroundColor: Colors.white,
                 minimumSize: const Size.fromHeight(56),
-                textStyle: const TextStyle(
-                    fontSize: 15.5, fontWeight: FontWeight.w700, color: kInk),
-              ),
-            ),
-            ),
-            const SizedBox(height: 18),
-            const Row(
-              children: [
-                Expanded(child: Divider()),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 14),
-                  child: Text('أو',
-                      style: TextStyle(
-                          color: kMuted, fontWeight: FontWeight.w700)),
-                ),
-                Expanded(child: Divider()),
-              ],
-            ),
-            const SizedBox(height: 18),
-            _rolePicker(),
-            const SizedBox(height: 18),
-            if (registerMode) ...[
-              TextField(
-                controller: name,
-                textDirection: TextDirection.rtl,
-                textAlign: TextAlign.right,
-                textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(
-                  labelText: 'الاسم',
-                  prefixIcon: Icon(Icons.person_outline_rounded, color: kGreen),
-                ),
-              ),
-              const SizedBox(height: 14),
-            ],
-            TextField(
-              controller: phone,
-              textDirection: TextDirection.rtl,
-              textAlign: TextAlign.right,
-              keyboardType: TextInputType.phone,
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(
-                labelText: 'رقم الموبايل',
-                hintText: '01xxxxxxxxx',
-                prefixIcon: Icon(Icons.phone_outlined, color: kGreen),
-                suffixText: '+20',
-                suffixStyle: TextStyle(fontWeight: FontWeight.w700),
+                side: const BorderSide(color: kLine),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: kInk),
               ),
             ),
             const SizedBox(height: 14),
-            TextField(
-              controller: password,
-              obscureText: obscure,
-              textDirection: TextDirection.rtl,
-              textAlign: TextAlign.right,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _submit(),
-              decoration: InputDecoration(
-                labelText: 'كلمة السر',
-                prefixIcon:
-                    const Icon(Icons.lock_outline_rounded, color: kGreen),
-                suffixIcon: IconButton(
-                  onPressed: () => setState(() => obscure = !obscure),
-                  icon: Icon(
-                    obscure
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
-                    color: kMuted,
+            const Row(children: [
+              Expanded(child: Divider()),
+              Padding(padding: EdgeInsets.symmetric(horizontal: 14),
+                  child: Text('أو', style: TextStyle(color: kMuted, fontWeight: FontWeight.w800))),
+              Expanded(child: Divider()),
+            ]),
+            const SizedBox(height: 14),
+            _rolePicker(),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: kLine),
+                boxShadow: kShadow,
+              ),
+              child: Column(children: [
+                if (registerMode) ...[
+                  TextField(
+                    controller: name,
+                    textDirection: TextDirection.rtl, textAlign: TextAlign.right,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(
+                      labelText: 'الاسم',
+                      prefixIcon: Icon(Icons.person_outline_rounded, color: kGreen),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                TextField(
+                  controller: phone,
+                  textDirection: TextDirection.rtl, textAlign: TextAlign.right,
+                  keyboardType: TextInputType.phone,
+                  textInputAction: TextInputAction.next,
+                  decoration: InputDecoration(
+                    labelText: 'رقم الموبايل', hintText: '01xxxxxxxxx',
+                    prefixIcon: const Icon(Icons.phone_outlined, color: kGreen),
+                    suffixIcon: Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 12),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        const _EgyptFlag(), const SizedBox(width: 6),
+                        const Text('+20', style: TextStyle(fontWeight: FontWeight.w800)),
+                      ]),
+                    ),
+                    suffixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
                   ),
                 ),
-              ),
-            ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: busy
-                    ? null
-                    : () => ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                              content: Text(
-                                  'كلمنا واتساب وهنساعدك ترجع حسابك بأمان')),
-                        ),
-                child: const Text('نسيت كلمة السر؟',
-                    style: TextStyle(
-                        fontWeight: FontWeight.w700, color: kGreenDark)),
-              ),
-            ),
-            const SizedBox(height: 6),
-            CircularLoaderButton(
-              busy: busyAction == 'form',
-              onPressed: busy ? null : _submit,
-              label: registerMode ? 'إنشاء حساب عميل' : 'تسجيل الدخول',
-              busyLabel: registerMode ? 'جاري إنشاء الحساب' : 'جاري تسجيل الدخول',
+                const SizedBox(height: 12),
+                TextField(
+                  controller: password, obscureText: obscure,
+                  textDirection: TextDirection.rtl, textAlign: TextAlign.right,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _submit(),
+                  decoration: InputDecoration(
+                    labelText: 'كلمة المرور',
+                    prefixIcon: const Icon(Icons.lock_outline_rounded, color: kGreen),
+                    suffixIcon: IconButton(
+                      onPressed: () => setState(() => obscure = !obscure),
+                      icon: Icon(obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined, color: kMuted),
+                    ),
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: busy ? null : () => ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('كلمنا واتساب وهنساعدك ترجع حسابك بأمان'))),
+                    child: const Text('نسيت كلمة المرور؟',
+                        style: TextStyle(fontWeight: FontWeight.w800, color: kGreenDark)),
+                  ),
+                ),
+                CircularLoaderButton(
+                  busy: busyAction == 'form',
+                  onPressed: busy ? null : _submit,
+                  label: registerMode ? 'إنشاء الحساب' : 'تسجيل الدخول',
+                  busyLabel: registerMode ? 'جاري إنشاء الحساب' : 'جاري تسجيل الدخول',
+                ),
+              ]),
             ),
             if (error != null)
               Padding(
-                padding: const EdgeInsets.only(top: 16),
-                child: Text(error!,
-                    style: const TextStyle(color: kRed, height: 1.5),
-                    textAlign: TextAlign.center),
+                padding: const EdgeInsets.only(top: 14),
+                child: Text(error!, style: const TextStyle(color: kRed, height: 1.5), textAlign: TextAlign.center),
               ),
             const SizedBox(height: 8),
             TextButton(
-              onPressed: busy
-                  ? null
-                  : () => setState(() {
-                        registerMode = !registerMode;
-                        if (registerMode) role = 'user';
-                        error = null;
-                      }),
-              child: Text(
-                  registerMode
-                      ? 'عندي حساب، تسجيل الدخول'
-                      : 'ليس لديك حساب؟ إنشاء حساب عميل جديد',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w700, color: kGreenDark)),
+              onPressed: busy ? null : () => setState(() {
+                registerMode = !registerMode;
+                if (registerMode) role = 'user';
+                error = null;
+              }),
+              child: Text(registerMode ? 'عندي حساب، تسجيل الدخول' : 'ليس لديك حساب؟ إنشاء حساب جديد',
+                  maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: kGreenDark)),
             ),
-            const SizedBox(height: 14),
-            const Text(
-              'بمتابعتك أنت توافق على الشروط والأحكام والخصوصية',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: kMuted, fontSize: 12.5),
-            ),
+            const SizedBox(height: 6),
+            const Text('بمتابعتك أنت توافق على الشروط والأحكام\nوسياسة الخصوصية',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: kMuted, fontSize: 12.5, height: 1.6)),
             const SizedBox(height: 16),
             _developersSection(),
           ],
@@ -336,64 +307,26 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _developersSection() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: kLine),
-        boxShadow: kShadow,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => Navigator.push(
+    return Center(
+      child: TextButton.icon(
+        onPressed: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => const DevelopersScreen()),
         ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 15),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Row(
-                children: [
-                  Icon(Icons.code_rounded, color: kGold, size: 25),
-                  SizedBox(width: 9),
-                  Expanded(
-                    child: Text(
-                      'المطورون',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                        color: kGreenDeep,
-                      ),
-                    ),
-                  ),
-                  Icon(
-                    Icons.arrow_back_ios_new_rounded,
-                    size: 17,
-                    color: kMuted,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              const _DeveloperName(name: 'زياد عماد', initial: 'ز'),
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: Divider(height: 1),
-              ),
-              const _DeveloperName(name: 'محمد أشرف', initial: 'م'),
-              const SizedBox(height: 10),
-              const Text(
-                'دوس هنا عشان تعرف فريق تطوير التطبيق',
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12.5, color: kMuted, height: 1.5),
-              ),
-            ],
+        icon: const Icon(Icons.code_rounded, size: 19, color: kGold),
+        label: const Text(
+          'المطورون',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 15.5,
+            fontWeight: FontWeight.w900,
+            color: kGreenDeep,
           ),
+        ),
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
       ),
     );
@@ -422,8 +355,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           error = null;
                         }),
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 13),
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(
@@ -432,11 +364,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Column(
                     children: [
                       Icon(icon,
-                          size: 25,
+                          size: 21,
                           color: role == value && !registerMode
                               ? Colors.white
                               : kGreen),
-                      const SizedBox(height: 7),
+                      const SizedBox(height: 4),
                       Text(label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -460,56 +392,18 @@ class _LoginScreenState extends State<LoginScreen> {
 
 }
 
-class _DeveloperName extends StatelessWidget {
-  final String name;
-  final String initial;
-
-  const _DeveloperName({required this.name, required this.initial});
-
+class _EgyptFlag extends StatelessWidget {
+  const _EgyptFlag();
   @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        CircleAvatar(
-          radius: 20,
-          backgroundColor: kGreenSoft,
-          child: Text(
-            initial,
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-              color: kGreenDark,
-              height: 1,
-            ),
-          ),
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(3),
+        child: SizedBox(
+          width: 27, height: 18,
+          child: Column(children: const [
+            Expanded(child: ColoredBox(color: Color(0xFFCE1126))),
+            Expanded(child: ColoredBox(color: Colors.white)),
+            Expanded(child: ColoredBox(color: Colors.black)),
+          ]),
         ),
-        const SizedBox(width: 11),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w900,
-                  color: kInk,
-                  height: 1.25,
-                ),
-              ),
-              const Text(
-                'مطوّر تطبيق أشمون في جيبك',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: kMuted, height: 1.35),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
+      );
 }

@@ -106,14 +106,14 @@ class _State extends State<TrackingScreen> {
               color: kGreen,
               child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+              padding: const EdgeInsets.fromLTRB(14, 8, 14, 20),
               children: [
                 // الخريطة فوق خالص زي ما العميل طلب.
                 if (order != null && status != 'rejected') ...[
                   _animatedIn(
                     Stack(
                       children: [
-                        OrderMap(order: order!, driverPoint: point, height: 220),
+                        OrderMap(order: order!, driverPoint: point, height: MediaQuery.sizeOf(context).width < 360 ? 176 : 198),
                         Positioned(
                           top: 12,
                           right: 12,
@@ -139,7 +139,7 @@ class _State extends State<TrackingScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 12),
                 ],
                 if (status == 'rejected')
                   EmptyState(
@@ -171,13 +171,13 @@ class _State extends State<TrackingScreen> {
                       child: _stateHero(status, shopName),
                     ),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 12),
                   _timeline(),
                 ],
                 if (canCall && shopPhone.isNotEmpty) ...[
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 12),
                   CallButton(label: 'الاتصال بـ$shopName', phone: shopPhone),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 7),
                   Text(
                     'طلبك مسجل، اتصل بالمحل لتأكيد التفاصيل، وسيقبل الطلب بالسعر أو يخبرك إن كان غير متوفر.',
                     textAlign: TextAlign.center,
@@ -186,7 +186,7 @@ class _State extends State<TrackingScreen> {
                   ),
                 ],
                 if (order != null) ...[
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 12),
                   _summary(order!),
                 ],
               ],
@@ -223,85 +223,42 @@ class _State extends State<TrackingScreen> {
     }
     if (status == 'accepted') {
       return Container(
-        padding: const EdgeInsets.fromLTRB(18, 22, 18, 20),
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(28),
-          border: Border.all(color: kLine),
-          boxShadow: kShadow,
+          color: Colors.white, borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: kLine), boxShadow: kShadow,
         ),
-        child: Column(
-          children: [
-            Stack(
-              alignment: Alignment.center,
+        child: Column(children: [
+          Row(children: [
+            Container(
+              width: 48, height: 48,
+              decoration: const BoxDecoration(color: kEmerald, shape: BoxShape.circle),
+              child: const Icon(Icons.check_rounded, color: Colors.white, size: 30),
+            ),
+            const SizedBox(width: 12),
+            Expanded(child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 150,
-                  height: 150,
-                  decoration: const BoxDecoration(
-                      color: kMintSoft, shape: BoxShape.circle),
-                ),
-                Container(
-                  width: 112,
-                  height: 112,
-                  decoration: const BoxDecoration(
-                      color: kMint, shape: BoxShape.circle),
-                ),
-                Container(
-                  width: 78,
-                  height: 78,
-                  decoration: const BoxDecoration(
-                      color: kEmerald, shape: BoxShape.circle),
-                  child: const Icon(Icons.check_rounded,
-                      color: Colors.white, size: 46),
-                ),
+                const Text('تم استلام طلبك!', maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+                Text('تم قبول طلبك من $shopName بنجاح', maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: kMuted, height: 1.45, fontSize: 13)),
               ],
-            ),
-            const SizedBox(height: 22),
-            const Text('تم استلام طلبك!',
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: 25, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 8),
-            Text(
-              'تم قبول طلبك من $shopName بنجاح',
-              textAlign: TextAlign.center,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: kMuted, height: 1.6),
-            ),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                Expanded(
-                  child: _infoBox('رقم الطلب',
-                      '#AS-${widget.orderId}'),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _infoBox(
-                    'الوقت المتوقع',
-                    '${widget.shop?.etaMinutes ?? 30} دقيقة تقريبًا',
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            _heroImage(
-              widget.shop?.imageUrl ??
-                  'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=900&q=70',
-              Icons.storefront_outlined,
-            ),
-          ],
-        ),
+            )),
+          ]),
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(child: _infoBox('رقم الطلب', '#AS-${widget.orderId}')),
+            const SizedBox(width: 10),
+            Expanded(child: _infoBox('الوقت المتوقع', '${widget.shop?.etaMinutes ?? 45} دقيقة تقريبًا')),
+          ]),
+        ]),
       );
     }
     if (status == 'preparing' || status == 'out_for_delivery') {
       final onWay = status == 'out_for_delivery';
       return Container(
-        padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(28),
@@ -318,14 +275,14 @@ class _State extends State<TrackingScreen> {
                   ? Icons.delivery_dining_rounded
                   : Icons.soup_kitchen_outlined,
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 12),
             Text(
               onWay ? 'طلبك في الطريق إليك' : 'المحل يجهز طلبك الآن',
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style:
-                  const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+                  const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
             ),
             const SizedBox(height: 8),
             Text(
@@ -383,7 +340,7 @@ class _State extends State<TrackingScreen> {
     }
     // pending
     return Container(
-      padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
       decoration: BoxDecoration(
         color: kGreenDeep,
         borderRadius: BorderRadius.circular(28),
@@ -391,8 +348,8 @@ class _State extends State<TrackingScreen> {
       ),
       child: Column(
         children: [
-          const AppLogo(size: 72),
-          const SizedBox(height: 16),
+          const AppLogo(size: 52),
+          const SizedBox(height: 10),
           const Text('طلبك وصل للمحل',
               style: const TextStyle(
                   color: Colors.white,
@@ -416,12 +373,12 @@ class _State extends State<TrackingScreen> {
       borderRadius: BorderRadius.circular(20),
       child: Image.network(
         url,
-        height: 150,
+        height: 104,
         width: double.infinity,
         fit: BoxFit.cover,
         cacheWidth: 900,
         errorBuilder: (_, __, ___) => Container(
-          height: 150,
+          height: 104,
           color: kMintSoft,
           child: Icon(fallback, size: 56, color: kGreen),
         ),
@@ -431,7 +388,7 @@ class _State extends State<TrackingScreen> {
 
   Widget _infoBox(String label, String value) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
       decoration: BoxDecoration(
         color: kCream,
         borderRadius: BorderRadius.circular(18),
@@ -457,7 +414,7 @@ class _State extends State<TrackingScreen> {
 
   Widget _deliveredHero(String shopName) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(28),
@@ -467,33 +424,33 @@ class _State extends State<TrackingScreen> {
       child: Column(
         children: [
           Container(
-            width: 84,
-            height: 84,
+            width: 62,
+            height: 62,
             decoration: const BoxDecoration(
                 color: kEmerald, shape: BoxShape.circle),
             child: const Icon(Icons.check_rounded,
-                color: Colors.white, size: 48),
+                color: Colors.white, size: 36),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 12),
           const Text('تم التوصيل بنجاح!',
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style:
-                  TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+                  TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
           const SizedBox(height: 8),
           Text('بالهنا والشفا، نتمنى تعجبك تجربتك مع $shopName',
               textAlign: TextAlign.center,
               style: const TextStyle(color: kMuted, height: 1.6)),
-          const SizedBox(height: 20),
+          const SizedBox(height: 12),
           _heroImage(
             widget.shop?.imageUrl ??
                 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=900&q=70',
             Icons.restaurant_outlined,
           ),
-          const SizedBox(height: 22),
+          const SizedBox(height: 14),
           const Divider(),
-          const SizedBox(height: 18),
+          const SizedBox(height: 12),
           const Text('قيّم تجربتك',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
           const SizedBox(height: 12),
@@ -564,7 +521,7 @@ class _State extends State<TrackingScreen> {
 
   Widget _timeline() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
@@ -581,8 +538,8 @@ class _State extends State<TrackingScreen> {
                   AnimatedContainer(
                     duration: const Duration(milliseconds: 500),
                     curve: Curves.easeOutBack,
-                    width: i == _stepIndex ? 44 : 38,
-                    height: i == _stepIndex ? 44 : 38,
+                    width: i == _stepIndex ? 42 : 36,
+                    height: i == _stepIndex ? 42 : 36,
                     decoration: BoxDecoration(
                       color: i <= _stepIndex ? kGreen : kGreenSoft,
                       shape: BoxShape.circle,
@@ -602,7 +559,7 @@ class _State extends State<TrackingScreen> {
                       size: i == _stepIndex ? 22 : 19,
                     ),
                   ),
-                  const SizedBox(height: 9),
+                  const SizedBox(height: 6),
                   Text(
                     _steps[i].$2,
                     textAlign: TextAlign.center,
@@ -638,7 +595,7 @@ class _State extends State<TrackingScreen> {
 
   Widget _summary(Order o) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
@@ -659,8 +616,8 @@ class _State extends State<TrackingScreen> {
                   child: StatusPill(status: o.status, delivery: o.delivery)),
             ],
           ),
-          const SizedBox(height: 14),
-          OrderItemsList(order: o),
+          const SizedBox(height: 10),
+          OrderItemsList(order: o, compact: true),
           if (o.note.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(o.note,
