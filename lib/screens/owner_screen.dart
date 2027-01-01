@@ -414,45 +414,155 @@ return const SkeletonList(message: 'بنجيب طلبات التوصيل الل�
             subtitle: 'سيظهر هنا أول طلب توصيل يصلك، وبيتحدث لوحده',
           );
         }
-        final pending = mine.where((o) => o.status == 'pending').length;
+        // تقسيم الطلبات لأقسام حسب الحالة عشان صاحب المحل
+        // يلاقي كل مجموعة في حتة واحدة بسرعة.
+        final sections = <({
+          String title,
+          String subtitle,
+          IconData icon,
+          Color color,
+          Color soft,
+          List<Order> orders,
+        })>[
+          (
+            title: 'طلبات جديدة مستنية قبولك',
+            subtitle: 'اقبل بالسعر أو قول غير متوفر',
+            icon: Icons.notifications_active_outlined,
+            color: const Color(0xFF7A5A12),
+            soft: kGoldSoft,
+            orders: mine.where((o) => o.status == 'pending').toList(),
+          ),
+          (
+            title: 'مقبولة وجاري تجهيزها',
+            subtitle: 'جهّز الطلب وخرّجه للتوصيل',
+            icon: Icons.inventory_2_outlined,
+            color: kGreenDark,
+            soft: kGreenSoft,
+            orders: mine
+                .where((o) =>
+                    o.status == 'accepted' || o.status == 'preparing')
+                .toList(),
+          ),
+          (
+            title: 'خرجت للتوصيل',
+            subtitle: 'في الطريق للعميل دلوقتي',
+            icon: Icons.delivery_dining_outlined,
+            color: kEmerald,
+            soft: kMintSoft,
+            orders:
+                mine.where((o) => o.status == 'out_for_delivery').toList(),
+          ),
+          (
+            title: 'تم تسليمها',
+            subtitle: 'طلبات خلصت ووصلت للعميل',
+            icon: Icons.check_circle_outlined,
+            color: kGreen,
+            soft: kGreenSoft,
+            orders: mine.where((o) => o.status == 'delivered').toList(),
+          ),
+          (
+            title: 'مرفوضة / غير متوفرة',
+            subtitle: 'طلبات اتقفلت ومفيش عليها عمولة',
+            icon: Icons.cancel_outlined,
+            color: kRed,
+            soft: const Color(0xFFF9E3E0),
+            orders: mine.where((o) => o.status == 'rejected').toList(),
+          ),
+        ];
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (pending > 0) ...[
-              Container(
-                padding: const EdgeInsets.all(15),
-                decoration: BoxDecoration(
-                  color: kGoldSoft,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: kGold),
+            for (final section in sections)
+              if (section.orders.isNotEmpty) ...[
+                _sectionHeader(
+                  title: section.title,
+                  subtitle: section.subtitle,
+                  icon: section.icon,
+                  color: section.color,
+                  soft: section.soft,
+                  count: section.orders.length,
                 ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.notifications_active_outlined,
-                        color: Color(0xFF7A5A12)),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        pending == 1
-                            ? 'عندك طلب توصيل جديد مستني قبولك'
-                            : 'عندك $pending طلبات توصيل جديدة مستنية قبولك',
-                        style: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF7A5A12)),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-            ],
-            for (final o in mine) ...[
-              _orderCard(o),
-              const SizedBox(height: 14),
-            ],
+                const SizedBox(height: 12),
+                for (final o in section.orders) ...[
+                  _orderCard(o),
+                  const SizedBox(height: 14),
+                ],
+                const SizedBox(height: 10),
+              ],
           ],
         );
       },
+    );
+  }
+
+  // عنوان قسم من أقسام الطلبات: أيقونة واسم وعدد الطلبات.
+  Widget _sectionHeader({
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required Color color,
+    required Color soft,
+    required int count,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: soft,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.75),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(icon, color: color, size: 23),
+          ),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                        color: color)),
+                const SizedBox(height: 2),
+                Text(subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 12.5,
+                        color: kMuted,
+                        fontWeight: FontWeight.w600)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            constraints: const BoxConstraints(minWidth: 34),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text('$count',
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 14)),
+          ),
+        ],
+      ),
     );
   }
 
