@@ -196,4 +196,4 @@ class _State extends State<LocationPickerScreen> {
 }
 
 // مركز أشمون الافتراضي لو مفيش إحداثيات محل.
-const ashmounLatLng = LatLng(ashmounCenter.$1, ashmounCenter.$2);
+final ashmounLatLng = LatLng(ashmounCenter.$1, ashmounCenter.$2);

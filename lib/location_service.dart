@@ -54,10 +54,8 @@ class LocationService {
         );
       }
       final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 12),
-        ),
+        desiredAccuracy: LocationAccuracy.high,
+        timeLimit: const Duration(seconds: 12),
       );
       final point = LatLng(pos.latitude, pos.longitude);
       return LocationResult.ok(point,
