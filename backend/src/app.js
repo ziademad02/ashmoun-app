@@ -15,7 +15,7 @@ app.post('/api/shops/:id/reviews', wrap(req=>store.addReview(req.params.id,req.b
 app.get('/api/orders', wrap(req=>req.query.status?store.orders.filter(o=>o.status===req.query.status):store.orders));
 app.post('/api/orders', wrap(req=>store.createOrder(req.body,percent())));
 app.patch('/api/orders/:id/status', wrap(req=>store.setOrderStatus(req.params.id,req.body.status,req.body.total,percent(),req.body.rejectReason)));
-app.post('/api/orders/:id/location', wrap(req=>{store.locations[req.params.id]={lat:req.body.lat,lng:req.body.lng,at:new Date().toISOString()};return store.locations[req.params.id];}));
+app.post('/api/orders/:id/location', wrap(req=>store.setOrderLocation(req.params.id,req.body.lat,req.body.lng)));
 app.get('/api/orders/:id/location', wrap(req=>store.locations[req.params.id]||null));
 app.get('/api/admin/summary', wrap(()=>store.adminSummary()));
 // رفع صورة مضغوطة على Cloudinary المجاني (يحتاج مفاتيحك في .env)

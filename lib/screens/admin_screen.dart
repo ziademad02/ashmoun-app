@@ -4,7 +4,7 @@ import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
-// داشبورد زياد: كل الطلبات والنسبة.
+// لوحة إدارة المنصة: طلبات التوصيل والحجوزات والمبيعات والعمولة.
 class AdminScreen extends StatefulWidget {
   const AdminScreen({super.key});
   @override
@@ -14,7 +14,6 @@ class AdminScreen extends StatefulWidget {
 class _State extends State<AdminScreen> {
   late Future<dynamic> _summary;
   late Future<List<Order>> _orders;
-  late Future<List<Shop>> _shops;
 
   @override
   void initState() {
@@ -25,7 +24,6 @@ class _State extends State<AdminScreen> {
   void _reload() {
     _summary = Api.adminSummary();
     _orders = Api.orders();
-    _shops = Api.shops();
   }
 
   @override
@@ -35,12 +33,19 @@ class _State extends State<AdminScreen> {
       body: RefreshIndicator(
         onRefresh: () async => setState(_reload),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 8, 18, 32),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 34),
           children: [
+            ValueListenableBuilder<bool>(
+              valueListenable: Api.demoMode,
+              builder: (_, demo, __) =>
+                  demo ? const OfflineBanner() : const SizedBox.shrink(),
+            ),
             _stats(),
-            const SizedBox(height: 26),
+            const SizedBox(height: 28),
             const SectionTitle(
-                title: 'آخر الطلبات', subtitle: 'كل طلب ونسبتك منه'),
+              title: 'أحدث الطلبات والحجوزات',
+              subtitle: 'كل عملية وعمولتها، مع تمييز التوصيل عن الحجز',
+            ),
             _orderList(),
           ],
         ),
@@ -52,9 +57,6 @@ class _State extends State<AdminScreen> {
     return FutureBuilder<dynamic>(
       future: _summary,
       builder: (context, snap) {
-        if (snap.hasError) {
-          return const EmptyState(emoji: '📡', title: 'مش قادر أوصل للسيرفر');
-        }
         if (!snap.hasData) {
           return const Padding(
             padding: EdgeInsets.all(32),
@@ -66,15 +68,18 @@ class _State extends State<AdminScreen> {
           crossAxisCount: 2,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 12,
-          crossAxisSpacing: 12,
-          childAspectRatio: 1.45,
+          mainAxisSpacing: 13,
+          crossAxisSpacing: 13,
+          childAspectRatio: 1.38,
           children: [
-            _stat('🧾', 'كل الطلبات', '${d['orders']}'),
-            _stat('🏪', 'المحلات', '${d['shops']}'),
-            _stat('💰', 'إجمالي المبيعات',
+            _stat(Icons.receipt_long_outlined, 'كل العمليات',
+                '${d['orders']}'),
+            _stat(Icons.storefront_outlined, 'المحلات والخدمات',
+                '${d['shops']}'),
+            _stat(Icons.payments_outlined, 'إجمالي المبيعات',
                 money((d['sales'] as num).toDouble())),
-            _stat('⭐', 'نسبتي', money((d['commission'] as num).toDouble()),
+            _stat(Icons.account_balance_wallet_outlined, 'العمولة',
+                money((d['commission'] as num).toDouble()),
                 highlight: true),
           ],
         );
@@ -82,29 +87,32 @@ class _State extends State<AdminScreen> {
     );
   }
 
-  Widget _stat(String emoji, String title, String value,
+  Widget _stat(IconData icon, String title, String value,
       {bool highlight = false}) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: highlight ? kGreen : Colors.white,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: highlight ? kGreen : kLine),
+        color: highlight ? kGreenDeep : Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: highlight ? kGreenDeep : kLine),
+        boxShadow: kShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(emoji, style: const TextStyle(fontSize: 24)),
-          const SizedBox(height: 8),
+          Icon(icon,
+              size: 26, color: highlight ? kGoldSoft : kGreen),
+          const SizedBox(height: 12),
           Text(
             value,
             style: TextStyle(
-              fontSize: 23,
+              fontSize: 24,
               fontWeight: FontWeight.w800,
               color: highlight ? Colors.white : kInk,
             ),
           ),
+          const SizedBox(height: 3),
           Text(
             title,
             style: TextStyle(
@@ -119,59 +127,116 @@ class _State extends State<AdminScreen> {
     return FutureBuilder<List<Order>>(
       future: _orders,
       builder: (context, snap) {
-        if (!snap.hasData) return const SizedBox.shrink();
+        if (!snap.hasData) {
+          return const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
         if (snap.data!.isEmpty) {
           return const EmptyState(
-              emoji: '🧾', title: 'لسه مفيش طلبات', subtitle: 'أول طلب هيظهر هنا');
+            icon: Icons.receipt_long_outlined,
+            title: 'لا توجد عمليات بعد',
+            subtitle: 'سيظهر هنا أول طلب أو حجز',
+          );
         }
-        return FutureBuilder<List<Shop>>(
-          future: _shops,
-          builder: (context, shopSnap) {
-            final names = {
-              for (final s in shopSnap.data ?? <Shop>[]) s.id: s.name
-            };
-            return Column(
-              children: [
-                for (final o in snap.data!) ...[
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
+        return Column(
+          children: [
+            for (final o in snap.data!) ...[
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: kLine),
+                  boxShadow: kShadow,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: o.delivery ? kGreenSoft : kGoldSoft,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(
+                            o.delivery
+                                ? Icons.delivery_dining_outlined
+                                : Icons.event_available_outlined,
+                            color: o.delivery
+                                ? kGreenDark
+                                : const Color(0xFF7A5A12),
+                          ),
+                        ),
+                        const SizedBox(width: 13),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(
-                                child: Text(
-                                  '#${o.id} • ${names[o.shopId] ?? 'محل ${o.shopId}'}',
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.w800),
-                                ),
+                              Text(
+                                o.shopName.isEmpty
+                                    ? 'محل رقم ${o.shopId}'
+                                    : o.shopName,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w800),
                               ),
-                              StatusPill(status: o.status),
+                              const SizedBox(height: 3),
+                              Text(
+                                '${o.delivery ? 'طلب توصيل' : 'حجز خدمة'} رقم ${o.id}',
+                                style: const TextStyle(
+                                    color: kMuted, fontSize: 12.5),
+                              ),
                             ],
                           ),
-                          const SizedBox(height: 8),
-                          Text(o.summary),
-                          if (o.note.isNotEmpty)
-                            Text('📝 ${o.note}',
-                                style: const TextStyle(color: kMuted)),
-                          const SizedBox(height: 8),
-                          Text(
-                            '${o.customerName} • ${o.customerPhone}'
-                            '${o.total == null ? '' : ' • الإجمالي ${money(o.total!)}'}'
-                            ' • نسبتك ${money(o.commission)}',
-                            style: const TextStyle(color: kMuted, fontSize: 13),
-                          ),
-                        ],
-                      ),
+                        ),
+                        StatusPill(status: o.status, delivery: o.delivery),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                ],
-              ],
-            );
-          },
+                    const SizedBox(height: 14),
+                    Text(o.summary, style: const TextStyle(height: 1.6)),
+                    if (o.note.isNotEmpty) ...[
+                      const SizedBox(height: 5),
+                      Text(o.note,
+                          style:
+                              const TextStyle(color: kMuted, height: 1.55)),
+                    ],
+                    const SizedBox(height: 13),
+                    const Divider(),
+                    const SizedBox(height: 11),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${o.customerName} • ${o.customerPhone}',
+                            style: const TextStyle(
+                                color: kMuted, fontSize: 13),
+                          ),
+                        ),
+                        if (o.total != null)
+                          Text(money(o.total!),
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w800)),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text('العمولة: ${money(o.commission)}',
+                          style: const TextStyle(
+                              color: kGreen,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13.5)),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 13),
+            ],
+          ],
         );
       },
     );

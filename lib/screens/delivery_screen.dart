@@ -6,7 +6,8 @@ import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
-// تطبيق التوصيل: الطلب المقبول يظهر هنا، والدليفري يبعت مكانه كل 10 ثواني.
+// قسم التوصيل: طلبات التوصيل المقبولة فقط. الحجوزات لا تظهر هنا أبدًا.
+// الدليفري يشارك موقعه كل 10 ثوانٍ أثناء التوصيل.
 class DeliveryScreen extends StatefulWidget {
   const DeliveryScreen({super.key});
   @override
@@ -30,7 +31,11 @@ class _State extends State<DeliveryScreen> {
       perm = await Geolocator.requestPermission();
     }
     await Api.setOrderStatus(o.id, 'out_for_delivery');
-    setState(() => activeOrder = o.id);
+    if (!mounted) return;
+    setState(() {
+      activeOrder = o.id;
+      _orders = Api.orders();
+    });
     timer?.cancel();
     timer = Timer.periodic(const Duration(seconds: 10), (_) async {
       try {
@@ -66,38 +71,39 @@ class _State extends State<DeliveryScreen> {
         child: FutureBuilder<List<Order>>(
           future: _orders,
           builder: (context, snap) {
-            if (snap.hasError) {
-              return ListView(children: const [
-                Padding(
-                  padding: EdgeInsets.only(top: 80),
-                  child: EmptyState(emoji: '📡', title: 'مش قادر أوصل للسيرفر'),
-                ),
-              ]);
-            }
             if (!snap.hasData) {
               return const Center(child: CircularProgressIndicator());
             }
             final list = snap.data!
-                .where((o) => ['accepted', 'preparing', 'out_for_delivery']
-                    .contains(o.status))
+                .where((o) =>
+                    o.delivery &&
+                    ['accepted', 'preparing', 'out_for_delivery']
+                        .contains(o.status))
                 .toList();
-            if (list.isEmpty) {
-              return ListView(children: const [
-                Padding(
-                  padding: EdgeInsets.only(top: 80),
-                  child: EmptyState(
-                    emoji: '🛵',
-                    title: 'مفيش طلبات توصيل دلوقتي',
-                    subtitle: 'الطلب المقبول من المحل هيظهر هنا',
-                  ),
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 34),
+              children: [
+                ValueListenableBuilder<bool>(
+                  valueListenable: Api.demoMode,
+                  builder: (_, demo, __) =>
+                      demo ? const OfflineBanner() : const SizedBox.shrink(),
                 ),
-              ]);
-            }
-            return ListView.separated(
-              padding: const EdgeInsets.fromLTRB(18, 8, 18, 32),
-              itemCount: list.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 12),
-              itemBuilder: (context, i) => _card(list[i]),
+                const SectionTitle(
+                  title: 'طلبات جاهزة للتوصيل',
+                  subtitle: 'طلبات محلات التوصيل المقبولة فقط',
+                ),
+                if (list.isEmpty)
+                  const EmptyState(
+                    icon: Icons.delivery_dining_outlined,
+                    title: 'لا توجد طلبات توصيل حاليًا',
+                    subtitle: 'سيظهر هنا أي طلب توصيل يقبله المحل',
+                  )
+                else
+                  for (final order in list) ...[
+                    _card(order),
+                    const SizedBox(height: 14),
+                  ],
+              ],
             );
           },
         ),
@@ -106,71 +112,90 @@ class _State extends State<DeliveryScreen> {
   }
 
   Widget _card(Order o) {
-    final active = activeOrder == o.id;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text('طلب #${o.id}',
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w800, fontSize: 16)),
-                ),
-                StatusPill(status: o.status),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(o.summary, style: const TextStyle(fontSize: 16)),
-            if (o.note.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text('📝 ${o.note}', style: const TextStyle(color: kMuted)),
-            ],
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                const Icon(Icons.person_rounded, size: 19, color: kGreen),
-                const SizedBox(width: 8),
-                Text('${o.customerName} • ${o.customerPhone}',
-                    style: const TextStyle(fontWeight: FontWeight.w700)),
-              ],
-            ),
-            if (o.address.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  const Icon(Icons.location_on_rounded,
-                      size: 19, color: kGreen),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(o.address)),
-                ],
-              ),
-            ],
-            if (o.total != null) ...[
-              const SizedBox(height: 10),
-              Text('يتحصل من العميل: ${money(o.total!)}',
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w800, color: kGreen)),
-            ],
-            const SizedBox(height: 16),
-            if (!active)
-              FilledButton.icon(
-                onPressed: () => _start(o),
-                icon: const Text('🛵', style: TextStyle(fontSize: 20)),
-                label: const Text('خرجت للتوصيل'),
-              )
-            else
-              FilledButton.icon(
-                onPressed: () => _delivered(o),
-                icon: const Icon(Icons.check_circle_rounded),
-                label: const Text('وصلت وسلّمت'),
-              ),
-          ],
-        ),
+    final active = activeOrder == o.id || o.status == 'out_for_delivery';
+    return Container(
+      padding: const EdgeInsets.all(19),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: kLine),
+        boxShadow: kShadow,
       ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(o.shopName,
+                        style: Theme.of(context).textTheme.titleMedium),
+                    const SizedBox(height: 3),
+                    Text('طلب رقم ${o.id}',
+                        style: Theme.of(context).textTheme.bodySmall),
+                  ],
+                ),
+              ),
+              StatusPill(status: o.status, delivery: true),
+            ],
+          ),
+          const SizedBox(height: 15),
+          Text(o.summary, style: const TextStyle(height: 1.6)),
+          if (o.note.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(o.note,
+                style: const TextStyle(color: kMuted, height: 1.6)),
+          ],
+          const SizedBox(height: 16),
+          _row(Icons.person_outlined, '${o.customerName} • ${o.customerPhone}'),
+          if (o.address.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            _row(Icons.location_on_outlined, o.address),
+          ],
+          if (o.total != null) ...[
+            const SizedBox(height: 13),
+            Row(
+              children: [
+                const Text('يُحصّل من العميل',
+                    style: TextStyle(color: kMuted)),
+                const Spacer(),
+                Text(money(o.total!),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: kGreen,
+                        fontSize: 18)),
+              ],
+            ),
+          ],
+          const SizedBox(height: 18),
+          if (!active)
+            FilledButton.icon(
+              onPressed: () => _start(o),
+              icon: const Icon(Icons.delivery_dining_outlined),
+              label: const Text('بدء التوصيل ومشاركة الموقع'),
+            )
+          else
+            FilledButton.icon(
+              onPressed: () => _delivered(o),
+              icon: const Icon(Icons.check_circle_outlined),
+              label: const Text('تم التسليم'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _row(IconData icon, String text) {
+    return Row(
+      children: [
+        Icon(icon, size: 19, color: kGreen),
+        const SizedBox(width: 8),
+        Expanded(
+            child: Text(text,
+                style: const TextStyle(fontWeight: FontWeight.w600))),
+      ],
     );
   }
 }

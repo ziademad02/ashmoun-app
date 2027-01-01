@@ -1,21 +1,37 @@
+import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'demo_data.dart';
 import 'models.dart';
 
 // غيّر الرابط ده لرابط السيرفر بعد النشر. للتجربة على موبايل حقيقي استخدم IP الكمبيوتر.
 const String kApiBase =
     String.fromEnvironment('API_BASE', defaultValue: 'http://10.0.2.2:3000/api');
 
+// مهلة قصيرة: لو الباك إند مش شغال التطبيق يعرض البيانات التجريبية فورًا
+// بدل ما يفضل في تحميل لا نهائي.
+const Duration kApiTimeout = Duration(seconds: 5);
+
 class Api {
+  // true لما الباك إند مش متاح وبنعرض البيانات التجريبية المدمجة.
+  static final ValueNotifier<bool> demoMode = ValueNotifier<bool>(false);
+
+  // طلبات/حجوزات اتعملت محليًا في وضع التجربة، عشان الفلو يكمل من غير سيرفر.
+  static final List<Order> _demoOrders = [];
+  static int _nextDemoOrderId = 1;
+  static final List<Product> _demoAddedProducts = [];
+  static int _nextDemoProductId = 1000;
+
   static Future<dynamic> _get(String p) async {
-    final r = await http.get(Uri.parse('$kApiBase$p'));
+    final r = await http.get(Uri.parse('$kApiBase$p')).timeout(kApiTimeout);
     if (r.statusCode >= 400) throw Exception('خطأ ${r.statusCode}');
+    demoMode.value = false;
     return jsonDecode(utf8.decode(r.bodyBytes));
   }
 
-  static Future<dynamic> _send(
-      Future<http.Response> Function() run) async {
-    final r = await run();
+  static Future<dynamic> _send(Future<http.Response> Function() run) async {
+    final r = await run().timeout(kApiTimeout);
     final body = utf8.decode(r.bodyBytes);
     if (r.statusCode >= 400) {
       try {
@@ -24,6 +40,7 @@ class Api {
         throw Exception(body);
       }
     }
+    demoMode.value = false;
     return jsonDecode(body);
   }
 
@@ -37,60 +54,254 @@ class Api {
             headers: {'Content-Type': 'application/json'}, body: jsonEncode(b)),
       );
 
-  static Future<List<Category>> categories() async =>
-      (await _get('/categories') as List)
+  static Future<List<Category>> categories() async {
+    try {
+      return (await _get('/categories') as List)
           .map((e) => Category.fromJson(e))
           .toList();
-
-  static Future<List<Shop>> shops({int? categoryId, bool topRated = false}) async {
-    final q = <String>[];
-    if (categoryId != null) q.add('categoryId=$categoryId');
-    if (topRated) q.add('sort=rating');
-    final path = '/shops${q.isEmpty ? '' : '?${q.join('&')}'}';
-    return (await _get(path) as List).map((e) => Shop.fromJson(e)).toList();
+    } catch (_) {
+      demoMode.value = true;
+      return demoCategories;
+    }
   }
 
-  static Future<List<Product>> products(int shopId) async =>
-      (await _get('/shops/$shopId/products') as List)
+  static Future<List<Shop>> shops(
+      {int? categoryId, bool topRated = false}) async {
+    try {
+      final q = <String>[];
+      if (categoryId != null) q.add('categoryId=$categoryId');
+      if (topRated) q.add('sort=rating');
+      final path = '/shops${q.isEmpty ? '' : '?${q.join('&')}'}';
+      return (await _get(path) as List).map((e) => Shop.fromJson(e)).toList();
+    } catch (_) {
+      demoMode.value = true;
+      var list = demoShops
+          .where((s) => categoryId == null || s.categoryId == categoryId)
+          .toList();
+      if (topRated) {
+        list.sort((a, b) => b.rating.compareTo(a.rating));
+      }
+      return list;
+    }
+  }
+
+  static Future<List<Product>> products(int shopId) async {
+    try {
+      return (await _get('/shops/$shopId/products') as List)
           .map((e) => Product.fromJson(e))
           .toList();
+    } catch (_) {
+      demoMode.value = true;
+      return [
+        ...demoProducts.where((p) => p.shopId == shopId),
+        ..._demoAddedProducts.where((p) => p.shopId == shopId),
+      ];
+    }
+  }
 
-  static Future<List<dynamic>> reviews(int shopId) async =>
-      await _get('/shops/$shopId/reviews') as List<dynamic>;
+  static Future<List<dynamic>> reviews(int shopId) async {
+    try {
+      return await _get('/shops/$shopId/reviews') as List<dynamic>;
+    } catch (_) {
+      demoMode.value = true;
+      return demoReviews[shopId] ?? const [];
+    }
+  }
 
   static Future<void> addReview(
-          int shopId, String name, int stars, String comment) =>
-      _post('/shops/$shopId/reviews',
+      int shopId, String name, int stars, String comment) async {
+    try {
+      await _post('/shops/$shopId/reviews',
           {'customerName': name, 'stars': stars, 'comment': comment});
+    } catch (_) {
+      demoMode.value = true;
+      demoReviews.putIfAbsent(shopId, () => []).insert(0,
+          {'customerName': name, 'stars': stars, 'comment': comment});
+    }
+  }
 
-  // items: منتجات مختارة بالضغط [{productId, quantity}]، وnote اختيارية.
-  static Future<Order> createOrder(Map<String, dynamic> b) async =>
-      Order.fromJson(await _post('/orders', b));
+  // items: منتجات/خدمات مختارة بالضغط [{productId, quantity}]، وnote اختيارية.
+  static Future<Order> createOrder(Map<String, dynamic> b) async {
+    try {
+      return Order.fromJson(await _post('/orders', b));
+    } catch (e) {
+      // خطأ تحقق من السيرفر (رسالة عربية) يظهر للمستخدم،
+      // أما انقطاع الاتصال فيكمل محليًا في وضع التجربة.
+      if (e is Exception && !_isConnectionError(e)) rethrow;
+      demoMode.value = true;
+      return _createDemoOrder(b);
+    }
+  }
 
-  static Future<List<Order>> orders({String? status}) async =>
-      (await _get('/orders${status == null ? '' : '?status=$status'}') as List)
+  static bool _isConnectionError(Object e) {
+    final s = e.toString();
+    return e is TimeoutException ||
+        s.contains('SocketException') ||
+        s.contains('Failed host lookup') ||
+        s.contains('Connection refused') ||
+        s.contains('ClientException');
+  }
+
+  static Order _createDemoOrder(Map<String, dynamic> b) {
+    final shop = demoShops.firstWhere(
+      (s) => s.id == b['shopId'],
+      orElse: () => demoShops.first,
+    );
+    final rawItems = (b['items'] as List?) ?? const [];
+    final items = <Map<String, dynamic>>[];
+    var total = 0.0;
+    for (final raw in rawItems) {
+      final product = [...demoProducts, ..._demoAddedProducts]
+          .where((p) => p.id == raw['productId'] && p.shopId == shop.id);
+      if (product.isEmpty) continue;
+      final p = product.first;
+      final qty = (raw['quantity'] as num).toInt();
+      total += p.price * qty;
+      items.add({
+        'productId': p.id,
+        'name': p.name,
+        'price': p.price,
+        'quantity': qty,
+        'lineTotal': p.price * qty,
+      });
+    }
+    final note = (b['note'] ?? '').toString();
+    final order = Order.fromJson({
+      'id': _nextDemoOrderId++,
+      'shopId': shop.id,
+      'shopName': shop.name,
+      'shopPhone': shop.phone,
+      'delivery': shop.delivery,
+      'customerName': b['customerName'] ?? '',
+      'customerPhone': b['customerPhone'] ?? '',
+      'address': shop.delivery ? (b['address'] ?? '') : '',
+      'preferredTime': shop.delivery ? '' : (b['preferredTime'] ?? ''),
+      'items': items,
+      'note': note,
+      'text': items.isEmpty
+          ? note
+          : items.map((i) => '${i['name']} ×${i['quantity']}').join('، '),
+      'status': 'pending',
+      'total': items.isEmpty ? null : total,
+      'commission': items.isEmpty ? 0 : total * 0.1,
+    });
+    _demoOrders.insert(0, order);
+    return order;
+  }
+
+  static Future<List<Order>> orders({String? status}) async {
+    try {
+      final list = (await _get(
+                  '/orders${status == null ? '' : '?status=$status'}') as List)
           .map((e) => Order.fromJson(e))
           .toList();
+      return list;
+    } catch (_) {
+      demoMode.value = true;
+      return _demoOrders
+          .where((o) => status == null || o.status == status)
+          .toList();
+    }
+  }
 
   // قبول بالسعر: total. رفض: rejectReason = not_available / closed / other.
   static Future<void> setOrderStatus(int id, String status,
-          {double? total, String? rejectReason}) =>
-      _patch('/orders/$id/status', {
+      {double? total, String? rejectReason}) async {
+    try {
+      await _patch('/orders/$id/status', {
         'status': status,
         if (total != null) 'total': total,
         if (rejectReason != null) 'rejectReason': rejectReason,
       });
+    } catch (e) {
+      if (e is Exception && !_isConnectionError(e)) rethrow;
+      demoMode.value = true;
+      final index = _demoOrders.indexWhere((o) => o.id == id);
+      if (index < 0) return;
+      final o = _demoOrders[index];
+      _demoOrders[index] = Order.fromJson({
+        'id': o.id,
+        'shopId': o.shopId,
+        'shopName': o.shopName,
+        'shopPhone': o.shopPhone,
+        'delivery': o.delivery,
+        'customerName': o.customerName,
+        'customerPhone': o.customerPhone,
+        'address': o.address,
+        'preferredTime': o.preferredTime,
+        'items': o.items
+            .map((i) => {
+                  'productId': i.productId,
+                  'name': i.name,
+                  'price': i.price,
+                  'quantity': i.quantity,
+                  'lineTotal': i.lineTotal,
+                })
+            .toList(),
+        'note': o.note,
+        'text': o.text,
+        'status': status,
+        'rejectReason': status == 'rejected' ? (rejectReason ?? 'other') : null,
+        'total': total ?? o.total,
+        'commission': status == 'rejected'
+            ? 0
+            : ((total ?? o.total) == null ? 0 : (total ?? o.total)! * 0.1),
+      });
+    }
+  }
 
-  static Future<void> sendLocation(int orderId, double lat, double lng) =>
-      _post('/orders/$orderId/location', {'lat': lat, 'lng': lng});
+  static Future<void> sendLocation(int orderId, double lat, double lng) async {
+    try {
+      await _post('/orders/$orderId/location', {'lat': lat, 'lng': lng});
+    } catch (_) {
+      demoMode.value = true;
+    }
+  }
 
-  static Future<dynamic> orderLocation(int orderId) =>
-      _get('/orders/$orderId/location');
+  static Future<dynamic> orderLocation(int orderId) async {
+    try {
+      return await _get('/orders/$orderId/location');
+    } catch (_) {
+      demoMode.value = true;
+      return null;
+    }
+  }
 
   static Future<Product> addProduct(
-          int shopId, String name, double price, String? imageUrl) async =>
-      Product.fromJson(await _post('/shops/$shopId/products',
+      int shopId, String name, double price, String? imageUrl) async {
+    try {
+      return Product.fromJson(await _post('/shops/$shopId/products',
           {'name': name, 'price': price, 'imageUrl': imageUrl}));
+    } catch (_) {
+      demoMode.value = true;
+      final product = Product.fromJson({
+        'id': _nextDemoProductId++,
+        'shopId': shopId,
+        'name': name,
+        'price': price,
+        'imageUrl': null,
+      });
+      _demoAddedProducts.add(product);
+      return product;
+    }
+  }
 
-  static Future<dynamic> adminSummary() => _get('/admin/summary');
+  static Future<dynamic> adminSummary() async {
+    try {
+      return await _get('/admin/summary');
+    } catch (_) {
+      demoMode.value = true;
+      final active = _demoOrders.where((o) => o.status != 'rejected');
+      return {
+        'orders': _demoOrders.length,
+        'deliveryOrders': _demoOrders.where((o) => o.delivery).length,
+        'bookings': _demoOrders.where((o) => !o.delivery).length,
+        'rejectedOrders':
+            _demoOrders.where((o) => o.status == 'rejected').length,
+        'shops': demoShops.length,
+        'sales': active.fold<double>(0, (a, o) => a + (o.total ?? 0)),
+        'commission': active.fold<double>(0, (a, o) => a + o.commission),
+      };
+    }
+  }
 }

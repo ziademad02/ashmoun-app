@@ -5,8 +5,9 @@ import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
-// صفحة صاحب المحل: سهلة على أي حد. طلبات جديدة بزرارين كبار قبول/رفض،
-// وإضافة منتج بصورة واسم وسعر في خطوة واحدة.
+// صفحة صاحب المحل/الخدمة: إجراءات كبيرة وواضحة.
+// - محل توصيل: قبول بالسعر ثم تجهيز ثم خروج للتوصيل.
+// - خدمة حجز: تأكيد الحجز ثم اكتماله. مفيش حالات توصيل.
 class OwnerScreen extends StatefulWidget {
   const OwnerScreen({super.key});
   @override
@@ -15,9 +16,12 @@ class OwnerScreen extends StatefulWidget {
 
 class _State extends State<OwnerScreen> {
   int shopId = 1;
+  Shop? currentShop;
   late Future<List<Shop>> _shops;
   late Future<List<Order>> _orders;
   late Future<List<Product>> _products;
+
+  bool get _delivery => currentShop?.delivery ?? true;
 
   @override
   void initState() {
@@ -40,13 +44,11 @@ class _State extends State<OwnerScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content:
-                Text(e.toString().replaceFirst('Exception: ', ''))));
+            content: Text(e.toString().replaceFirst('Exception: ', ''))));
       }
     }
   }
 
-  // القبول بالسعر: بعد مكالمة العميل صاحب المحل يكتب السعر النهائي ويقبل.
   Future<void> _acceptWithPrice(Order o) async {
     final price = TextEditingController(
         text: o.total == null ? '' : o.total!.toStringAsFixed(0));
@@ -59,25 +61,28 @@ class _State extends State<OwnerScreen> {
       ),
       builder: (sheetContext) => Padding(
         padding: EdgeInsets.fromLTRB(
-            22, 22, 22, 22 + MediaQuery.of(sheetContext).viewInsets.bottom),
+            24, 24, 24, 24 + MediaQuery.of(sheetContext).viewInsets.bottom),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('قبول الطلب بالسعر',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 6),
-            const Text('اكتب السعر النهائي اللي اتفقت عليه مع العميل',
-                style: TextStyle(color: kMuted)),
-            const SizedBox(height: 18),
+            Text(o.delivery ? 'قبول الطلب بالسعر' : 'تأكيد الحجز بالسعر',
+                style:
+                    const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 7),
+            const Text('اكتب السعر النهائي المتفق عليه مع العميل',
+                style: TextStyle(color: kMuted, height: 1.55)),
+            const SizedBox(height: 20),
             TextField(
               controller: price,
               autofocus: true,
+              textDirection: TextDirection.rtl,
+              textAlign: TextAlign.right,
               keyboardType: TextInputType.number,
               decoration: const InputDecoration(
                   labelText: 'السعر بالجنيه', hintText: 'مثال: 200'),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 20),
             FilledButton.icon(
               onPressed: () async {
                 final value = double.tryParse(price.text.trim());
@@ -86,7 +91,7 @@ class _State extends State<OwnerScreen> {
                 await _setStatus(o, 'accepted', total: value);
               },
               icon: const Icon(Icons.check_rounded),
-              label: const Text('قبول الطلب'),
+              label: Text(o.delivery ? 'قبول الطلب' : 'تأكيد الحجز'),
             ),
           ],
         ),
@@ -98,6 +103,7 @@ class _State extends State<OwnerScreen> {
     final name = TextEditingController();
     final price = TextEditingController();
     String? imagePath;
+    final itemLabel = _delivery ? 'منتج' : 'خدمة';
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -108,46 +114,57 @@ class _State extends State<OwnerScreen> {
       builder: (sheetContext) => StatefulBuilder(
         builder: (context, setSheet) => Padding(
           padding: EdgeInsets.fromLTRB(
-              22, 22, 22, 22 + MediaQuery.of(context).viewInsets.bottom),
+              24, 24, 24, 24 + MediaQuery.of(context).viewInsets.bottom),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('منتج جديد',
-                  style:
-                      TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 6),
-              const Text('صورة واسم وسعر، والعميل هيشوفه على طول',
-                  style: TextStyle(color: kMuted)),
-              const SizedBox(height: 18),
+              Text('$itemLabel جديد',
+                  style: const TextStyle(
+                      fontSize: 22, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 7),
+              Text(
+                _delivery
+                    ? 'صورة واسم وسعر، وسيظهر للعميل مباشرة'
+                    : 'اسم الخدمة وسعرها، وسيظهر للعميل للحجز',
+                style: const TextStyle(color: kMuted, height: 1.55),
+              ),
+              const SizedBox(height: 20),
               OutlinedButton.icon(
                 onPressed: () async {
                   final x = await ImagePicker().pickImage(
                       source: ImageSource.gallery,
                       imageQuality: 60,
                       maxWidth: 800);
-                  // الصورة تترفع على Cloudinary من الباك إند وتتضغط هناك.
                   if (x != null) setSheet(() => imagePath = x.path);
                 },
                 icon: Icon(imagePath == null
-                    ? Icons.add_a_photo_rounded
-                    : Icons.check_circle_rounded),
-                label: Text(imagePath == null ? 'اختار صورة المنتج' : 'الصورة جاهزة ✅'),
+                    ? Icons.add_a_photo_outlined
+                    : Icons.check_circle_outlined),
+                label: Text(
+                    imagePath == null ? 'اختيار صورة' : 'تم اختيار الصورة'),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 13),
               TextField(
                 controller: name,
-                decoration: const InputDecoration(
-                    labelText: 'اسم المنتج', hintText: 'مثال: سكر 1 كيلو'),
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.right,
+                keyboardType: TextInputType.text,
+                decoration: InputDecoration(
+                  labelText: _delivery ? 'اسم المنتج' : 'اسم الخدمة',
+                  hintText: _delivery ? 'مثال: سكر 1 كيلو' : 'مثال: قص شعر',
+                ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 13),
               TextField(
                 controller: price,
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.right,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
                     labelText: 'السعر بالجنيه', hintText: 'مثال: 35'),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 20),
               FilledButton(
                 onPressed: () async {
                   if (name.text.trim().isEmpty) return;
@@ -156,7 +173,7 @@ class _State extends State<OwnerScreen> {
                   if (sheetContext.mounted) Navigator.pop(sheetContext);
                   if (mounted) setState(_reload);
                 },
-                child: const Text('حفظ المنتج'),
+                child: Text('حفظ $itemLabel'),
               ),
             ],
           ),
@@ -174,22 +191,35 @@ class _State extends State<OwnerScreen> {
         backgroundColor: kGreen,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add_rounded),
-        label: const Text('منتج جديد',
-            style: TextStyle(fontWeight: FontWeight.w800)),
+        label: Text(_delivery ? 'منتج جديد' : 'خدمة جديدة',
+            style: const TextStyle(fontWeight: FontWeight.w800)),
       ),
       body: RefreshIndicator(
         onRefresh: () async => setState(_reload),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 8, 18, 96),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 104),
           children: [
+            ValueListenableBuilder<bool>(
+              valueListenable: Api.demoMode,
+              builder: (_, demo, __) =>
+                  demo ? const OfflineBanner() : const SizedBox.shrink(),
+            ),
             _shopPicker(),
-            const SizedBox(height: 22),
-            const SectionTitle(
-                title: 'الطلبات', subtitle: 'اقبل الطلب وبعدين حدّث حالته'),
-            _orderList(),
             const SizedBox(height: 26),
-            const SectionTitle(
-                title: 'منتجاتك', subtitle: 'دي اللي العميل بيضغط عليها ويطلب'),
+            SectionTitle(
+              title: _delivery ? 'طلبات التوصيل' : 'الحجوزات والاستفسارات',
+              subtitle: _delivery
+                  ? 'اقبل الطلب بالسعر ثم حدّث حالة التجهيز والتوصيل'
+                  : 'أكّد الحجز بالسعر ثم علّمه كمكتمل بعد التنفيذ',
+            ),
+            _orderList(),
+            const SizedBox(height: 28),
+            SectionTitle(
+              title: _delivery ? 'منتجاتك' : 'خدماتك',
+              subtitle: _delivery
+                  ? 'هذه المنتجات يختارها العميل بالضغط'
+                  : 'هذه الخدمات يختارها العميل للحجز',
+            ),
             _productList(),
           ],
         ),
@@ -201,22 +231,35 @@ class _State extends State<OwnerScreen> {
     return FutureBuilder<List<Shop>>(
       future: _shops,
       builder: (context, snap) {
-        if (!snap.hasData) return const SizedBox.shrink();
+        if (!snap.hasData) {
+          return const SizedBox(
+              height: 52, child: Center(child: CircularProgressIndicator()));
+        }
+        currentShop ??=
+            snap.data!.where((s) => s.id == shopId).firstOrNull ??
+                snap.data!.first;
         return SizedBox(
-          height: 48,
+          height: 52,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: snap.data!.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            separatorBuilder: (_, __) => const SizedBox(width: 9),
             itemBuilder: (context, i) {
               final shop = snap.data![i];
+              final selected = shopId == shop.id;
               return ChoiceChip(
+                avatar: Icon(
+                  shop.delivery
+                      ? Icons.delivery_dining_outlined
+                      : Icons.event_available_outlined,
+                  size: 18,
+                  color: selected ? kGreenDark : kMuted,
+                ),
                 label: Text(shop.name),
-                selected: shopId == shop.id,
-                selectedColor: kGreenSoft,
-                checkmarkColor: kGreen,
+                selected: selected,
                 onSelected: (_) => setState(() {
                   shopId = shop.id;
+                  currentShop = shop;
                   _reload();
                 }),
               );
@@ -231,9 +274,6 @@ class _State extends State<OwnerScreen> {
     return FutureBuilder<List<Order>>(
       future: _orders,
       builder: (context, snap) {
-        if (snap.hasError) {
-          return const EmptyState(emoji: '📡', title: 'مش قادر أوصل للسيرفر');
-        }
         if (!snap.hasData) {
           return const Padding(
             padding: EdgeInsets.all(32),
@@ -242,16 +282,19 @@ class _State extends State<OwnerScreen> {
         }
         final mine = snap.data!.where((o) => o.shopId == shopId).toList();
         if (mine.isEmpty) {
-          return const EmptyState(
-              emoji: '🧾',
-              title: 'لسه مفيش طلبات',
-              subtitle: 'أول ما عميل يطلب هيظهر هنا على طول');
+          return EmptyState(
+            icon: _delivery
+                ? Icons.receipt_long_outlined
+                : Icons.event_note_outlined,
+            title: _delivery ? 'لا توجد طلبات بعد' : 'لا توجد حجوزات بعد',
+            subtitle: 'سيظهر هنا أول طلب أو حجز يصلك',
+          );
         }
         return Column(
           children: [
             for (final o in mine) ...[
               _orderCard(o),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
             ],
           ],
         );
@@ -260,119 +303,146 @@ class _State extends State<OwnerScreen> {
   }
 
   Widget _orderCard(Order o) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+    return Container(
+      padding: const EdgeInsets.all(19),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: kLine),
+        boxShadow: kShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${o.delivery ? 'طلب' : 'حجز'} رقم ${o.id}',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              StatusPill(status: o.status, delivery: o.delivery),
+            ],
+          ),
+          const SizedBox(height: 15),
+          if (o.items.isNotEmpty)
+            for (final item in o.items)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    const Icon(Icons.check_rounded, size: 18, color: kGreen),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text('${item.name} ×${item.quantity}')),
+                    Text(money(item.lineTotal),
+                        style: const TextStyle(color: kMuted)),
+                  ],
+                ),
+              )
+          else
+            Text(o.text, style: const TextStyle(fontSize: 16, height: 1.6)),
+          if (o.note.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(13),
+              decoration: BoxDecoration(
+                color: kCream,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: kLine),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.edit_note_outlined,
+                      size: 19, color: kGold),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(o.note, style: const TextStyle(height: 1.55))),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 15),
+          Text('${o.customerName} • ${o.customerPhone}',
+              style: const TextStyle(fontWeight: FontWeight.w700)),
+          if (o.delivery && o.address.isNotEmpty) ...[
+            const SizedBox(height: 5),
+            Text(o.address, style: const TextStyle(color: kMuted)),
+          ],
+          if (!o.delivery && o.preferredTime.isNotEmpty) ...[
+            const SizedBox(height: 5),
+            Text('الميعاد المطلوب: ${o.preferredTime}',
+                style: const TextStyle(color: kMuted)),
+          ],
+          if (o.total != null) ...[
+            const SizedBox(height: 11),
+            Text('الإجمالي: ${money(o.total!)}',
+                style: const TextStyle(
+                    fontWeight: FontWeight.w800, color: kGreen)),
+          ],
+          const SizedBox(height: 18),
+          if (o.status == 'pending') ...[
+            CallButton(
+              label: 'الاتصال بالعميل',
+              phone: o.customerPhone,
+              filled: false,
+            ),
+            const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
-                  child: Text('طلب #${o.id}',
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w800, fontSize: 16)),
+                  child: FilledButton.icon(
+                    onPressed: () => _acceptWithPrice(o),
+                    icon: const Icon(Icons.check_rounded),
+                    label: Text(o.delivery ? 'قبول بالسعر' : 'تأكيد بالسعر'),
+                  ),
                 ),
-                StatusPill(status: o.status),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _setStatus(o, 'rejected',
+                        rejectReason: 'not_available'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: kRed,
+                      side: const BorderSide(color: kRed, width: 1.2),
+                    ),
+                    icon: const Icon(Icons.inventory_2_outlined),
+                    label: const Text('غير متوفر'),
+                  ),
+                ),
               ],
             ),
-            const SizedBox(height: 12),
-            if (o.items.isNotEmpty)
-              for (final item in o.items)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.check_rounded,
-                          size: 18, color: kGreen),
-                      const SizedBox(width: 8),
-                      Expanded(child: Text('${item.name} ×${item.quantity}')),
-                      Text(money(item.lineTotal),
-                          style: const TextStyle(color: kMuted)),
-                    ],
-                  ),
-                )
-            else
-              Text(o.text, style: const TextStyle(fontSize: 16)),
-            if (o.note.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFF1D6),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Text('📝 ${o.note}'),
-              ),
-            ],
-            const SizedBox(height: 12),
-            Text('${o.customerName} • ${o.customerPhone}',
-                style: const TextStyle(fontWeight: FontWeight.w700)),
-            if (o.address.isNotEmpty)
-              Text(o.address, style: const TextStyle(color: kMuted)),
-            if (o.total != null) ...[
-              const SizedBox(height: 8),
-              Text('الإجمالي: ${money(o.total!)}',
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w800, color: kGreen)),
-            ],
-            const SizedBox(height: 16),
-            if (o.status == 'pending') ...[
-              OutlinedButton.icon(
-                onPressed: () => launchCall(context, o.customerPhone),
-                icon: const Icon(Icons.call_rounded),
-                label: const Text('اتصل بالعميل'),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: () => _acceptWithPrice(o),
-                      icon: const Icon(Icons.check_rounded),
-                      label: const Text('قبول بالسعر'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => _setStatus(o, 'rejected',
-                          rejectReason: 'not_available'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: kRed,
-                        side: const BorderSide(color: kRed, width: 1.4),
-                      ),
-                      icon: const Icon(Icons.inventory_2_outlined),
-                      label: const Text('مش متوفر'),
-                    ),
-                  ),
-                ],
-              ),
-              TextButton(
-                onPressed: () =>
-                    _setStatus(o, 'rejected', rejectReason: 'other'),
-                style: TextButton.styleFrom(foregroundColor: kRed),
-                child: const Text('رفض الطلب لسبب تاني'),
-              ),
-            ],
-            if (o.status == 'rejected')
-              Text(
-                '${rejectReasonLabels[o.rejectReason] ?? 'الطلب اترفض'} • الطلب مقفول ومفيش عمولة عليه',
-                style: const TextStyle(color: kRed, fontWeight: FontWeight.w700),
-              ),
-            if (o.status == 'accepted')
-              FilledButton(
-                onPressed: () => _setStatus(o, 'preparing'),
-                child: const Text('بدأت أحضّر الطلب'),
-              ),
-            if (o.status == 'preparing')
-              FilledButton.icon(
-                onPressed: () => _setStatus(o, 'out_for_delivery'),
-                icon: const Text('🛵', style: TextStyle(fontSize: 20)),
-                label: const Text('خرج للتوصيل'),
-              ),
+            TextButton(
+              onPressed: () =>
+                  _setStatus(o, 'rejected', rejectReason: 'other'),
+              style: TextButton.styleFrom(foregroundColor: kRed),
+              child: Text(o.delivery ? 'رفض الطلب لسبب آخر' : 'رفض الحجز لسبب آخر'),
+            ),
           ],
-        ),
+          if (o.status == 'rejected')
+            Text(
+              '${rejectReasonLabels[o.rejectReason] ?? 'تم الرفض'} • أُغلق ولا عمولة عليه',
+              style: const TextStyle(color: kRed, fontWeight: FontWeight.w700),
+            ),
+          if (o.delivery && o.status == 'accepted')
+            FilledButton.icon(
+              onPressed: () => _setStatus(o, 'preparing'),
+              icon: const Icon(Icons.inventory_2_outlined),
+              label: const Text('بدء تجهيز الطلب'),
+            ),
+          if (o.delivery && o.status == 'preparing')
+            FilledButton.icon(
+              onPressed: () => _setStatus(o, 'out_for_delivery'),
+              icon: const Icon(Icons.delivery_dining_outlined),
+              label: const Text('خرج للتوصيل'),
+            ),
+          if (!o.delivery && o.status == 'accepted')
+            FilledButton.icon(
+              onPressed: () => _setStatus(o, 'completed'),
+              icon: const Icon(Icons.check_circle_outlined),
+              label: const Text('اكتمل الحجز'),
+            ),
+        ],
       ),
     );
   }
@@ -381,27 +451,51 @@ class _State extends State<OwnerScreen> {
     return FutureBuilder<List<Product>>(
       future: _products,
       builder: (context, snap) {
-        if (!snap.hasData) return const SizedBox.shrink();
+        if (!snap.hasData) {
+          return const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
         if (snap.data!.isEmpty) {
-          return const Text('لسه مضفتش منتجات، دوس «منتج جديد» تحت',
-              style: TextStyle(color: kMuted));
+          return Text(
+            _delivery
+                ? 'لم تضف منتجات بعد، اضغط «منتج جديد» بالأسفل'
+                : 'لم تضف خدمات بعد، اضغط «خدمة جديدة» بالأسفل',
+            style: const TextStyle(color: kMuted, height: 1.6),
+          );
         }
         return Column(
           children: [
             for (final p in snap.data!) ...[
-              Card(
-                child: ListTile(
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                  leading: ShopThumb(imageUrl: p.imageUrl, size: 52),
-                  title: Text(p.name,
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
-                  trailing: Text(money(p.price),
-                      style: const TextStyle(
-                          color: kGreen, fontWeight: FontWeight.w800)),
+              Container(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: kLine),
+                ),
+                padding: const EdgeInsets.all(13),
+                child: Row(
+                  children: [
+                    ShopThumb(
+                      imageUrl: p.imageUrl,
+                      icon: _delivery
+                          ? Icons.shopping_bag_outlined
+                          : Icons.event_available_outlined,
+                      size: 54,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(p.name,
+                          style: const TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                    Text(money(p.price),
+                        style: const TextStyle(
+                            color: kGreen, fontWeight: FontWeight.w800)),
+                  ],
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 11),
             ],
           ],
         );

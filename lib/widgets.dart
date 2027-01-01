@@ -1,24 +1,59 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'models.dart';
 import 'theme.dart';
 
 String money(double v) =>
     v == v.roundToDouble() ? '${v.toInt()} ج' : '${v.toStringAsFixed(2)} ج';
 
-const statusLabels = {
-  'pending': 'مستني المحل يقبل',
+// حالات التوصيل وحالات الحجز منفصلة: الحجز مفيهوش «خرج للتوصيل».
+const deliveryStatusLabels = {
+  'pending': 'في انتظار قبول المحل',
   'accepted': 'المحل قبل الطلب',
-  'preparing': 'بيتحضر',
+  'preparing': 'جاري التجهيز',
   'out_for_delivery': 'خرج للتوصيل',
-  'delivered': 'وصل',
+  'delivered': 'تم التسليم',
   'rejected': 'المحل رفض الطلب',
 };
+const bookingStatusLabels = {
+  'pending': 'في انتظار التأكيد',
+  'accepted': 'تم تأكيد الحجز',
+  'completed': 'اكتمل الحجز',
+  'rejected': 'لم يتم تأكيد الحجز',
+};
+
+String statusLabel(String status, {required bool delivery}) =>
+    (delivery ? deliveryStatusLabels : bookingStatusLabels)[status] ?? status;
 
 const rejectReasonLabels = {
   'not_available': 'الحاجة مش متوفرة عند المحل',
   'closed': 'المحل قافل دلوقتي',
   'other': 'المحل رفض الطلب',
 };
+
+// أيقونة كل قسم (الباك إند بيبعت مفتاح نصي، مش إيموجي).
+IconData categoryIcon(String key) {
+  switch (key) {
+    case 'cart':
+      return Icons.shopping_cart_outlined;
+    case 'pharmacy':
+      return Icons.local_pharmacy_outlined;
+    case 'restaurant':
+      return Icons.restaurant_outlined;
+    case 'gym':
+      return Icons.fitness_center_outlined;
+    case 'barber':
+      return Icons.content_cut_outlined;
+    case 'plumber':
+      return Icons.plumbing_outlined;
+    case 'electrician':
+      return Icons.electrical_services_outlined;
+    case 'training':
+      return Icons.school_outlined;
+    default:
+      return Icons.storefront_outlined;
+  }
+}
 
 // مكالمة عادية من موبايل العميل لرقم المحل (tel:)، بعد ما الطلب اتسجل عندنا.
 Future<void> launchCall(BuildContext context, String phone) async {
@@ -32,23 +67,31 @@ Future<void> launchCall(BuildContext context, String phone) async {
   }
 }
 
-// زرار اتصال كبير وواضح، بيظهر بعد تسجيل الطلب على طول.
 class CallButton extends StatelessWidget {
   final String label;
   final String phone;
-  const CallButton({super.key, required this.label, required this.phone});
+  final bool filled;
+  const CallButton({
+    super.key,
+    required this.label,
+    required this.phone,
+    this.filled = true,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final onPressed = phone.isEmpty ? null : () => launchCall(context, phone);
+    if (!filled) {
+      return OutlinedButton.icon(
+        onPressed: onPressed,
+        icon: const Icon(Icons.call_outlined, size: 21),
+        label: Text(label),
+      );
+    }
     return FilledButton.icon(
-      onPressed: phone.isEmpty ? null : () => launchCall(context, phone),
-      icon: const Icon(Icons.call_rounded, size: 26),
+      onPressed: onPressed,
+      icon: const Icon(Icons.call_outlined, size: 22),
       label: Text(label),
-      style: FilledButton.styleFrom(
-        minimumSize: const Size.fromHeight(64),
-        textStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      ),
     );
   }
 }
@@ -56,21 +99,30 @@ class CallButton extends StatelessWidget {
 class RatingStars extends StatelessWidget {
   final double rating;
   final int count;
-  const RatingStars({super.key, required this.rating, required this.count});
+  final bool light;
+  const RatingStars({
+    super.key,
+    required this.rating,
+    required this.count,
+    this.light = false,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final fg = light ? Colors.white : kInk;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Icon(Icons.star_rounded, color: kGold, size: 19),
+        const Icon(Icons.star_rounded, color: kGold, size: 18),
         const SizedBox(width: 3),
         Text(
           rating == 0 ? 'جديد' : rating.toStringAsFixed(1),
-          style: const TextStyle(fontWeight: FontWeight.w800, color: kInk),
+          style: TextStyle(fontWeight: FontWeight.w800, color: fg, fontSize: 14),
         ),
         if (count > 0)
-          Text(' ($count)', style: const TextStyle(color: kMuted, fontSize: 13)),
+          Text(' ($count)',
+              style: TextStyle(
+                  color: light ? Colors.white70 : kMuted, fontSize: 12.5)),
       ],
     );
   }
@@ -99,38 +151,72 @@ class Pill extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 15, color: fg),
+            Icon(icon, size: 14, color: fg),
             const SizedBox(width: 4),
           ],
           Text(text,
               style: TextStyle(
-                  color: fg, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                  color: fg, fontSize: 12, fontWeight: FontWeight.w700)),
         ],
       ),
     );
   }
 }
 
+// شارة نوع المكان: توصيل أو حجز فقط، واضحة في كل مكان.
+class ServiceTypePill extends StatelessWidget {
+  final bool delivery;
+  const ServiceTypePill({super.key, required this.delivery});
+
+  @override
+  Widget build(BuildContext context) {
+    return Pill(
+      text: delivery ? 'توصيل' : 'حجز / استفسار',
+      icon: delivery
+          ? Icons.delivery_dining_outlined
+          : Icons.event_available_outlined,
+      bg: delivery ? kGreenSoft : kGoldSoft,
+      fg: delivery ? kGreenDark : const Color(0xFF7A5A12),
+    );
+  }
+}
+
+class OpenPill extends StatelessWidget {
+  final bool isOpen;
+  const OpenPill({super.key, required this.isOpen});
+
+  @override
+  Widget build(BuildContext context) {
+    return Pill(
+      text: isOpen ? 'مفتوح الآن' : 'مغلق حاليًا',
+      icon: Icons.circle,
+      bg: isOpen ? kGreenSoft : const Color(0xFFF7E3E1),
+      fg: isOpen ? kGreenDark : kRed,
+    );
+  }
+}
+
 class StatusPill extends StatelessWidget {
   final String status;
-  const StatusPill({super.key, required this.status});
+  final bool delivery;
+  const StatusPill({super.key, required this.status, this.delivery = true});
 
   @override
   Widget build(BuildContext context) {
     final rejected = status == 'rejected';
-    final done = status == 'delivered';
+    final done = status == 'delivered' || status == 'completed';
     return Pill(
-      text: statusLabels[status] ?? status,
+      text: statusLabel(status, delivery: delivery),
       icon: done
-          ? Icons.check_circle_rounded
+          ? Icons.check_circle_outlined
           : rejected
-              ? Icons.cancel_rounded
-              : Icons.schedule_rounded,
+              ? Icons.cancel_outlined
+              : Icons.schedule_outlined,
       bg: rejected
-          ? const Color(0xFFFDE8E8)
+          ? const Color(0xFFF7E3E1)
           : done
               ? kGreenSoft
-              : const Color(0xFFFFF1D6),
+              : kGoldSoft,
       fg: rejected ? kRed : kGreenDark,
     );
   }
@@ -139,18 +225,35 @@ class StatusPill extends StatelessWidget {
 class SectionTitle extends StatelessWidget {
   final String title;
   final String? subtitle;
-  const SectionTitle({super.key, required this.title, this.subtitle});
+  final Widget? trailing;
+  const SectionTitle({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Column(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: Theme.of(context).textTheme.titleLarge),
-          if (subtitle != null)
-            Text(subtitle!, style: Theme.of(context).textTheme.bodySmall),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: Theme.of(context).textTheme.titleLarge),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 3),
+                  Text(subtitle!,
+                      style: Theme.of(context).textTheme.bodySmall),
+                ],
+              ],
+            ),
+          ),
+          if (trailing != null) trailing!,
         ],
       ),
     );
@@ -158,22 +261,34 @@ class SectionTitle extends StatelessWidget {
 }
 
 class EmptyState extends StatelessWidget {
-  final String emoji;
+  final IconData icon;
   final String title;
   final String? subtitle;
-  const EmptyState(
-      {super.key, required this.emoji, required this.title, this.subtitle});
+  const EmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(32),
+        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 40),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(emoji, style: const TextStyle(fontSize: 54)),
-            const SizedBox(height: 14),
+            Container(
+              width: 76,
+              height: 76,
+              decoration: const BoxDecoration(
+                color: kGreenSoft,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 34, color: kGreenDark),
+            ),
+            const SizedBox(height: 18),
             Text(title,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleMedium),
@@ -190,18 +305,18 @@ class EmptyState extends StatelessWidget {
   }
 }
 
-// صورة منتج/محل: لو مفيش صورة نعرض أيقونة على خلفية خضرا ناعمة.
+// صورة منتج/محل: لو مفيش صورة نعرض أيقونة على خلفية هادئة.
 class ShopThumb extends StatelessWidget {
   final String? imageUrl;
-  final String emoji;
+  final IconData icon;
   final double size;
   final double radius;
   const ShopThumb({
     super.key,
     this.imageUrl,
-    this.emoji = '🛍️',
+    this.icon = Icons.storefront_outlined,
     this.size = 64,
-    this.radius = 18,
+    this.radius = 16,
   });
 
   @override
@@ -211,14 +326,14 @@ class ShopThumb extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFFDFF3E4), Color(0xFFFFF1D6)],
+          colors: [Color(0xFFE9F0E7), Color(0xFFF3E9D2)],
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
         ),
         borderRadius: BorderRadius.circular(radius),
       ),
       alignment: Alignment.center,
-      child: Text(emoji, style: TextStyle(fontSize: size * 0.42)),
+      child: Icon(icon, size: size * 0.42, color: kGreenDark),
     );
     if (imageUrl == null || !imageUrl!.startsWith('http')) return fallback;
     return ClipRRect(
@@ -234,14 +349,143 @@ class ShopThumb extends StatelessWidget {
   }
 }
 
-// زرارين +/- كبار وسهلين للكمية.
+// غلاف كارت المحل: صورة حقيقية لو موجودة، أو تدرج أخضر عميق بأيقونة القسم
+// ونقش دوائر خفيف. شكله راقٍ حتى من غير صور محلات حقيقية.
+class ShopCover extends StatelessWidget {
+  final Shop shop;
+  final String categoryIconKey;
+  final double height;
+  const ShopCover({
+    super.key,
+    required this.shop,
+    this.categoryIconKey = 'shop',
+    this.height = 128,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final hasImage = shop.imageUrl != null && shop.imageUrl!.startsWith('http');
+    return SizedBox(
+      height: height,
+      width: double.infinity,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (hasImage)
+            Image.network(
+              shop.imageUrl!,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => _fallback(),
+            )
+          else
+            _fallback(),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Colors.transparent, Color(0x590C3B2E)],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+              ),
+            ),
+          ),
+          Positioned(
+            top: 12,
+            right: 12,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: const Color(0xE6FFFFFF),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: RatingStars(rating: shop.rating, count: shop.ratingCount),
+            ),
+          ),
+          Positioned(
+            bottom: 12,
+            right: 14,
+            child: ServiceTypePill(delivery: shop.delivery),
+          ),
+          if (!shop.isOpen)
+            Positioned(
+              bottom: 12,
+              left: 14,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: const Color(0xE6B3261E),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Text('مغلق حاليًا',
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700)),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _fallback() {
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [kGreenDeep, kGreen, Color(0xFF2E7D5B)],
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+        ),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            top: -36,
+            left: -20,
+            child: Container(
+              width: 130,
+              height: 130,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white12, width: 22),
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: -52,
+            right: 64,
+            child: Container(
+              width: 120,
+              height: 120,
+              decoration: const BoxDecoration(
+                color: Colors.white10,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+          Center(
+            child: Icon(
+              categoryIcon(categoryIconKey),
+              size: 54,
+              color: Colors.white.withValues(alpha: 0.92),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// زرارين +/- واضحين للكمية.
 class QtyStepper extends StatelessWidget {
   final int quantity;
+  final String addLabel;
   final VoidCallback onAdd;
   final VoidCallback onRemove;
   const QtyStepper({
     super.key,
     required this.quantity,
+    this.addLabel = 'إضافة',
     required this.onAdd,
     required this.onRemove,
   });
@@ -251,37 +495,42 @@ class QtyStepper extends StatelessWidget {
     if (quantity == 0) {
       return FilledButton.icon(
         onPressed: onAdd,
-        icon: const Icon(Icons.add_rounded, size: 20),
-        label: const Text('ضيف'),
+        icon: const Icon(Icons.add_rounded, size: 19),
+        label: Text(addLabel),
         style: FilledButton.styleFrom(
-          minimumSize: const Size(96, 46),
+          minimumSize: const Size(104, 44),
           padding: const EdgeInsets.symmetric(horizontal: 14),
           textStyle:
-              const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         ),
       );
     }
     return Container(
       decoration: BoxDecoration(
         color: kGreen,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           _btn(Icons.add_rounded, onAdd),
           SizedBox(
-            width: 34,
+            width: 32,
             child: Text(
               '$quantity',
               textAlign: TextAlign.center,
               style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 18,
+                  fontSize: 17,
                   fontWeight: FontWeight.w800),
             ),
           ),
-          _btn(quantity == 1 ? Icons.delete_outline_rounded : Icons.remove_rounded,
+          _btn(
+              quantity == 1
+                  ? Icons.delete_outline_rounded
+                  : Icons.remove_rounded,
               onRemove),
         ],
       ),
@@ -290,77 +539,101 @@ class QtyStepper extends StatelessWidget {
 
   Widget _btn(IconData icon, VoidCallback onTap) => IconButton(
         onPressed: onTap,
-        icon: Icon(icon, color: Colors.white),
-        constraints: const BoxConstraints(minWidth: 44, minHeight: 46),
+        icon: Icon(icon, color: Colors.white, size: 21),
+        constraints: const BoxConstraints(minWidth: 42, minHeight: 44),
         padding: EdgeInsets.zero,
       );
 }
 
-// رسمة شارع أشمون: محلات ودليفري، من غير صور خارجية.
-class StreetIllustration extends StatelessWidget {
-  final double height;
-  const StreetIllustration({super.key, this.height = 240});
+// خلفية الهيرو: أخضر عميق مع دوائر ذهبية/بيضاء خفيفة، من غير رسومات طفولية.
+class HeroBackdrop extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  const HeroBackdrop({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.fromLTRB(22, 24, 22, 26),
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: height,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Color(0xFF2FA36B), Color(0xFF1E7A4C), Color(0xFF14532D)],
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        gradient: const LinearGradient(
+          colors: [kGreenDeep, kGreenDark, kGreen],
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+        ),
+        boxShadow: kShadow,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(28),
+        child: Stack(
+          children: [
+            Positioned(
+              top: -58,
+              left: -34,
+              child: Container(
+                width: 168,
+                height: 168,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white10, width: 30),
+                ),
+              ),
+            ),
+            Positioned(
+              bottom: -72,
+              right: -18,
+              child: Container(
+                width: 180,
+                height: 180,
+                decoration: const BoxDecoration(
+                  color: Color(0x1AC79A3B),
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ),
+            Padding(padding: padding, child: child),
+          ],
         ),
       ),
-      child: Stack(
+    );
+  }
+}
+
+// شريط تنبيه وضع التجربة: يظهر لما الباك إند مش متاح وبنعرض بيانات مدمجة.
+class OfflineBanner extends StatelessWidget {
+  const OfflineBanner({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      decoration: BoxDecoration(
+        color: kGoldSoft,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE3CE96)),
+      ),
+      child: const Row(
         children: [
-          const Positioned(
-            top: 26,
-            left: 28,
-            child: Icon(Icons.wb_sunny_rounded, color: kGold, size: 44),
-          ),
-          const Positioned(
-            top: 44,
-            right: 34,
-            child: Icon(Icons.cloud_rounded, color: Colors.white24, size: 52),
-          ),
-          Positioned(
-            bottom: 0,
-            left: 0,
-            right: 0,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                _shop('🛒', 92),
-                _shop('💊', 116),
-                _shop('🍔', 92),
-                _shop('🏋️', 104),
-              ],
-            ),
-          ),
-          const Positioned(
-            bottom: 18,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: Text('🛵', style: TextStyle(fontSize: 58)),
+          Icon(Icons.cloud_off_outlined, size: 21, color: Color(0xFF7A5A12)),
+          SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'وضع التجربة: الخادم غير متاح حاليًا، والمعروض بيانات تجريبية. شغّل الباك إند واسحب للأسفل للتحديث.',
+              style: TextStyle(
+                color: Color(0xFF6B4E0E),
+                fontSize: 13,
+                height: 1.5,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],
       ),
     );
   }
-
-  Widget _shop(String emoji, double h) => Container(
-        width: 68,
-        height: h,
-        decoration: const BoxDecoration(
-          color: Color(0xFFFFF7E8),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
-        ),
-        alignment: Alignment.topCenter,
-        padding: const EdgeInsets.only(top: 14),
-        child: Text(emoji, style: const TextStyle(fontSize: 30)),
-      );
 }

@@ -5,11 +5,11 @@ class Category {
   final int id;
   final String name;
   final String icon;
-  final bool delivery;
+  final bool delivery; // true: توصيل، false: حجز/استفسار فقط
   Category.fromJson(Map<String, dynamic> j)
       : id = j['id'],
         name = j['name'],
-        icon = j['icon'] ?? '🏪',
+        icon = j['icon'] ?? 'shop',
         delivery = _bool(j['delivery']);
 }
 
@@ -22,6 +22,9 @@ class Shop {
   final String? imageUrl;
   final bool delivery;
   final bool isOpen;
+  final String area;
+  final int? etaMinutes;
+  final double? deliveryFee;
   final double rating;
   final int ratingCount;
   Shop.fromJson(Map<String, dynamic> j)
@@ -33,6 +36,9 @@ class Shop {
         imageUrl = j['imageUrl'],
         delivery = _bool(j['delivery']),
         isOpen = j['isOpen'] == null ? true : _bool(j['isOpen']),
+        area = j['area'] ?? '',
+        etaMinutes = j['etaMinutes'] == null ? null : (j['etaMinutes'] as num).toInt(),
+        deliveryFee = j['deliveryFee'] == null ? null : _num(j['deliveryFee']),
         rating = _num(j['rating']),
         ratingCount = j['ratingCount'] ?? 0;
 }
@@ -70,9 +76,11 @@ class Order {
   final int shopId;
   final String shopName;
   final String shopPhone;
+  final bool delivery; // true: طلب توصيل، false: حجز/استفسار
   final String customerName;
   final String customerPhone;
   final String address;
+  final String preferredTime;
   final String text;
   final String note;
   final List<OrderItem> items;
@@ -85,9 +93,11 @@ class Order {
         shopId = j['shopId'],
         shopName = j['shopName'] ?? '',
         shopPhone = j['shopPhone'] ?? '',
+        delivery = j['delivery'] == null ? true : _bool(j['delivery']),
         customerName = j['customerName'] ?? '',
         customerPhone = j['customerPhone'] ?? '',
         address = j['address'] ?? '',
+        preferredTime = j['preferredTime'] ?? '',
         text = j['text'] ?? '',
         note = j['note'] ?? '',
         items = ((j['items'] ?? []) as List)
