@@ -13,10 +13,10 @@ let enabled = false;
 const CREATE_TABLES = [
   `CREATE TABLE IF NOT EXISTS categories (id INT PRIMARY KEY, name VARCHAR(100), icon VARCHAR(40), image_url TEXT, delivery TINYINT DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS users (id INT PRIMARY KEY, name VARCHAR(150), phone VARCHAR(30) UNIQUE, email VARCHAR(190) UNIQUE, password_hash VARCHAR(255), password_salt VARCHAR(64), role VARCHAR(20) DEFAULT 'user', shop_id INT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(role), INDEX(shop_id))`,
-  `CREATE TABLE IF NOT EXISTS shops (id INT PRIMARY KEY, category_id INT, owner_id INT NULL, name VARCHAR(200), description TEXT, phone VARCHAR(30), image_url TEXT, delivery TINYINT DEFAULT 0, is_open TINYINT DEFAULT 1, area VARCHAR(150), eta_minutes INT NULL, delivery_fee DECIMAL(10,2) NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`,
+  `CREATE TABLE IF NOT EXISTS shops (id INT PRIMARY KEY, category_id INT, owner_id INT NULL, name VARCHAR(200), description TEXT, phone VARCHAR(30), image_url TEXT, delivery TINYINT DEFAULT 0, is_open TINYINT DEFAULT 1, area VARCHAR(150), eta_minutes INT NULL, delivery_fee DECIMAL(10,2) NULL, lat DOUBLE NULL, lng DOUBLE NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE TABLE IF NOT EXISTS products (id INT PRIMARY KEY, shop_id INT, name VARCHAR(200), price DECIMAL(10,2), image_url TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(shop_id))`,
   `CREATE TABLE IF NOT EXISTS reviews (id INT PRIMARY KEY, shop_id INT, customer_name VARCHAR(100), stars INT, comment TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(shop_id))`,
-  `CREATE TABLE IF NOT EXISTS orders (id INT PRIMARY KEY, shop_id INT, shop_name VARCHAR(200), shop_phone VARCHAR(30), type VARCHAR(20) DEFAULT 'order', delivery TINYINT DEFAULT 1, customer_name VARCHAR(100), customer_phone VARCHAR(30), address TEXT, order_text TEXT, note TEXT, status VARCHAR(30) DEFAULT 'pending', reject_reason VARCHAR(30) NULL, total DECIMAL(10,2) NULL, commission DECIMAL(10,2) DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(shop_id), INDEX(status))`,
+  `CREATE TABLE IF NOT EXISTS orders (id INT PRIMARY KEY, shop_id INT, shop_name VARCHAR(200), shop_phone VARCHAR(30), type VARCHAR(20) DEFAULT 'order', delivery TINYINT DEFAULT 1, customer_name VARCHAR(100), customer_phone VARCHAR(30), address TEXT, customer_lat DOUBLE NULL, customer_lng DOUBLE NULL, shop_lat DOUBLE NULL, shop_lng DOUBLE NULL, order_text TEXT, note TEXT, status VARCHAR(30) DEFAULT 'pending', reject_reason VARCHAR(30) NULL, total DECIMAL(10,2) NULL, commission DECIMAL(10,2) DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(shop_id), INDEX(status))`,
   `CREATE TABLE IF NOT EXISTS order_items (id INT AUTO_INCREMENT PRIMARY KEY, order_id INT, product_id INT, product_name VARCHAR(200), price DECIMAL(10,2), quantity INT, line_total DECIMAL(10,2), INDEX(order_id))`,
   `CREATE TABLE IF NOT EXISTS order_locations (order_id INT PRIMARY KEY, lat DOUBLE, lng DOUBLE, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)`,
 ];
@@ -46,9 +46,9 @@ async function upsertAll(p) {
   }
   for (const s of store.shops) {
     await p.query(
-      'INSERT INTO shops (id,category_id,owner_id,name,description,phone,image_url,delivery,is_open,area,eta_minutes,delivery_fee) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE category_id=VALUES(category_id),owner_id=VALUES(owner_id),name=VALUES(name),description=VALUES(description),phone=VALUES(phone),image_url=VALUES(image_url),delivery=VALUES(delivery),is_open=VALUES(is_open),area=VALUES(area),eta_minutes=VALUES(eta_minutes),delivery_fee=VALUES(delivery_fee)',
+      'INSERT INTO shops (id,category_id,owner_id,name,description,phone,image_url,delivery,is_open,area,eta_minutes,delivery_fee,lat,lng) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE category_id=VALUES(category_id),owner_id=VALUES(owner_id),name=VALUES(name),description=VALUES(description),phone=VALUES(phone),image_url=VALUES(image_url),delivery=VALUES(delivery),is_open=VALUES(is_open),area=VALUES(area),eta_minutes=VALUES(eta_minutes),delivery_fee=VALUES(delivery_fee),lat=VALUES(lat),lng=VALUES(lng)',
       [s.id, s.categoryId, s.ownerId || null, s.name, s.description || '', s.phone || '', s.imageUrl || null,
-       store.shopDelivery(s) ? 1 : 0, s.isOpen ? 1 : 0, s.area || '', s.etaMinutes ?? null, s.deliveryFee ?? null]);
+       store.shopDelivery(s) ? 1 : 0, s.isOpen ? 1 : 0, s.area || '', s.etaMinutes ?? null, s.deliveryFee ?? null, s.lat ?? null, s.lng ?? null]);
   }
   for (const pr of store.products) {
     await p.query(
@@ -62,9 +62,9 @@ async function upsertAll(p) {
   }
   for (const o of store.orders) {
     await p.query(
-      'INSERT INTO orders (id,shop_id,shop_name,shop_phone,type,delivery,customer_name,customer_phone,address,order_text,note,status,reject_reason,total,commission) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status),reject_reason=VALUES(reject_reason),total=VALUES(total),commission=VALUES(commission),note=VALUES(note),order_text=VALUES(order_text)',
+      'INSERT INTO orders (id,shop_id,shop_name,shop_phone,type,delivery,customer_name,customer_phone,address,customer_lat,customer_lng,shop_lat,shop_lng,order_text,note,status,reject_reason,total,commission) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status),reject_reason=VALUES(reject_reason),total=VALUES(total),commission=VALUES(commission),note=VALUES(note),order_text=VALUES(order_text),customer_lat=VALUES(customer_lat),customer_lng=VALUES(customer_lng),shop_lat=VALUES(shop_lat),shop_lng=VALUES(shop_lng)',
       [o.id, o.shopId, o.shopName || '', o.shopPhone || '', o.type || 'order', o.delivery ? 1 : 0,
-       o.customerName, o.customerPhone, o.address || '', o.text || '', o.note || '', o.status,
+       o.customerName, o.customerPhone, o.address || '', o.customerLat ?? null, o.customerLng ?? null, o.shopLat ?? null, o.shopLng ?? null, o.text || '', o.note || '', o.status,
        o.rejectReason || null, o.total ?? null, o.commission || 0]);
     await p.query('DELETE FROM order_items WHERE order_id=?', [o.id]);
     for (const item of o.items || []) {
@@ -103,7 +103,7 @@ async function loadAll(p) {
       id: s.id, categoryId: s.category_id, ownerId: s.owner_id, name: s.name,
       description: s.description || '', phone: s.phone || '', imageUrl: s.image_url,
       isOpen: !!s.is_open, area: s.area || '',
-      etaMinutes: s.eta_minutes, deliveryFee: num(s.delivery_fee),
+      etaMinutes: s.eta_minutes, deliveryFee: num(s.delivery_fee), lat: num(s.lat), lng: num(s.lng),
     };
     shop.delivery = store.shopDelivery(shop);
     if (!shop.delivery) { delete shop.etaMinutes; delete shop.deliveryFee; }
@@ -123,7 +123,7 @@ async function loadAll(p) {
     id: o.id, shopId: o.shop_id, shopName: o.shop_name || '', shopPhone: o.shop_phone || '',
     delivery: !!o.delivery, type: o.type || 'order',
     customerName: o.customer_name, customerPhone: o.customer_phone,
-    address: o.address || '', text: o.order_text || '', note: o.note || '',
+    address: o.address || '', customerLat: num(o.customer_lat), customerLng: num(o.customer_lng), shopLat: num(o.shop_lat), shopLng: num(o.shop_lng), text: o.order_text || '', note: o.note || '',
     items: items.filter((i) => i.order_id === o.id).map((i) => ({
       productId: i.product_id, name: i.product_name, price: Number(i.price),
       quantity: i.quantity, lineTotal: Number(i.line_total),
@@ -159,6 +159,15 @@ async function init(options = {}) {
     try {
       pool = options.pool || makePool(url);
       for (const sql of CREATE_TABLES) await pool.query(sql);
+      // أعمدة الخريطة لجداول موجودة من قبل (تتجاهل لو موجودة أصلًا).
+      for (const sql of [
+        'ALTER TABLE shops ADD COLUMN lat DOUBLE NULL',
+        'ALTER TABLE shops ADD COLUMN lng DOUBLE NULL',
+        'ALTER TABLE orders ADD COLUMN customer_lat DOUBLE NULL',
+        'ALTER TABLE orders ADD COLUMN customer_lng DOUBLE NULL',
+        'ALTER TABLE orders ADD COLUMN shop_lat DOUBLE NULL',
+        'ALTER TABLE orders ADD COLUMN shop_lng DOUBLE NULL',
+      ]) { try { await pool.query(sql); } catch (_) {} }
       const loaded = await loadAll(pool);
       if (!loaded) await upsertAll(pool); // بذرة أول مرة
       enabled = true;

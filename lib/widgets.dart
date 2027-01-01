@@ -847,3 +847,146 @@ class _SkylinePainter extends CustomPainter {
   bool shouldRepaint(covariant _SkylinePainter oldDelegate) =>
       oldDelegate.color != color || oldDelegate.accent != accent;
 }
+
+// كارت متجر أفقي زي قائمة المتاجر في المرجع: صورة بشارة تقييم خضراء،
+// اسم ووصف ومنطقة ووقت ورسوم توصيل أو «مكالمة / واتساب» للدليل.
+class ShopListCard extends StatelessWidget {
+  final Shop shop;
+  final String categoryIconKey;
+  final VoidCallback onTap;
+  const ShopListCard({
+    super.key,
+    required this.shop,
+    this.categoryIconKey = 'shop',
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final narrow = MediaQuery.sizeOf(context).width < 360;
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: kLine),
+        boxShadow: kShadow,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(13),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Stack(
+                children: [
+                  ShopThumb(
+                    imageUrl: shop.imageUrl,
+                    icon: categoryIcon(categoryIconKey),
+                    size: narrow ? 76 : 96,
+                    radius: 18,
+                  ),
+                  Positioned(
+                    bottom: 7,
+                    right: 7,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: kGreen,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.star_rounded,
+                              size: 13, color: Colors.white),
+                          const SizedBox(width: 3),
+                          Text(
+                            shop.rating == 0
+                                ? 'جديد'
+                                : shop.rating.toStringAsFixed(1),
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 15),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(shop.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleMedium),
+                        ),
+                        const SizedBox(width: 8),
+                        ServiceTypePill(delivery: shop.delivery),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(shop.description,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 14,
+                      runSpacing: 6,
+                      children: [
+                        if (shop.area.isNotEmpty)
+                          _meta(Icons.location_on_outlined, shop.area),
+                        if (shop.delivery && shop.etaMinutes != null)
+                          _meta(Icons.schedule_outlined,
+                              '${shop.etaMinutes} دقيقة'),
+                        if (shop.delivery && shop.deliveryFee != null)
+                          _meta(Icons.delivery_dining_outlined,
+                              'توصيل ${money(shop.deliveryFee!)}'),
+                        if (!shop.delivery)
+                          _meta(Icons.call_outlined, 'مكالمة / واتساب'),
+                        _meta(
+                          Icons.circle,
+                          shop.isOpen ? 'مفتوح' : 'مغلق',
+                          color: shop.isOpen ? kEmerald : kRed,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _meta(IconData icon, String text, {Color color = kMuted}) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 15, color: color),
+        const SizedBox(width: 4),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 150),
+          child: Text(text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  color: color, fontSize: 12.5, fontWeight: FontWeight.w600)),
+        ),
+      ],
+    );
+  }
+}

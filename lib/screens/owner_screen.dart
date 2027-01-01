@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../api_service.dart';
+import '../demo_data.dart';
+import '../order_map.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -18,10 +21,15 @@ class OwnerScreen extends StatefulWidget {
 
 class _State extends State<OwnerScreen> {
   late int shopId = widget.shopId;
-  Shop? currentShop;
+  // المحل معروف من أول لحظة (من البيانات المدمجة) عشان قسم طلبات التوصيل
+  // يظهر فورًا، وبعدين يتحدث من الباك إند. قبل كده كان بيختفي لحد ما
+  // المحلات تحمل ومفيش إعادة رسم بعدها.
+  late Shop? currentShop =
+      demoShops.where((s) => s.id == widget.shopId).firstOrNull;
   late Future<List<Shop>> _shops;
   late Future<List<Order>> _orders;
   late Future<List<Product>> _products;
+  Timer? _timer;
 
   bool get _delivery => currentShop?.delivery ?? false;
 
@@ -29,11 +37,26 @@ class _State extends State<OwnerScreen> {
   void initState() {
     super.initState();
     _shops = Api.shops();
+    _shops.then((shops) {
+      if (!mounted) return;
+      final shop = shops.where((s) => s.id == shopId).firstOrNull;
+      if (shop != null) setState(() => currentShop = shop);
+    });
     _reload();
+    // تحديث تلقائي: أي طلب توصيل جديد يوصل لمحلك يظهر لوحده.
+    _timer = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (mounted) setState(() => _orders = Api.orders(shopId: shopId));
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
   }
 
   void _reload() {
-    _orders = Api.orders();
+    _orders = Api.orders(shopId: shopId);
     _products = Api.products(shopId);
   }
 
@@ -206,8 +229,9 @@ class _State extends State<OwnerScreen> {
             const SizedBox(height: 26),
             if (_delivery) ...[
               const SectionTitle(
-                title: 'طلبات التوصيل',
-                subtitle: 'اقبل الطلب بالسعر ثم حدّث حالة التجهيز والتوصيل',
+                title: 'طلبات التوصيل اللي جاتلك',
+                subtitle:
+                    'بتتحدث لوحدها كل 10 ثواني. اقبل بالسعر، جهّز، خرّج للتوصيل، وبعدين سلّم',
               ),
               _orderList(),
               const SizedBox(height: 28),
@@ -239,9 +263,10 @@ class _State extends State<OwnerScreen> {
           return const SizedBox(
               height: 52, child: Center(child: CircularProgressIndicator()));
         }
-        currentShop ??=
+        final loaded =
             snap.data!.where((s) => s.id == shopId).firstOrNull ??
                 snap.data!.first;
+        if (currentShop?.id == loaded.id) currentShop = loaded;
         if (widget.lockShop) {
           final shop = currentShop!;
           return Container(
@@ -328,15 +353,53 @@ class _State extends State<OwnerScreen> {
         final mine = snap.data!
             .where((o) => o.shopId == shopId && o.delivery)
             .toList();
+        const rank = {
+          'pending': 0, 'accepted': 1, 'preparing': 2,
+          'out_for_delivery': 3, 'delivered': 4, 'rejected': 5,
+        };
+        mine.sort((a, b) {
+          final r = (rank[a.status] ?? 9).compareTo(rank[b.status] ?? 9);
+          return r != 0 ? r : b.id.compareTo(a.id);
+        });
         if (mine.isEmpty) {
           return EmptyState(
             icon: Icons.receipt_long_outlined,
             title: 'لا توجد طلبات بعد',
-            subtitle: 'سيظهر هنا أول طلب توصيل يصلك',
+            subtitle: 'سيظهر هنا أول طلب توصيل يصلك، وبيتحدث لوحده',
           );
         }
+        final pending = mine.where((o) => o.status == 'pending').length;
         return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (pending > 0) ...[
+              Container(
+                padding: const EdgeInsets.all(15),
+                decoration: BoxDecoration(
+                  color: kGoldSoft,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: kGold),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.notifications_active_outlined,
+                        color: Color(0xFF7A5A12)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        pending == 1
+                            ? 'عندك طلب توصيل جديد مستني قبولك'
+                            : 'عندك $pending طلبات توصيل جديدة مستنية قبولك',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF7A5A12)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
             for (final o in mine) ...[
               _orderCard(o),
               const SizedBox(height: 14),
@@ -410,12 +473,15 @@ class _State extends State<OwnerScreen> {
             ),
           ],
           const SizedBox(height: 15),
-          Text('${o.customerName} • ${o.customerPhone}',
-              style: const TextStyle(fontWeight: FontWeight.w700)),
-          if (o.delivery && o.address.isNotEmpty) ...[
-            const SizedBox(height: 5),
-            Text(o.address, style: const TextStyle(color: kMuted)),
+          _infoRow(Icons.person_outlined, o.customerName),
+          const SizedBox(height: 6),
+          _infoRow(Icons.phone_outlined, o.customerPhone),
+          if (o.address.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            _infoRow(Icons.location_on_outlined, o.address),
           ],
+          const SizedBox(height: 14),
+          OrderMap(order: o, height: 210),
           if (o.total != null) ...[
             const SizedBox(height: 11),
             Text('الإجمالي: ${money(o.total!)}',
@@ -480,8 +546,31 @@ class _State extends State<OwnerScreen> {
               icon: const Icon(Icons.delivery_dining_outlined),
               label: const Text('خرج للتوصيل', maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
+          if (o.delivery && o.status == 'out_for_delivery')
+            FilledButton.icon(
+              onPressed: () => _setStatus(o, 'delivered'),
+              icon: const Icon(Icons.check_circle_outlined),
+              label: const Text('تم التسليم للعميل', maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+          if (o.status == 'delivered')
+            const Text('تم تسليم الطلب ده للعميل',
+                style: TextStyle(color: kGreen, fontWeight: FontWeight.w800)),
         ],
       ),
+    );
+  }
+
+  Widget _infoRow(IconData icon, String text) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 19, color: kGreen),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(text,
+              style: const TextStyle(fontWeight: FontWeight.w700)),
+        ),
+      ],
     );
   }
 

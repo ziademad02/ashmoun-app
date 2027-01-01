@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import '../api_service.dart';
 import '../models.dart';
+import '../order_map.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -16,6 +17,7 @@ class DeliveryScreen extends StatefulWidget {
 
 class _State extends State<DeliveryScreen> {
   Timer? timer;
+  Timer? refreshTimer;
   int? activeOrder;
   late Future<List<Order>> _orders;
 
@@ -23,6 +25,9 @@ class _State extends State<DeliveryScreen> {
   void initState() {
     super.initState();
     _orders = Api.orders();
+    refreshTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (mounted) setState(() => _orders = Api.orders());
+    });
   }
 
   Future<void> _start(Order o) async {
@@ -59,6 +64,7 @@ class _State extends State<DeliveryScreen> {
   @override
   void dispose() {
     timer?.cancel();
+    refreshTimer?.cancel();
     super.dispose();
   }
 
@@ -166,6 +172,8 @@ class _State extends State<DeliveryScreen> {
               ],
             ),
           ],
+          const SizedBox(height: 14),
+          OrderMap(order: o, height: 210),
           const SizedBox(height: 18),
           if (!active)
             FilledButton.icon(

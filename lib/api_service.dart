@@ -29,8 +29,25 @@ class Api {
       };
 
   // طلبات/حجوزات اتعملت محليًا في الوضع الاحتياطي، عشان الفلو يكمل من غير سيرفر.
-  static final List<Order> _demoOrders = [];
-  static int _nextDemoOrderId = 1;
+  // طلب جاهز لمحل صاحب الحساب عشان يشوفه حتى من غير باك إند.
+  static final List<Order> _demoOrders = [
+    Order.fromJson({
+      'id': 1, 'shopId': 1, 'shopName': 'سوبر ماركت النور',
+      'shopPhone': '01000000000', 'delivery': true,
+      'customerName': 'أحمد محمد', 'customerPhone': '01011111111',
+      'address': 'شارع الجمهورية، بجوار صيدلية الشفاء، أشمون',
+      'customerLat': 30.3075, 'customerLng': 30.9905,
+      'shopLat': 30.3042, 'shopLng': 30.9845,
+      'items': [
+        {'productId': 1, 'name': 'سكر 1 كيلو', 'price': 35, 'quantity': 2, 'lineTotal': 70},
+        {'productId': 2, 'name': 'زيت 1 لتر', 'price': 90, 'quantity': 1, 'lineTotal': 90},
+      ],
+      'note': 'من فضلك اتصل قبل ما توصل',
+      'text': 'سكر 1 كيلو ×2، زيت 1 لتر ×1',
+      'status': 'pending', 'total': 160, 'commission': 16,
+    }),
+  ];
+  static int _nextDemoOrderId = 2;
   static final List<Product> _demoAddedProducts = [];
   static int _nextDemoProductId = 1000;
 
@@ -264,6 +281,8 @@ class Api {
       'customerName': b['customerName'] ?? '',
       'customerPhone': b['customerPhone'] ?? '',
       'address': b['address'] ?? '',
+      'shopLat': shop.lat, 'shopLng': shop.lng,
+      'customerLat': b['customerLat'], 'customerLng': b['customerLng'],
       'items': items,
       'note': note,
       'text': items.isEmpty
@@ -277,17 +296,23 @@ class Api {
     return order;
   }
 
-  static Future<List<Order>> orders({String? status}) async {
+  static Future<List<Order>> orders({String? status, int? shopId}) async {
     try {
-      final list = (await _get(
-                  '/orders${status == null ? '' : '?status=$status'}') as List)
+      final q = <String>[
+        if (status != null) 'status=$status',
+        if (shopId != null) 'shopId=$shopId',
+      ];
+      final list = (await _get('/orders${q.isEmpty ? '' : '?${q.join('&')}'}')
+              as List)
           .map((e) => Order.fromJson(e))
           .toList();
       return list.where((o) => o.delivery).toList();
     } catch (_) {
       demoMode.value = true;
-      return _demoOrders.where((o) => o.delivery)
+      return _demoOrders
+          .where((o) => o.delivery)
           .where((o) => status == null || o.status == status)
+          .where((o) => shopId == null || o.shopId == shopId)
           .toList();
     }
   }
@@ -319,6 +344,9 @@ class Api {
         'customerName': o.customerName,
         'customerPhone': o.customerPhone,
         'address': o.address,
+        'shopLat': o.shopLat, 'shopLng': o.shopLng,
+        'customerLat': o.customerLat, 'customerLng': o.customerLng,
+        'createdAt': o.createdAt,
         'items': o.items
             .map((i) => {
                   'productId': i.productId,

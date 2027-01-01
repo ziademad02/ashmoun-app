@@ -21,7 +21,11 @@ app.post('/api/shops/:id/products', auth.requireRole('owner','admin'), wrap(req=
 }));
 app.get('/api/shops/:id/reviews', wrap(req=>store.reviews.filter(r=>r.shopId===Number(req.params.id))));
 app.post('/api/shops/:id/reviews', wrap(req=>store.addReview(req.params.id,req.body)));
-app.get('/api/orders', wrap(req=>req.query.status?store.orders.filter(o=>o.status===req.query.status):store.orders));
+// صاحب المحل يشوف طلبات محله بس (حتى لو طلب shopId تاني)، والإدارة/العميل حسب الفلتر.
+app.get('/api/orders', wrap(req=>{
+  const shopId = req.user && req.user.role==='owner' ? req.user.shopId : req.query.shopId;
+  return store.listOrders({shopId, status:req.query.status});
+}));
 app.post('/api/orders', wrap(req=>store.createOrder(req.body,percent())));
 app.patch('/api/orders/:id/status', auth.requireRole('owner','admin'), wrap(req=>{
   const order=store.orders.find(o=>o.id===Number(req.params.id));

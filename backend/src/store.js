@@ -20,16 +20,16 @@ const categories = [
   { id: 8, name: 'تدريب وكورسات', icon: 'training', delivery: false , imageUrl: 'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?auto=format&fit=crop&w=700&q=70' },
 ];
 const shops = [
-  { id: 1, categoryId: 1, ownerId: 2, name: 'سوبر ماركت النور', description: 'طلبات البيت اليومية ومنتجات غذائية', phone: '01000000000', imageUrl: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=900&q=70', delivery: true, isOpen: true, area: 'وسط البلد', etaMinutes: 30, deliveryFee: 15 },
-  { id: 2, categoryId: 2, name: 'صيدلية الشفاء', description: 'أدوية ومستلزمات طبية وعناية شخصية', phone: '01000000001', imageUrl: 'https://images.unsplash.com/photo-1587854692152-cbe660dbde88?auto=format&fit=crop&w=900&q=70', delivery: true, isOpen: true, area: 'شارع الجمهورية', etaMinutes: 25, deliveryFee: 10 },
-  { id: 3, categoryId: 4, name: 'جيم الأبطال', description: 'أجهزة حديثة ومدربين معتمدين واشتراكات شهرية', phone: '01000000002', imageUrl: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=900&q=70', delivery: false, isOpen: true, area: 'طريق أشمون الرئيسي' },
-  { id: 4, categoryId: 6, name: 'سباك أشمون', description: 'صيانة وتركيب وتأسيس سباكة للمنازل', phone: '01000000003', imageUrl: 'https://images.unsplash.com/photo-1607472586893-edb57bdc0e39?auto=format&fit=crop&w=900&q=70', delivery: false, isOpen: true, area: 'يغطي مدينة أشمون' },
-  { id: 5, categoryId: 3, name: 'مطعم الشام', description: 'مشويات وسندويتشات ووجبات عائلية', phone: '01000000004', imageUrl: 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=900&q=70', delivery: true, isOpen: true, area: 'ميدان المحطة', etaMinutes: 40, deliveryFee: 20 },
-  { id: 6, categoryId: 5, name: 'صالون الأناقة', description: 'حلاقة رجالي وعناية بالشعر والبشرة', phone: '01000000005', imageUrl: 'https://images.unsplash.com/photo-1503951914875-452162b0f3f1?auto=format&fit=crop&w=900&q=70', delivery: false, isOpen: true, area: 'شارع السوق' },
-  { id: 7, categoryId: 7, name: 'كهربائي المدينة', description: 'أعطال كهرباء وتركيبات وصيانة منزلية', phone: '01000000006', imageUrl: 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=900&q=70', delivery: false, isOpen: true, area: 'يغطي مدينة أشمون' },
-  { id: 8, categoryId: 8, name: 'مركز النور للتدريب', description: 'كورسات لغة وحاسب آلي وتنمية مهارات', phone: '01000000007', imageUrl: 'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?auto=format&fit=crop&w=900&q=70', delivery: false, isOpen: true, area: 'بجوار الإدارة التعليمية' },
-  { id: 9, categoryId: 1, name: 'ماركت البركة', description: 'خضار وفاكهة ومنتجات ألبان طازجة', phone: '01000000008', imageUrl: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=900&q=70', delivery: true, isOpen: false, area: 'حي الزهور', etaMinutes: 35, deliveryFee: 15 },
-  { id: 10, categoryId: 3, name: 'بيتزا روما', description: 'بيتزا وباستا على الطريقة الإيطالية', phone: '01000000009', imageUrl: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=900&q=70', delivery: true, isOpen: true, area: 'شارع الجمهورية', etaMinutes: 45, deliveryFee: 20 },
+  { id: 1, categoryId: 1, ownerId: 2, name: 'سوبر ماركت النور', description: 'طلبات البيت اليومية ومنتجات غذائية', phone: '01000000000', imageUrl: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=900&q=70', delivery: true, isOpen: true, area: 'وسط البلد', etaMinutes: 30, deliveryFee: 15, lat: 30.3042, lng: 30.9845 },
+  { id: 2, categoryId: 2, name: 'صيدلية الشفاء', description: 'أدوية ومستلزمات طبية وعناية شخصية', phone: '01000000001', imageUrl: 'https://images.unsplash.com/photo-1587854692152-cbe660dbde88?auto=format&fit=crop&w=900&q=70', delivery: true, isOpen: true, area: 'شارع الجمهورية', etaMinutes: 25, deliveryFee: 10, lat: 30.3018, lng: 30.9812 },
+  { id: 3, categoryId: 4, name: 'جيم الأبطال', description: 'أجهزة حديثة ومدربين معتمدين واشتراكات شهرية', phone: '01000000002', imageUrl: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=900&q=70', delivery: false, isOpen: true, area: 'طريق أشمون الرئيسي', lat: 30.298, lng: 30.99 },
+  { id: 4, categoryId: 6, name: 'سباك أشمون', description: 'صيانة وتركيب وتأسيس سباكة للمنازل', phone: '01000000003', imageUrl: 'https://images.unsplash.com/photo-1607472586893-edb57bdc0e39?auto=format&fit=crop&w=900&q=70', delivery: false, isOpen: true, area: 'يغطي مدينة أشمون', lat: 30.305, lng: 30.976 },
+  { id: 5, categoryId: 3, name: 'مطعم الشام', description: 'مشويات وسندويتشات ووجبات عائلية', phone: '01000000004', imageUrl: 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=900&q=70', delivery: true, isOpen: true, area: 'ميدان المحطة', etaMinutes: 40, deliveryFee: 20, lat: 30.3005, lng: 30.987 },
+  { id: 6, categoryId: 5, name: 'صالون الأناقة', description: 'حلاقة رجالي وعناية بالشعر والبشرة', phone: '01000000005', imageUrl: 'https://images.unsplash.com/photo-1503951914875-452162b0f3f1?auto=format&fit=crop&w=900&q=70', delivery: false, isOpen: true, area: 'شارع السوق', lat: 30.3028, lng: 30.979 },
+  { id: 7, categoryId: 7, name: 'كهربائي المدينة', description: 'أعطال كهرباء وتركيبات وصيانة منزلية', phone: '01000000006', imageUrl: 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=900&q=70', delivery: false, isOpen: true, area: 'يغطي مدينة أشمون', lat: 30.2975, lng: 30.983 },
+  { id: 8, categoryId: 8, name: 'مركز النور للتدريب', description: 'كورسات لغة وحاسب آلي وتنمية مهارات', phone: '01000000007', imageUrl: 'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?auto=format&fit=crop&w=900&q=70', delivery: false, isOpen: true, area: 'بجوار الإدارة التعليمية', lat: 30.306, lng: 30.989 },
+  { id: 9, categoryId: 1, name: 'ماركت البركة', description: 'خضار وفاكهة ومنتجات ألبان طازجة', phone: '01000000008', imageUrl: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=900&q=70', delivery: true, isOpen: false, area: 'حي الزهور', etaMinutes: 35, deliveryFee: 15, lat: 30.295, lng: 30.978 },
+  { id: 10, categoryId: 3, name: 'بيتزا روما', description: 'بيتزا وباستا على الطريقة الإيطالية', phone: '01000000009', imageUrl: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=900&q=70', delivery: true, isOpen: true, area: 'شارع الجمهورية', etaMinutes: 45, deliveryFee: 20, lat: 30.3035, lng: 30.992 },
 ];
 const products = [
   { id: 1, shopId: 1, name: 'سكر 1 كيلو', price: 35, imageUrl: 'https://images.unsplash.com/photo-1581441363689-1790c1cbf35d?auto=format&fit=crop&w=700&q=70' },
@@ -64,9 +64,26 @@ const reviews = [
   { id: 6, shopId: 6, customerName: 'عمر', stars: 4, comment: 'تعامل محترم ومفيش انتظار' },
   { id: 7, shopId: 4, customerName: 'حسن', stars: 5, comment: 'وصل في معاده وصلح العطل من أول مرة' },
 ];
-const orders = [];
+// طلب توصيل جاهز للتجربة على محل صاحب الحساب (سوبر ماركت النور، shopId=1)
+// عشان صاحب المحل يشوف الطلبات اللي جاتله أول ما يدخل.
+const orders = [{
+  id: 1, shopId: 1, shopName: 'سوبر ماركت النور', shopPhone: '01000000000',
+  shopLat: 30.3042, shopLng: 30.9845,
+  delivery: true, type: 'order',
+  customerName: 'أحمد محمد', customerPhone: '01011111111',
+  address: 'شارع الجمهورية، بجوار صيدلية الشفاء، أشمون',
+  customerLat: 30.3075, customerLng: 30.9905,
+  items: [
+    { productId: 1, name: 'سكر 1 كيلو', price: 35, quantity: 2, lineTotal: 70 },
+    { productId: 2, name: 'زيت 1 لتر', price: 90, quantity: 1, lineTotal: 90 },
+  ],
+  note: 'من فضلك اتصل قبل ما توصل',
+  text: 'سكر 1 كيلو ×2، زيت 1 لتر ×1',
+  status: 'pending', rejectReason: null, total: 160, commission: 16,
+  createdAt: new Date().toISOString(),
+}];
 const locations = {};
-let nextOrderId = 1;
+let nextOrderId = 2;
 let nextProductId = 100;
 let nextReviewId = 100;
 // قائمة سماح التوصيل الوحيدة. أي قسم خارجها دليل فقط مهما كانت علامته.
@@ -136,6 +153,11 @@ function buildOrderItems(shopId, rawItems) {
   return items;
 }
 
+function validCoord(v, min, max) {
+  const n = Number(v);
+  return v != null && Number.isFinite(n) && n >= min && n <= max && n !== 0 ? n : null;
+}
+
 function createOrder(body, commissionPercent = 10) {
   const note = String(body.note || '').trim();
   const text = String(body.text || '').trim();
@@ -167,6 +189,11 @@ function createOrder(body, commissionPercent = 10) {
     customerName: body.customerName,
     customerPhone: body.customerPhone,
     address: body.address || '',
+    shopLat: shop.lat ?? null,
+    shopLng: shop.lng ?? null,
+    // موقع العميل لو التطبيق بعته، وإلا نقطة قريبة من المحل في أشمون للخريطة.
+    customerLat: validCoord(body.customerLat, -90, 90) ?? (shop.lat != null ? shop.lat + 0.0033 : null),
+    customerLng: validCoord(body.customerLng, -180, 180) ?? (shop.lng != null ? shop.lng + 0.006 : null),
     items,
     note,
     text: text || summary,
@@ -232,6 +259,14 @@ function setOrderLocation(id, lat, lng) {
   return locations[order.id];
 }
 
+// طلبات صاحب محل معين (أو كل الطلبات للإدارة). الأحدث أولًا.
+function listOrders({ shopId, status } = {}) {
+  let list = [...orders];
+  if (shopId != null && shopId !== '') list = list.filter((o) => o.shopId === Number(shopId));
+  if (status) list = list.filter((o) => o.status === status);
+  return list.sort((a, b) => b.id - a.id);
+}
+
 function adminSummary() {
   const active = orders.filter((o) => o.status !== 'rejected');
   return {
@@ -287,6 +322,7 @@ module.exports = {
   listShops,
   shopWithRating,
   buildOrderItems,
+  listOrders,
   createOrder,
   setOrderStatus,
   setOrderLocation,

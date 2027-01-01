@@ -224,3 +224,35 @@ test('images: every category/shop/product has a real image URL', () => {
   for (const s of store.shops) assert.match(s.imageUrl, /^https:\/\/images\.unsplash\.com\//, s.name);
   for (const p of store.products) assert.match(p.imageUrl, /^https:\/\/images\.unsplash\.com\//, p.name);
 });
+
+test('owner shop has a seeded pending delivery order with map coords', () => {
+  const mine = store.listOrders({ shopId: 1 });
+  assert.ok(mine.length >= 1);
+  const seed = mine.find((o) => o.id === 1);
+  assert.ok(seed, 'seed order for owner shop 1');
+  assert.equal(seed.status, 'pending');
+  assert.equal(seed.delivery, true);
+  assert.ok(seed.customerName && seed.customerPhone && seed.address);
+  assert.ok(seed.items.length >= 1 && seed.total > 0);
+  assert.ok(seed.shopLat && seed.shopLng && seed.customerLat && seed.customerLng);
+  // فلتر المحل ما يجيبش طلبات محلات تانية
+  assert.ok(mine.every((o) => o.shopId === 1));
+  assert.equal(store.listOrders({ shopId: 2 }).some((o) => o.id === 1), false);
+  // كل محل له إحداثيات للخريطة
+  for (const s of store.shops) assert.ok(s.lat && s.lng, s.name);
+});
+
+test('new order carries shop/customer coords and full delivery flow to delivered', () => {
+  const o = store.createOrder({
+    shopId: 1, customerName: 'عميل', customerPhone: '01011111111',
+    address: 'أشمون', customerLat: 30.31, customerLng: 30.99,
+    items: [{ productId: 1, quantity: 1 }],
+  }, 10);
+  assert.equal(o.customerLat, 30.31);
+  assert.ok(o.shopLat && o.shopLng);
+  for (const status of ['accepted', 'preparing', 'out_for_delivery', 'delivered']) {
+    store.setOrderStatus(o.id, status, status === 'accepted' ? o.total : null, 10);
+    assert.equal(o.status, status);
+  }
+  assert.throws(() => store.setOrderStatus(o.id, 'pending'), /اتسلم/);
+});

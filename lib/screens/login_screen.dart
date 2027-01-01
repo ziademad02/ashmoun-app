@@ -180,6 +180,31 @@ class _LoginScreenState extends State<LoginScreen> {
               style: TextStyle(color: kMuted, height: 1.6, fontSize: 14.5),
             ),
             const SizedBox(height: 22),
+            OutlinedButton.icon(
+              onPressed: busy ? null : google,
+              icon: const GoogleMark(size: 23),
+              label: const Text('المتابعة باستخدام Google (عميل)',
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(56),
+                textStyle: const TextStyle(
+                    fontSize: 15.5, fontWeight: FontWeight.w700, color: kInk),
+              ),
+            ),
+            const SizedBox(height: 18),
+            const Row(
+              children: [
+                Expanded(child: Divider()),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 14),
+                  child: Text('أو',
+                      style: TextStyle(
+                          color: kMuted, fontWeight: FontWeight.w700)),
+                ),
+                Expanded(child: Divider()),
+              ],
+            ),
+            const SizedBox(height: 18),
             _rolePicker(),
             const SizedBox(height: 18),
             if (registerMode) ...[
@@ -232,7 +257,22 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 18),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: busy
+                    ? null
+                    : () => ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                              content: Text(
+                                  'كلمنا واتساب وهنرجعلك حسابك، أو جرّب حسابات التجربة تحت')),
+                        ),
+                child: const Text('نسيت كلمة السر؟',
+                    style: TextStyle(
+                        fontWeight: FontWeight.w700, color: kGreenDark)),
+              ),
+            ),
+            const SizedBox(height: 6),
             FilledButton(
               onPressed: busy ? null : _submit,
               child: Text(
@@ -266,18 +306,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       : 'ليس لديك حساب؟ إنشاء حساب عميل جديد',
                   style: const TextStyle(
                       fontWeight: FontWeight.w700, color: kGreenDark)),
-            ),
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: busy ? null : google,
-              icon: const GoogleMark(size: 23),
-              label: const Text('المتابعة باستخدام Google (عميل)',
-                  maxLines: 1, overflow: TextOverflow.ellipsis),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(56),
-                textStyle: const TextStyle(
-                    fontSize: 15.5, fontWeight: FontWeight.w700, color: kInk),
-              ),
             ),
             const SizedBox(height: 26),
             const SectionTitle(

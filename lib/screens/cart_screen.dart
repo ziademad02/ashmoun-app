@@ -1,0 +1,288 @@
+import 'package:flutter/material.dart';
+import '../models.dart';
+import '../theme.dart';
+import '../widgets.dart';
+import 'write_order_screen.dart';
+
+// كتابة الطلب / السلة زي المرجع (صفحة 6): منتجات بصور وكمية وحذف،
+// ملحوظات، عنوان التوصيل، طريقة الدفع، والإجمالي، ثم مراجعة الطلب.
+// للتوصيل فقط: صيدليات/مطاعم/سوبر ماركت.
+class CartScreen extends StatefulWidget {
+  final Shop shop;
+  final List<({Product product, int quantity})> selected;
+  const CartScreen({super.key, required this.shop, this.selected = const []});
+
+  @override
+  State<CartScreen> createState() => _CartScreenState();
+}
+
+class _CartScreenState extends State<CartScreen> {
+  late final Map<int, int> _quantities;
+  late final Map<int, Product> _products;
+  final _note = TextEditingController();
+  final _address = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _quantities = {
+      for (final e in widget.selected) e.product.id: e.quantity,
+    };
+    _products = {for (final e in widget.selected) e.product.id: e.product};
+  }
+
+  @override
+  void dispose() {
+    _note.dispose();
+    _address.dispose();
+    super.dispose();
+  }
+
+  List<({Product product, int quantity})> get _items => _quantities.entries
+      .where((e) => e.value > 0)
+      .map((e) => (product: _products[e.key]!, quantity: e.value))
+      .toList();
+
+  double get _subtotal =>
+      _items.fold(0.0, (a, e) => a + e.product.price * e.quantity);
+
+  void _change(Product p, int delta) {
+    setState(() {
+      final next = (_quantities[p.id] ?? 0) + delta;
+      if (next <= 0) {
+        _quantities.remove(p.id);
+      } else {
+        _quantities[p.id] = next;
+      }
+    });
+  }
+
+  void _confirm() {
+    if (_items.isEmpty && _note.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('اختر منتجًا أو اكتب طلبك في الملحوظة')),
+      );
+      return;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => WriteOrderScreen(
+          shop: widget.shop,
+          selected: _items,
+          initialNote: _note.text.trim(),
+          initialAddress: _address.text.trim(),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fee = widget.shop.deliveryFee ?? 0;
+    return Scaffold(
+      appBar: AppBar(title: const Text('تأكيد الطلب')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 34),
+        children: [
+          if (_items.isEmpty)
+            const EmptyState(
+              icon: Icons.shopping_bag_outlined,
+              title: 'اكتب طلبك',
+              subtitle: 'اكتب اللي محتاجه في الملحوظة تحت والمحل هيأكد معاك',
+            )
+          else
+            _itemsCard(),
+          const SizedBox(height: 24),
+          const SectionTitle(title: 'ملحوظات للطلب (اختياري)'),
+          TextField(
+            controller: _note,
+            textDirection: TextDirection.rtl,
+            textAlign: TextAlign.right,
+            keyboardType: TextInputType.multiline,
+            textInputAction: TextInputAction.newline,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              hintText: 'اكتب أي تفاصيل إضافية...',
+              prefixIcon: Icon(Icons.edit_note_outlined, color: kGreen),
+            ),
+          ),
+          const SizedBox(height: 24),
+          const SectionTitle(title: 'عنوان التوصيل'),
+          TextField(
+            controller: _address,
+            textDirection: TextDirection.rtl,
+            textAlign: TextAlign.right,
+            keyboardType: TextInputType.text,
+            textInputAction: TextInputAction.next,
+            decoration: const InputDecoration(
+              hintText: 'شارع الجمهورية، أشمون',
+              prefixIcon: Icon(Icons.location_on_outlined, color: kGreen),
+            ),
+          ),
+          const SizedBox(height: 24),
+          const SectionTitle(title: 'طريقة الدفع'),
+          Row(
+            children: [
+              Expanded(child: _payOption(Icons.payments_outlined, 'الدفع نقدًا', true)),
+              const SizedBox(width: 12),
+              Expanded(
+                  child: _payOption(
+                      Icons.account_balance_wallet_outlined, 'محفظة إلكترونية', false)),
+            ],
+          ),
+          const SizedBox(height: 24),
+          _totalsCard(fee),
+          const SizedBox(height: 26),
+          FilledButton.icon(
+            onPressed: _confirm,
+            icon: const Icon(Icons.receipt_long_outlined),
+            label: const Text('تأكيد الطلب ←',
+                maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _itemsCard() {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: kLine),
+        boxShadow: kShadow,
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < _items.length; i++) ...[
+            if (i > 0) const Divider(height: 28),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ShopThumb(
+                  imageUrl: _items[i].product.imageUrl,
+                  icon: Icons.shopping_bag_outlined,
+                  size: 62,
+                  radius: 16,
+                ),
+                const SizedBox(width: 13),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_items[i].product.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w800, fontSize: 15.5)),
+                      const SizedBox(height: 5),
+                      Text(money(_items[i].product.price),
+                          style: const TextStyle(color: kMuted)),
+                      const SizedBox(height: 10),
+                      QtyStepper(
+                        quantity: _items[i].quantity,
+                        onAdd: () => _change(_items[i].product, 1),
+                        onRemove: () => _change(_items[i].product, -1),
+                      ),
+                    ],
+                  ),
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    IconButton(
+                      onPressed: () => setState(
+                          () => _quantities.remove(_items[i].product.id)),
+                      icon: const Icon(Icons.delete_outline_rounded,
+                          color: kRed, size: 21),
+                      tooltip: 'حذف',
+                    ),
+                    Text(
+                      money(_items[i].product.price * _items[i].quantity),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800, color: kGreen),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _payOption(IconData icon, String label, bool selected) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
+      decoration: BoxDecoration(
+        color: selected ? kMintSoft : Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: selected ? kGreen : kLine, width: selected ? 1.6 : 1),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, color: selected ? kGreen : kMuted, size: 26),
+          const SizedBox(height: 8),
+          Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: selected ? kGreenDeep : kMuted)),
+          if (!selected)
+            const Text('قريبًا',
+                style: TextStyle(color: kMuted, fontSize: 11.5)),
+        ],
+      ),
+    );
+  }
+
+  Widget _totalsCard(double fee) {
+    return Container(
+      padding: const EdgeInsets.all(19),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: kLine),
+        boxShadow: kShadow,
+      ),
+      child: Column(
+        children: [
+          _row('المجموع الفرعي', money(_subtotal)),
+          const SizedBox(height: 9),
+          _row('رسوم التوصيل', fee == 0 ? 'حسب المحل' : money(fee)),
+          const SizedBox(height: 13),
+          const Divider(),
+          const SizedBox(height: 13),
+          Row(
+            children: [
+              const Expanded(
+                child: Text('الإجمالي',
+                    style:
+                        TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              ),
+              Text(money(_subtotal + fee),
+                  style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      color: kGreen)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _row(String label, String value) {
+    return Row(
+      children: [
+        Expanded(child: Text(label, style: const TextStyle(color: kMuted))),
+        Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
+      ],
+    );
+  }
+}

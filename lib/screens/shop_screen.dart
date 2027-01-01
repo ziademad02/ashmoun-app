@@ -3,7 +3,7 @@ import '../api_service.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'write_order_screen.dart';
+import 'cart_screen.dart';
 
 // صفحة المكان:
 // - صيدليات/مطاعم/سوبر ماركت: منتجات + طلب توصيل + مكالمة + تتبع.
@@ -27,6 +27,7 @@ class _ShopScreenState extends State<ShopScreen> {
   late Future<List<dynamic>> _reviewsFuture;
   final Map<int, int> quantities = {};
   List<Product> _loaded = [];
+  String _sort = 'all'; // all | cheap | expensive
 
   bool get _delivery => widget.shop.delivery;
 
@@ -67,7 +68,7 @@ class _ShopScreenState extends State<ShopScreen> {
       context,
       MaterialPageRoute(
         builder: (_) =>
-            WriteOrderScreen(shop: widget.shop, selected: selected),
+            CartScreen(shop: widget.shop, selected: selected),
       ),
     );
   }
@@ -90,6 +91,17 @@ class _ShopScreenState extends State<ShopScreen> {
                 ? 'اختر ما تريده بالضغط، دون كتابة كل طلبك'
                 : 'للعرض فقط، تواصل مكالمة أو واتساب',
           ),
+          if (_delivery) ...[
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: [
+                _sortChip('all', 'الكل'),
+                _sortChip('cheap', 'الأرخص'),
+                _sortChip('expensive', 'الأغلى'),
+              ]),
+            ),
+            const SizedBox(height: 16),
+          ],
           _productList(),
           const SizedBox(height: 28),
           const SectionTitle(title: 'آراء العملاء'),
@@ -306,7 +318,12 @@ class _ShopScreenState extends State<ShopScreen> {
             child: Center(child: CircularProgressIndicator()),
           );
         }
-        _loaded = snap.data!;
+        _loaded = [...snap.data!];
+        if (_sort == 'cheap') {
+          _loaded.sort((a, b) => a.price.compareTo(b.price));
+        } else if (_sort == 'expensive') {
+          _loaded.sort((a, b) => b.price.compareTo(a.price));
+        }
         if (_loaded.isEmpty) {
           return EmptyState(
             icon: _delivery
@@ -452,6 +469,25 @@ class _ShopScreenState extends State<ShopScreen> {
         ),
       ),
       child: Icon(Icons.shopping_bag_outlined, size: 44, color: kGreen),
+    );
+  }
+
+  Widget _sortChip(String value, String label) {
+    final selected = _sort == value;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: 9),
+      child: ChoiceChip(
+        label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        selected: selected,
+        showCheckmark: false,
+        selectedColor: kGreen,
+        backgroundColor: Colors.white,
+        labelStyle: TextStyle(
+            fontWeight: FontWeight.w700,
+            color: selected ? Colors.white : kInk),
+        side: BorderSide(color: selected ? kGreen : kLine),
+        onSelected: (_) => setState(() => _sort = value),
+      ),
     );
   }
 

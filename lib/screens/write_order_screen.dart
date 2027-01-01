@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import '../api_service.dart';
 import '../models.dart';
 import '../theme.dart';
@@ -10,10 +11,14 @@ import 'tracking_screen.dart';
 class WriteOrderScreen extends StatefulWidget {
   final Shop shop;
   final List<({Product product, int quantity})> selected;
+  final String initialNote;
+  final String initialAddress;
   const WriteOrderScreen({
     super.key,
     required this.shop,
     this.selected = const [],
+    this.initialNote = '',
+    this.initialAddress = '',
   });
 
   @override
@@ -26,11 +31,26 @@ class _State extends State<WriteOrderScreen> {
   final address = TextEditingController();
   final note = TextEditingController();
   bool busy = false;
+  double? customerLat;
+  double? customerLng;
+  bool locating = false;
 
   bool get _delivery => widget.shop.delivery;
 
   double get _total => widget.selected
       .fold(0.0, (a, e) => a + e.product.price * e.quantity);
+
+  @override
+  void initState() {
+    super.initState();
+    final user = Api.currentUser.value;
+    if (user != null) {
+      name.text = user.name;
+      phone.text = user.phone;
+    }
+    note.text = widget.initialNote;
+    address.text = widget.initialAddress;
+  }
 
   @override
   void dispose() {
@@ -57,6 +77,8 @@ class _State extends State<WriteOrderScreen> {
         'customerName': name.text.trim(),
         'customerPhone': phone.text.trim(),
         'address': address.text.trim(),
+        if (customerLat != null) 'customerLat': customerLat,
+        if (customerLng != null) 'customerLng': customerLng,
         'items': widget.selected
             .map((e) => {'productId': e.product.id, 'quantity': e.quantity})
             .toList(),
@@ -134,7 +156,7 @@ class _State extends State<WriteOrderScreen> {
     }
     return Scaffold(
       appBar: AppBar(
-        title: const Text('تأكيد الطلب'),
+        title: const Text('مراجعة طلبك'),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 34),
@@ -142,7 +164,7 @@ class _State extends State<WriteOrderScreen> {
           _shopSummary(shop),
           const SizedBox(height: 26),
           if (widget.selected.isNotEmpty) ...[
-            const SectionTitle(title: 'طلبك'),
+            const SectionTitle(title: 'مراجعة طلبك'),
             _selectedCard(),
             const SizedBox(height: 26),
           ],
@@ -165,6 +187,44 @@ class _State extends State<WriteOrderScreen> {
             label: 'عنوان التوصيل في أشمون',
             hint: 'الشارع وعلامة مميزة قرب المنزل',
             icon: Icons.location_on_outlined,
+          ),
+          const SizedBox(height: 13),
+          OutlinedButton.icon(
+            onPressed: locating
+                ? null
+                : () async {
+                    setState(() => locating = true);
+                    try {
+                      var perm = await Geolocator.checkPermission();
+                      if (perm == LocationPermission.denied) {
+                        perm = await Geolocator.requestPermission();
+                      }
+                      final pos = await Geolocator.getCurrentPosition()
+                          .timeout(const Duration(seconds: 8));
+                      if (mounted) {
+                        setState(() {
+                          customerLat = pos.latitude;
+                          customerLng = pos.longitude;
+                        });
+                      }
+                    } catch (_) {
+                      _msg('مش قادر أحدد موقعك، اكتب العنوان بس وهيمشي');
+                    } finally {
+                      if (mounted) setState(() => locating = false);
+                    }
+                  },
+            icon: Icon(customerLat == null
+                ? Icons.my_location_outlined
+                : Icons.check_circle_outlined),
+            label: Text(
+              locating
+                  ? 'جاري تحديد موقعك...'
+                  : customerLat == null
+                      ? 'حدد موقعي على الخريطة (اختياري)'
+                      : 'تم تحديد موقعك على الخريطة',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
           const SizedBox(height: 26),
           SectionTitle(

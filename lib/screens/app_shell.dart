@@ -7,6 +7,7 @@ import 'delivery_screen.dart';
 import 'home_screen.dart';
 import 'login_screen.dart';
 import 'orders_screen.dart';
+import 'shops_screen.dart';
 import 'owner_screen.dart';
 
 // التنقل حسب الدور:
@@ -54,7 +55,7 @@ class _State extends State<AppShell> {
     } else if (user.isAdmin) {
       pages = [
         const AdminScreen(),
-        const HomeScreen(),
+        const ShopsScreen(),
         const OrdersScreen(),
         AccountScreen(user: user),
       ];
@@ -83,7 +84,7 @@ class _State extends State<AppShell> {
     } else {
       pages = [
         const HomeScreen(),
-        const HomeScreen(),
+        const ShopsScreen(),
         const OrdersScreen(),
         AccountScreen(user: user),
       ];

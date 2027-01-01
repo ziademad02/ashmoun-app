@@ -21,6 +21,17 @@ const _categoryImages = {
   7: 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=700&q=70',
   8: 'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?auto=format&fit=crop&w=700&q=70',
 };
+// مواقع المحلات في أشمون (احتياطي لو الباك إند لسه من غير إحداثيات).
+const _shopCoords = <int, (double, double)>{
+  1: (30.3042, 30.9845), 2: (30.3018, 30.9812), 3: (30.2980, 30.9900),
+  4: (30.3050, 30.9760), 5: (30.3005, 30.9870), 6: (30.3028, 30.9790),
+  7: (30.2975, 30.9830), 8: (30.3060, 30.9890), 9: (30.2950, 30.9780),
+  10: (30.3035, 30.9920),
+};
+const ashmounCenter = (30.3020, 30.9850);
+double? _coord(dynamic v) =>
+    v == null || (v as num) == 0 ? null : (v as num).toDouble();
+
 const _shopImages = {
   1: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=900&q=70',
   2: 'https://images.unsplash.com/photo-1587854692152-cbe660dbde88?auto=format&fit=crop&w=900&q=70',
@@ -62,6 +73,8 @@ class Shop {
   final double? deliveryFee;
   final double rating;
   final int ratingCount;
+  final double lat;
+  final double lng;
   Shop.fromJson(Map<String, dynamic> j)
       : id = j['id'],
         categoryId = j['categoryId'],
@@ -82,7 +95,9 @@ class Shop {
             ? _num(j['deliveryFee'])
             : null,
         rating = _num(j['rating']),
-        ratingCount = j['ratingCount'] ?? 0;
+        ratingCount = j['ratingCount'] ?? 0,
+        lat = _coord(j['lat']) ?? _shopCoords[j['id']]?.$1 ?? ashmounCenter.$1,
+        lng = _coord(j['lng']) ?? _shopCoords[j['id']]?.$2 ?? ashmounCenter.$2;
 }
 
 class Product {
@@ -129,6 +144,11 @@ class Order {
   final String? rejectReason;
   final double? total;
   final double commission;
+  final double shopLat;
+  final double shopLng;
+  final double customerLat;
+  final double customerLng;
+  final String createdAt;
   Order.fromJson(Map<String, dynamic> j)
       : id = j['id'],
         shopId = j['shopId'],
@@ -146,7 +166,24 @@ class Order {
         status = j['status'] ?? 'pending',
         rejectReason = j['rejectReason'],
         total = j['total'] == null ? null : _num(j['total']),
-        commission = _num(j['commission']);
+        commission = _num(j['commission']),
+        shopLat = _coord(j['shopLat']) ??
+            _shopCoords[j['shopId']]?.$1 ??
+            ashmounCenter.$1,
+        shopLng = _coord(j['shopLng']) ??
+            _shopCoords[j['shopId']]?.$2 ??
+            ashmounCenter.$2,
+        customerLat = _coord(j['customerLat']) ??
+            ((_coord(j['shopLat']) ??
+                    _shopCoords[j['shopId']]?.$1 ??
+                    ashmounCenter.$1) +
+                0.0033),
+        customerLng = _coord(j['customerLng']) ??
+            ((_coord(j['shopLng']) ??
+                    _shopCoords[j['shopId']]?.$2 ??
+                    ashmounCenter.$2) +
+                0.006),
+        createdAt = j['createdAt'] ?? '';
 
   String get summary => items.isNotEmpty
       ? items.map((i) => '${i.name} ×${i.quantity}').join('، ')

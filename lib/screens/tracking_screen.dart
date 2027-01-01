@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import '../api_service.dart';
 import '../models.dart';
+import '../order_map.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -21,7 +21,6 @@ class _State extends State<TrackingScreen> {
   Timer? timer;
   LatLng? point;
   Order? order;
-  final _map = MapController();
   int _stars = 5;
   bool _rated = false;
   final _comment = TextEditingController();
@@ -67,7 +66,6 @@ class _State extends State<TrackingScreen> {
             point = LatLng(
                 (loc['lat'] as num).toDouble(), (loc['lng'] as num).toDouble());
           });
-          _map.move(point!, 15);
         }
       }
     } catch (_) {}
@@ -126,52 +124,16 @@ class _State extends State<TrackingScreen> {
                 if (order != null) ...[
                   const SizedBox(height: 18),
                   _summary(order!),
+                  const SizedBox(height: 18),
+                  const SectionTitle(
+                    title: 'الخريطة',
+                    subtitle: 'المحل وعنوانك وخط التوصيل بينهم',
+                  ),
+                  OrderMap(order: order!, driverPoint: point, height: 300),
                 ],
               ],
             ),
           ),
-          if (status == 'out_for_delivery')
-            SizedBox(
-              height: 320,
-              child: ClipRRect(
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(28)),
-                child: FlutterMap(
-                  mapController: _map,
-                  options: MapOptions(
-                    initialCenter: point ?? const LatLng(30.30, 30.98),
-                    initialZoom: 14,
-                  ),
-                  children: [
-                    TileLayer(
-                      urlTemplate:
-                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                      userAgentPackageName: 'com.ashmoun.app',
-                    ),
-                    if (point != null)
-                      MarkerLayer(markers: [
-                        Marker(
-                          point: point!,
-                          width: 54,
-                          height: 54,
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: kGreen,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white, width: 3),
-                              boxShadow: kShadow,
-                            ),
-                            child: const Icon(
-                                Icons.delivery_dining_outlined,
-                                color: Colors.white,
-                                size: 27),
-                          ),
-                        ),
-                      ]),
-                  ],
-                ),
-              ),
-            ),
         ],
       ),
     );
@@ -245,6 +207,12 @@ class _State extends State<TrackingScreen> {
                 ),
               ],
             ),
+            const SizedBox(height: 20),
+            _heroImage(
+              widget.shop?.imageUrl ??
+                  'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=900&q=70',
+              Icons.storefront_outlined,
+            ),
           ],
         ),
       );
@@ -261,18 +229,13 @@ class _State extends State<TrackingScreen> {
         ),
         child: Column(
           children: [
-            Container(
-              width: 104,
-              height: 104,
-              decoration: const BoxDecoration(
-                  color: kMintSoft, shape: BoxShape.circle),
-              child: Icon(
-                onWay
-                    ? Icons.delivery_dining_rounded
-                    : Icons.soup_kitchen_outlined,
-                size: 54,
-                color: kGreen,
-              ),
+            _heroImage(
+              onWay
+                  ? 'https://images.unsplash.com/photo-1526367790999-0150786686a2?auto=format&fit=crop&w=900&q=70'
+                  : 'https://images.unsplash.com/photo-1577219491135-ce391730fb2c?auto=format&fit=crop&w=900&q=70',
+              onWay
+                  ? Icons.delivery_dining_rounded
+                  : Icons.soup_kitchen_outlined,
             ),
             const SizedBox(height: 18),
             Text(
@@ -356,6 +319,25 @@ class _State extends State<TrackingScreen> {
     );
   }
 
+
+  // صورة حالة الطلب زي المرجع، مع بديل أيقونة لو الصورة ما حملتش.
+  Widget _heroImage(String url, IconData fallback) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: Image.network(
+        url,
+        height: 150,
+        width: double.infinity,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => Container(
+          height: 150,
+          color: kMintSoft,
+          child: Icon(fallback, size: 56, color: kGreen),
+        ),
+      ),
+    );
+  }
+
   Widget _infoBox(String label, String value) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
@@ -406,6 +388,12 @@ class _State extends State<TrackingScreen> {
           Text('بالهنا والشفا، نتمنى تعجبك تجربتك مع $shopName',
               textAlign: TextAlign.center,
               style: const TextStyle(color: kMuted, height: 1.6)),
+          const SizedBox(height: 20),
+          _heroImage(
+            widget.shop?.imageUrl ??
+                'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=900&q=70',
+            Icons.restaurant_outlined,
+          ),
           const SizedBox(height: 22),
           const Divider(),
           const SizedBox(height: 18),
