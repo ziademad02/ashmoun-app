@@ -34,6 +34,7 @@ class _State extends State<OwnerScreen> {
   // وتفضل ظاهرة لحد ما السيرفر يأكد نفس الحالة، وتتراجع لو فشل.
   final Map<int, Order> _optimistic = {};
   final Set<int> _busyOrders = {};
+  final Map<int, String> _saveErrors = {};
 
   bool get _delivery => currentShop?.delivery ?? false;
 
@@ -72,19 +73,14 @@ class _State extends State<OwnerScreen> {
       {double? total, String? rejectReason}) async {
     if (_busyOrders.contains(o.id)) return;
     // تحديث فوري في الواجهة قبل أي انتظار للشبكة.
+    // الحالة بتتغير في الشاشة فورًا، واللودر البسيط جوه الزرار
+    // بيبين إن الحفظ شغال في الخلفية من غير ما يعطل صاحب المحل.
     setState(() {
       _busyOrders.add(o.id);
+      _saveErrors.remove(o.id);
       _optimistic[o.id] =
           o.copyWith(status: status, total: total, rejectReason: rejectReason);
     });
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(status == 'accepted'
-          ? 'تم قبول الطلب'
-          : status == 'rejected'
-              ? 'تم رفض الطلب'
-              : 'تم تحديث حالة الطلب'),
-      duration: const Duration(seconds: 2),
-    ));
     try {
       await Api.setOrderStatus(o.id, status,
           total: total, rejectReason: rejectReason);
@@ -92,10 +88,12 @@ class _State extends State<OwnerScreen> {
       // والحالة المتفائلة بتتشال لوحدها لما تطابق حالة السيرفر.
     } catch (e) {
       if (mounted) {
-        setState(() => _optimistic.remove(o.id));
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(
-                'ما اتحفظش: ${e.toString().replaceFirst('Exception: ', '')}')));
+        // من غير SnackBar يعطل الشاشة: نرجع الحالة ونبين الخطأ جوه الكارت.
+        setState(() {
+          _optimistic.remove(o.id);
+          _saveErrors[o.id] =
+              'ما اتحفظش، جرب تاني: ${e.toString().replaceFirst('Exception: ', '')}';
+        });
       }
     } finally {
       if (mounted) setState(() => _busyOrders.remove(o.id));
@@ -567,34 +565,58 @@ return const SkeletonList(message: 'بنجيب طلبات التوصيل الل�
                   maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
           ],
+          if (_saveErrors[o.id] != null) ...[
+            const SizedBox(height: 10),
+            Text(_saveErrors[o.id]!,
+                style: const TextStyle(
+                    color: kRed, fontWeight: FontWeight.w700, height: 1.5)),
+          ],
+          if (_busyOrders.contains(o.id) &&
+              (o.status == 'rejected' || o.status == 'delivered')) ...[
+            const SizedBox(height: 10),
+            const Row(
+              children: [
+                InlineLoader(color: kGreen, size: 16),
+                SizedBox(width: 8),
+                Text('بيتحفظ...',
+                    style: TextStyle(color: kMuted, fontWeight: FontWeight.w700)),
+              ],
+            ),
+          ],
           if (o.status == 'rejected')
             Text(
               '${rejectReasonLabels[o.rejectReason] ?? 'تم الرفض'} • أُغلق ولا عمولة عليه',
               style: const TextStyle(color: kRed, fontWeight: FontWeight.w700),
             ),
           if (o.delivery && o.status == 'accepted')
-            FilledButton.icon(
-              onPressed: _busyOrders.contains(o.id) ? null : () => _setStatus(o, 'preparing'),
-              icon: const Icon(Icons.inventory_2_outlined),
-              label: const Text('بدء تجهيز الطلب', maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
+            _statusButton(o, 'preparing', Icons.inventory_2_outlined, 'بدء تجهيز الطلب'),
           if (o.delivery && o.status == 'preparing')
-            FilledButton.icon(
-              onPressed: _busyOrders.contains(o.id) ? null : () => _setStatus(o, 'out_for_delivery'),
-              icon: const Icon(Icons.delivery_dining_outlined),
-              label: const Text('خرج للتوصيل', maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
+            _statusButton(o, 'out_for_delivery', Icons.delivery_dining_outlined, 'خرج للتوصيل'),
           if (o.delivery && o.status == 'out_for_delivery')
-            FilledButton.icon(
-              onPressed: _busyOrders.contains(o.id) ? null : () => _setStatus(o, 'delivered'),
-              icon: const Icon(Icons.check_circle_outlined),
-              label: const Text('تم التسليم للعميل', maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
+            _statusButton(o, 'delivered', Icons.check_circle_outlined, 'تم التسليم للعميل'),
           if (o.status == 'delivered')
             const Text('تم تسليم الطلب ده للعميل',
                 style: TextStyle(color: kGreen, fontWeight: FontWeight.w800)),
         ],
       ),
+    );
+  }
+
+
+  // زرار حالة الطلب: أثناء الحفظ يفضل شكله أخضر وفيه لودر بسيط.
+  Widget _statusButton(Order o, String status, IconData icon, String label) {
+    final busy = _busyOrders.contains(o.id);
+    return FilledButton.icon(
+      onPressed: busy ? null : () => _setStatus(o, status),
+      style: FilledButton.styleFrom(
+        disabledBackgroundColor: kGreen.withValues(alpha: 0.78),
+        disabledForegroundColor: Colors.white,
+      ),
+      icon: busy
+          ? const InlineLoader(size: 18)
+          : Icon(icon),
+      label: Text(busy ? 'بيتحفظ...' : label,
+          maxLines: 1, overflow: TextOverflow.ellipsis),
     );
   }
 

@@ -6,7 +6,7 @@ import 'theme.dart';
 
 // خريطة OpenStreetMap لطلب التوصيل: المحل والعميل (والدليفري لو خرج)
 // مع خط مسار بينهم. بتتظبط لوحدها على النقط المعروضة.
-class OrderMap extends StatelessWidget {
+class OrderMap extends StatefulWidget {
   final Order order;
   final LatLng? driverPoint;
   final double height;
@@ -19,16 +19,65 @@ class OrderMap extends StatelessWidget {
     this.showLegend = true,
   });
 
+  @override
+  State<OrderMap> createState() => _OrderMapState();
+}
+
+class _OrderMapState extends State<OrderMap> {
+  final MapController _controller = MapController();
+  bool _ready = false;
+
+  Order get order => widget.order;
+  LatLng? get driverPoint => widget.driverPoint;
+  double get height => widget.height;
+  bool get showLegend => widget.showLegend;
+
   LatLng get _shop => LatLng(order.shopLat, order.shopLng);
   LatLng get _customer => LatLng(order.customerLat, order.customerLng);
 
+  List<LatLng> get _route => <LatLng>[
+        _shop,
+        if (driverPoint != null) driverPoint!,
+        _customer,
+      ];
+
+  // نظبط الكاميرا بعد ما الخريطة تاخد مقاسها الحقيقي، عشان نقطتين
+  // المحل والعميل (وماركراتهم) يبانوا جوه الخريطة مش على الحواف.
+  void _fit() {
+    if (!_ready || !mounted) return;
+    final points = _route;
+    var bounds = LatLngBounds.fromPoints(points);
+    // لو النقط قريبة أوي/نفس المكان، نوسع الحدود حبة.
+    if ((bounds.north - bounds.south).abs() < 0.002 ||
+        (bounds.east - bounds.west).abs() < 0.002) {
+      bounds = LatLngBounds(
+        LatLng(bounds.south - 0.004, bounds.west - 0.004),
+        LatLng(bounds.north + 0.004, bounds.east + 0.004),
+      );
+    }
+    _controller.fitCamera(CameraFit.bounds(
+      bounds: bounds,
+      // حشو أكبر من نص عرض الماركر وارتفاعه عشان اللافتة ما تتقصش.
+      padding: const EdgeInsets.fromLTRB(58, 54, 58, 34),
+      maxZoom: 16,
+    ));
+  }
+
+  @override
+  void didUpdateWidget(OrderMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.order.shopLat != order.shopLat ||
+        oldWidget.order.shopLng != order.shopLng ||
+        oldWidget.order.customerLat != order.customerLat ||
+        oldWidget.order.customerLng != order.customerLng ||
+        oldWidget.driverPoint != driverPoint) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _fit());
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final route = <LatLng>[
-      _shop,
-      if (driverPoint != null) driverPoint!,
-      _customer,
-    ];
+    final route = _route;
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -43,12 +92,14 @@ class OrderMap extends StatelessWidget {
           SizedBox(
             height: height,
             child: FlutterMap(
+              mapController: _controller,
               options: MapOptions(
-                initialCameraFit: CameraFit.bounds(
-                  bounds: LatLngBounds.fromPoints(route),
-                  padding: const EdgeInsets.all(48),
-                  maxZoom: 16,
-                ),
+                initialCenter: route.first,
+                initialZoom: 13,
+                onMapReady: () {
+                  _ready = true;
+                  _fit();
+                },
                 interactionOptions: const InteractionOptions(
                   flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
                 ),
@@ -107,9 +158,9 @@ class OrderMap extends StatelessWidget {
   Marker _marker(LatLng point, IconData icon, Color color, String label) {
     return Marker(
       point: point,
-      width: 110,
+      width: 104,
       height: 72,
-      alignment: Alignment.topCenter,
+      alignment: const Alignment(0, 0.22),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
