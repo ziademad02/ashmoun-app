@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../theme.dart';
+import '../api_service.dart';
 import '../widgets.dart';
+import 'app_shell.dart';
 import 'login_screen.dart';
 
 // شاشة البداية زي الصورة بالظبط: أخضر، دبوس الشعار، «أشمون في جيبك»،
@@ -30,13 +32,15 @@ class _SplashScreenState extends State<SplashScreen>
       vsync: this,
       duration: const Duration(milliseconds: 900),
     )..repeat(reverse: true);
-    _timer = Timer(const Duration(milliseconds: 3000), () {
+    _timer = Timer(const Duration(milliseconds: 3000), () async {
+      final user = await Api.restoreSession();
       if (!mounted) return;
       Navigator.pushReplacement(
         context,
         PageRouteBuilder(
           transitionDuration: const Duration(milliseconds: 550),
-          pageBuilder: (_, __, ___) => const LoginScreen(),
+          pageBuilder: (_, __, ___) =>
+              user == null ? const LoginScreen() : AppShell(user: user),
           transitionsBuilder: (_, anim, __, child) => FadeTransition(
             opacity: anim,
             child: SlideTransition(

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'demo_data.dart';
 import 'models.dart';
 import 'search_util.dart';
@@ -14,6 +15,7 @@ const String kApiBase = String.fromEnvironment('API_BASE',
 // مهلة قصيرة: لو الباك إند مش شغال التطبيق يعرض البيانات الاحتياطية فورًا
 // بدل ما يفضل في تحميل لا نهائي.
 const Duration kApiTimeout = Duration(seconds: 5);
+const Duration kAuthTimeout = Duration(seconds: 20);
 
 class Api {
   // true لما الباك إند مش متاح وبنعرض البيانات الاحتياطية المدمجة.
@@ -27,7 +29,7 @@ class Api {
         'Content-Type': 'application/json',
         'Cache-Control': 'no-cache',
         'Pragma': 'no-cache',
-        if (currentUser.value?.token != null)
+        if ((currentUser.value?.token ?? '').isNotEmpty)
           'Authorization': 'Bearer ${currentUser.value!.token}',
       };
 
@@ -62,8 +64,9 @@ class Api {
     return jsonDecode(utf8.decode(r.bodyBytes));
   }
 
-  static Future<dynamic> _send(Future<http.Response> Function() run) async {
-    final r = await run().timeout(kApiTimeout);
+  static Future<dynamic> _send(Future<http.Response> Function() run,
+      {Duration timeout = kApiTimeout}) async {
+    final r = await run().timeout(timeout);
     final body = utf8.decode(r.bodyBytes);
     if (r.statusCode >= 400) {
       try {
@@ -76,10 +79,69 @@ class Api {
     return jsonDecode(body);
   }
 
-  static Future<dynamic> _post(String p, Map<String, dynamic> b) => _send(
+  static Future<dynamic> _post(String p, Map<String, dynamic> b,
+          {Duration timeout = kApiTimeout}) =>
+      _send(
         () => http.post(Uri.parse('$kApiBase$p'),
             headers: _headers, body: jsonEncode(b)),
+        timeout: timeout,
       );
+
+  static const _sessionKey = 'ashmoun_session_v1';
+
+  static Future<void> _setSession(AppUser user) async {
+    if ((user.token ?? '').isEmpty) {
+      throw Exception('السيرفر مرجعش توكن دخول، جرّب تسجل دخول تاني');
+    }
+    currentUser.value = user;
+    demoMode.value = false;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_sessionKey, jsonEncode(user.toJson()));
+  }
+
+  // استرجاع الجلسة المحفوظة عند فتح التطبيق، والتحقق من التوكن لو السيرفر متاح.
+  static Future<AppUser?> restoreSession() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_sessionKey);
+      if (raw == null || raw.isEmpty) return null;
+      final user = AppUser.fromJson(
+          (jsonDecode(raw) as Map).cast<String, dynamic>());
+      if ((user.token ?? '').isEmpty) {
+        await prefs.remove(_sessionKey);
+        return null;
+      }
+      currentUser.value = user;
+      try {
+        await _get('/auth/me');
+      } catch (e) {
+        if (e.toString().contains('سجّل دخول') ||
+            e.toString().contains('خطأ 401')) {
+          await logout();
+          return null;
+        }
+        // أوفلاين: خلي الجلسة زي ما هي، التوكن هيتبعت لما النت يرجع.
+      }
+      return currentUser.value;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // نداء دخول بمهلة أطول وإعادة محاولة، عشان أول تشغيل للسيرفر
+  // ما يوقعش صاحب المحل في حساب محلي من غير توكن.
+  static Future<dynamic> _authPost(String path, Map<String, dynamic> body) async {
+    Object? last;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await _post(path, body, timeout: kAuthTimeout);
+      } catch (e) {
+        last = e;
+        if (!_isConnectionError(e)) rethrow;
+      }
+    }
+    throw last!;
+  }
 
   static Future<dynamic> _patch(String p, Map<String, dynamic> b) => _send(
         () => http.patch(Uri.parse('$kApiBase$p'),
@@ -96,12 +158,12 @@ class Api {
     required String role,
   }) async {
     try {
-      final data = await _post('/auth/login',
+      final data = await _authPost('/auth/login',
           {'phone': phone.trim(), 'password': password, 'role': role});
       final user = AppUser.fromJson(
           (data['user'] as Map).cast<String, dynamic>(),
           token: data['token'] as String?);
-      currentUser.value = user;
+      await _setSession(user);
       return user;
     } catch (e) {
       final s = e.toString();
@@ -136,12 +198,12 @@ class Api {
     required String password,
   }) async {
     try {
-      final data = await _post('/auth/register',
+      final data = await _authPost('/auth/register',
           {'name': name.trim(), 'phone': phone.trim(), 'password': password});
       final user = AppUser.fromJson(
           (data['user'] as Map).cast<String, dynamic>(),
           token: data['token'] as String?);
-      currentUser.value = user;
+      await _setSession(user);
       return user;
     } catch (e) {
       final s = e.toString();
@@ -161,25 +223,29 @@ class Api {
   // دخول جوجل من غير Firebase: idToken بيروح Express يتحقق منه
   // بـ GOOGLE_CLIENT_ID ويرجع JWT بتاعنا وحساب العميل.
   static Future<AppUser> googleLogin(String idToken) async {
-    final data = await _post('/auth/google', {'idToken': idToken});
+    final data = await _authPost('/auth/google', {'idToken': idToken});
     final user = AppUser.fromJson(
         (data['user'] as Map).cast<String, dynamic>(),
         token: data['token']);
-    currentUser.value = user;
+    await _setSession(user);
     return user;
   }
 
   // دخول فيسبوك: accessToken بيروح Express يتحقق منه عند Graph API.
   static Future<AppUser> facebookLogin(String accessToken) async {
-    final data = await _post('/auth/facebook', {'accessToken': accessToken});
+    final data = await _authPost('/auth/facebook', {'accessToken': accessToken});
     final user = AppUser.fromJson(
         (data['user'] as Map).cast<String, dynamic>(),
         token: data['token']);
-    currentUser.value = user;
+    await _setSession(user);
     return user;
   }
 
-  static void logout() => currentUser.value = null;
+  static Future<void> logout() async {
+    currentUser.value = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_sessionKey);
+  }
 
   static Future<List<ShopCategory>> categories() async {
     try {
@@ -397,6 +463,13 @@ class Api {
   // قبول بالسعر: total. رفض: rejectReason = not_available / closed / other.
   static Future<void> setOrderStatus(int id, String status,
       {double? total, String? rejectReason}) async {
+    // حساب محلي من غير توكن (السيرفر كان واقع وقت الدخول):
+    // نفذ محليًا بدل ما نبعت طلب من غير Authorization ويترد 401.
+    if ((currentUser.value?.token ?? '').isEmpty) {
+      demoMode.value = true;
+      _setDemoOrderStatus(id, status, total: total, rejectReason: rejectReason);
+      return;
+    }
     try {
       await _patch('/orders/$id/status', {
         'status': status,
@@ -406,44 +479,49 @@ class Api {
     } catch (e) {
       if (e is Exception && !_isConnectionError(e)) rethrow;
       demoMode.value = true;
-      if (status == 'completed') {
-        throw Exception('الحالة دي مش لطلبات التوصيل');
-      }
-      final index = _demoOrders.indexWhere((o) => o.id == id);
-      if (index < 0) return;
-      final o = _demoOrders[index];
-      _demoOrders[index] = Order.fromJson({
-        'id': o.id,
-        'shopId': o.shopId,
-        'shopName': o.shopName,
-        'shopPhone': o.shopPhone,
-        'delivery': o.delivery,
-        'customerName': o.customerName,
-        'customerPhone': o.customerPhone,
-        'address': o.address,
-        'locationName': o.locationName,
-        'shopLat': o.shopLat, 'shopLng': o.shopLng,
-        'customerLat': o.customerLat, 'customerLng': o.customerLng,
-        'createdAt': o.createdAt,
-        'items': o.items
-            .map((i) => {
-                  'productId': i.productId,
-                  'name': i.name,
-                  'price': i.price,
-                  'quantity': i.quantity,
-                  'lineTotal': i.lineTotal,
-                })
-            .toList(),
-        'note': o.note,
-        'text': o.text,
-        'status': status,
-        'rejectReason': status == 'rejected' ? (rejectReason ?? 'other') : null,
-        'total': total ?? o.total,
-        'commission': status == 'rejected'
-            ? 0
-            : ((total ?? o.total) == null ? 0 : (total ?? o.total)! * 0.1),
-      });
+      _setDemoOrderStatus(id, status, total: total, rejectReason: rejectReason);
     }
+  }
+
+  static void _setDemoOrderStatus(int id, String status,
+      {double? total, String? rejectReason}) {
+    if (status == 'completed') {
+      throw Exception('الحالة دي مش لطلبات التوصيل');
+    }
+    final index = _demoOrders.indexWhere((o) => o.id == id);
+    if (index < 0) return;
+    final o = _demoOrders[index];
+    _demoOrders[index] = Order.fromJson({
+      'id': o.id,
+      'shopId': o.shopId,
+      'shopName': o.shopName,
+      'shopPhone': o.shopPhone,
+      'delivery': o.delivery,
+      'customerName': o.customerName,
+      'customerPhone': o.customerPhone,
+      'address': o.address,
+      'locationName': o.locationName,
+      'shopLat': o.shopLat, 'shopLng': o.shopLng,
+      'customerLat': o.customerLat, 'customerLng': o.customerLng,
+      'createdAt': o.createdAt,
+      'items': o.items
+          .map((i) => {
+                'productId': i.productId,
+                'name': i.name,
+                'price': i.price,
+                'quantity': i.quantity,
+                'lineTotal': i.lineTotal,
+              })
+          .toList(),
+      'note': o.note,
+      'text': o.text,
+      'status': status,
+      'rejectReason': status == 'rejected' ? (rejectReason ?? 'other') : null,
+      'total': total ?? o.total,
+      'commission': status == 'rejected'
+          ? 0
+          : ((total ?? o.total) == null ? 0 : (total ?? o.total)! * 0.1),
+    });
   }
 
   static Future<void> sendLocation(int orderId, double lat, double lng) async {

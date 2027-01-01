@@ -231,6 +231,10 @@ class AppUser {
         shopId: (j['shopId'] as num?)?.toInt(),
         token: token ?? j['token'],
       );
+  Map<String, dynamic> toJson() => {
+        'id': id, 'name': name, 'phone': phone, 'email': email,
+        'role': role, 'shopId': shopId, 'token': token,
+      };
   bool get isUser => role == 'user';
   bool get isOwner => role == 'owner';
   bool get isAdmin => role == 'admin';
