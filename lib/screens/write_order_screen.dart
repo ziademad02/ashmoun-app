@@ -93,7 +93,10 @@ class _State extends State<WriteOrderScreen> {
       controller: controller,
       textDirection: TextDirection.rtl,
       textAlign: TextAlign.right,
-      keyboardType: keyboardType,
+      // Flutter requires TextInputType.multiline when a multiline field
+      // uses TextInputAction.newline; TextInputType.text asserts.
+      keyboardType:
+          maxLines > 1 ? TextInputType.multiline : keyboardType,
       textInputAction:
           maxLines > 1 ? TextInputAction.newline : TextInputAction.next,
       maxLines: maxLines,

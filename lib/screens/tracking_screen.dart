@@ -446,6 +446,8 @@ class _State extends State<TrackingScreen> {
             enabled: !_rated,
             textDirection: TextDirection.rtl,
             textAlign: TextAlign.right,
+            keyboardType: TextInputType.multiline,
+            textInputAction: TextInputAction.newline,
             maxLines: 2,
             decoration: const InputDecoration(
               hintText: 'اكتب تعليقك عن التجربة (اختياري)',
