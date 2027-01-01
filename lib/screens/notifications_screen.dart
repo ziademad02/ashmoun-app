@@ -235,10 +235,12 @@ class NotificationBell extends StatefulWidget {
 
 class _NotificationBellState extends State<NotificationBell> {
   Timer? _timer;
+  void _onAccountChanged() => Api.refreshUnreadNotifications();
 
   @override
   void initState() {
     super.initState();
+    Api.currentUser.addListener(_onAccountChanged);
     Api.refreshUnreadNotifications();
     _timer = Timer.periodic(
       const Duration(seconds: 15),
