@@ -300,15 +300,26 @@ class Api {
     }
   }
 
-  static Future<void> addReview(
-      int shopId, String name, int stars, String comment) async {
+  // إرسال تقييم العميل المسجل. السيرفر ياخد الاسم من الحساب،
+  // وأي خطأ تحقق/دخول يرجع للواجهة بدل ما يتخزن محليًا بالغلط.
+  static Future<Map<String, dynamic>> addReview(
+      int shopId, int stars, String comment) async {
+    final user = currentUser.value;
+    if (user == null || (user.token ?? '').isEmpty) {
+      throw Exception('سجّل دخول الأول عشان تقيّم المحل');
+    }
+    if (!user.isUser) {
+      throw Exception('التقييم متاح للعملاء بس');
+    }
     try {
-      await _post('/shops/$shopId/reviews',
-          {'customerName': name, 'stars': stars, 'comment': comment});
-    } catch (_) {
-      demoMode.value = true;
-      demoReviews.putIfAbsent(shopId, () => []).insert(0,
-          {'customerName': name, 'stars': stars, 'comment': comment});
+      final data = await _post('/shops/$shopId/reviews',
+          {'stars': stars, 'comment': comment.trim()});
+      return (data as Map).cast<String, dynamic>();
+    } catch (e) {
+      if (_isConnectionError(e)) {
+        throw Exception('مش قادرين نوصل للسيرفر، اتأكد من النت وجرّب تاني');
+      }
+      rethrow;
     }
   }
 

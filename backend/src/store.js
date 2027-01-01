@@ -548,13 +548,61 @@ function addProduct(shopId, b = {}) {
   return p;
 }
 
-function addReview(shopId, b) {
+function listReviews(shopId) {
+  const id = Number(shopId);
+  if (!Number.isInteger(id) || !shops.some((shop) => shop.id === id)) {
+    const err = new Error('المحل مش موجود');
+    err.status = 404;
+    throw err;
+  }
+  return reviews
+    .filter((review) => review.shopId === id)
+    .sort((a, b) => b.id - a.id);
+}
+
+function addReview(shopId, b = {}, user = null) {
+  if (!user) {
+    const err = new Error('سجّل دخول الأول عشان تقيّم المحل');
+    err.status = 401;
+    throw err;
+  }
+  if (user.role !== 'user') {
+    const err = new Error('التقييم متاح للعملاء بس');
+    err.status = 403;
+    throw err;
+  }
+  const id = Number(shopId);
+  if (!Number.isInteger(id) || !shops.some((shop) => shop.id === id)) {
+    const err = new Error('المحل مش موجود');
+    err.status = 404;
+    throw err;
+  }
+  if (!b || typeof b !== 'object' || Array.isArray(b) ||
+      !Number.isInteger(b.stars) || b.stars < 1 || b.stars > 5) {
+    const err = new Error('اختار تقييم من نجمة لخمس نجوم');
+    err.status = 400;
+    throw err;
+  }
+  if (b.comment !== undefined && b.comment !== null && typeof b.comment !== 'string') {
+    const err = new Error('اكتب التعليق بشكل صحيح');
+    err.status = 400;
+    throw err;
+  }
+  const comment = String(b.comment || '').trim();
+  if (comment.length > 500) {
+    const err = new Error('التعليق طويل، خليه 500 حرف أو أقل');
+    err.status = 400;
+    throw err;
+  }
+  const customerName = String(user.name || 'عميل أشمون').trim().slice(0, 100) || 'عميل أشمون';
   const r = {
     id: nextReviewId++,
-    shopId: Number(shopId),
-    customerName: b.customerName,
-    stars: Math.min(5, Math.max(1, Number(b.stars) || 5)),
-    comment: b.comment || '',
+    shopId: id,
+    userId: Number(user.id) || null,
+    customerName,
+    stars: b.stars,
+    comment,
+    createdAt: new Date().toISOString(),
   };
   reviews.push(r);
   return r;
@@ -584,6 +632,7 @@ module.exports = {
   adminSummary,
   adminOverview,
   addProduct,
+  listReviews,
   addReview,
   createShop,
   createNotification,

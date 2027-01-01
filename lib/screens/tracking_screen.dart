@@ -501,15 +501,23 @@ class _State extends State<TrackingScreen> {
                 ? null
                 : () async {
                     final shopId = order?.shopId ?? widget.shop?.id;
-                    if (shopId != null) {
+                    if (shopId == null) return;
+                    try {
                       await Api.addReview(
                         shopId,
-                        order?.customerName ?? 'عميل أشمون',
                         _stars,
                         _comment.text.trim(),
                       );
+                      if (mounted) setState(() => _rated = true);
+                    } catch (e) {
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                              e.toString().replaceFirst('Exception: ', '')),
+                        ),
+                      );
                     }
-                    if (mounted) setState(() => _rated = true);
                   },
             child: Text(_rated ? 'تم إرسال التقييم، شكرًا ليك' : 'إرسال التقييم',
                 maxLines: 1, overflow: TextOverflow.ellipsis),

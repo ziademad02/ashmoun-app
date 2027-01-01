@@ -48,6 +48,11 @@ const registerLimiter = createRateLimiter({
   message: 'محاولات إنشاء حساب كتير، استنى شوية وجرّب تاني',
 });
 const googleAuthLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 20 });
+const reviewLimiter = createRateLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: 20,
+  message: 'بعت تقييمات كتير، استنى شوية وجرّب تاني',
+});
 const percent = () => Number(process.env.COMMISSION_PERCENT || 10);
 const wrap = fn => (req,res) => { try { res.json(fn(req)); } catch(e){ res.status(e.status||400).json({error:e.message}); } };
 app.get('/api/health', (req,res)=>res.json({ok:true,app:'أشمون في جيبك',database:db.enabled?'mysql':'memory'}));
@@ -69,8 +74,10 @@ app.post('/api/shops/:id/products', auth.requireRole('owner','admin'), wrap(req=
   if (req.user.role==='owner' && Number(req.user.shopId)!==Number(req.params.id)) { const e=new Error('تقدر تدير منتجات محلك بس'); e.status=403; throw e; }
   return store.addProduct(req.params.id,req.body);
 }));
-app.get('/api/shops/:id/reviews', wrap(req=>store.reviews.filter(r=>r.shopId===Number(req.params.id))));
-app.post('/api/shops/:id/reviews', wrap(req=>store.addReview(req.params.id,req.body)));
+app.get('/api/shops/:id/reviews', wrap(req=>store.listReviews(req.params.id)));
+// التقييم للعميل المسجل بس، والاسم بييجي من حسابه مش من جسم الطلب.
+app.post('/api/shops/:id/reviews', auth.requireRole('user'), reviewLimiter,
+  wrap(req=>store.addReview(req.params.id, req.body || {}, req.user)));
 // إشعارات داخل التطبيق: صاحب المحل للطلب الجديد، والعميل لتغيّر الحالة.
 app.get('/api/notifications', auth.requireRole('user','owner','admin'), wrap(req=>{
   const items = store.listNotifications(req.user, {

@@ -27,8 +27,14 @@ class ShopScreen extends StatefulWidget {
 
 class _ShopScreenState extends State<ShopScreen> {
   late Future<List<Product>> _products;
-  late Future<List<dynamic>> _reviewsFuture;
+  List<dynamic> _reviewsList = [];
+  bool _reviewsLoading = true;
   final Map<int, int> quantities = {};
+  final TextEditingController _reviewComment = TextEditingController();
+  int _reviewStars = 0;
+  bool _reviewSubmitting = false;
+  String? _reviewError;
+  String? _reviewSuccess;
   List<Product> _loaded = [];
   String _sort = 'all'; // all | cheap | expensive
 
@@ -38,7 +44,7 @@ class _ShopScreenState extends State<ShopScreen> {
   void initState() {
     super.initState();
     _products = Api.products(widget.shop.id);
-    _reviewsFuture = Api.reviews(widget.shop.id);
+    _loadReviews();
     // جاي من البحث على منتج توصيل: ضيفه للطلب فورًا، العميل يكمل بس.
     if (_delivery && widget.highlightProductId != null) {
       quantities[widget.highlightProductId!] = 1;
@@ -81,6 +87,94 @@ class _ShopScreenState extends State<ShopScreen> {
   }
 
   @override
+  void dispose() {
+    _reviewComment.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadReviews() async {
+    final reviews = await Api.reviews(widget.shop.id);
+    if (!mounted) return;
+    setState(() {
+      _reviewsList = [...reviews];
+      _reviewsLoading = false;
+    });
+  }
+
+  Future<void> _submitReview() async {
+    if (_reviewSubmitting) return;
+    final user = Api.currentUser.value;
+    if (user == null || (user.token ?? '').isEmpty) {
+      setState(() {
+        _reviewError = 'سجّل دخول الأول عشان تقيّم المحل';
+        _reviewSuccess = null;
+      });
+      return;
+    }
+    if (!user.isUser) {
+      setState(() {
+        _reviewError = 'التقييم متاح للعملاء بس';
+        _reviewSuccess = null;
+      });
+      return;
+    }
+    if (_reviewStars < 1 || _reviewStars > 5) {
+      setState(() {
+        _reviewError = 'اختار عدد النجوم الأول';
+        _reviewSuccess = null;
+      });
+      return;
+    }
+    final comment = _reviewComment.text.trim();
+    if (comment.length > 500) {
+      setState(() {
+        _reviewError = 'التعليق طويل، خليه 500 حرف أو أقل';
+        _reviewSuccess = null;
+      });
+      return;
+    }
+
+    final tempId = -DateTime.now().microsecondsSinceEpoch;
+    final optimistic = <String, dynamic>{
+      'id': tempId,
+      'shopId': widget.shop.id,
+      'userId': user.id,
+      'customerName': user.name,
+      'stars': _reviewStars,
+      'comment': comment,
+    };
+    setState(() {
+      _reviewSubmitting = true;
+      _reviewError = null;
+      _reviewSuccess = null;
+      _reviewsList = [optimistic, ..._reviewsList];
+    });
+
+    try {
+      final saved = await Api.addReview(widget.shop.id, _reviewStars, comment);
+      if (!mounted) return;
+      setState(() {
+        _reviewsList = [
+          saved,
+          ..._reviewsList.where((r) => r['id'] != tempId),
+        ];
+        _reviewStars = 0;
+        _reviewComment.clear();
+        _reviewSuccess = 'تم نشر تقييمك، شكرًا ليك';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _reviewsList =
+            _reviewsList.where((r) => r['id'] != tempId).toList();
+        _reviewError = e.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
+      if (mounted) setState(() => _reviewSubmitting = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final shop = widget.shop;
     return Scaffold(
@@ -113,7 +207,12 @@ class _ShopScreenState extends State<ShopScreen> {
           ],
           _productList(),
           const SizedBox(height: 20),
-          const SectionTitle(title: 'آراء العملاء'),
+          const SectionTitle(
+            title: 'آراء العملاء',
+            subtitle: 'قول رأيك وقيّم تجربتك مع المكان',
+          ),
+          _reviewForm(),
+          const SizedBox(height: 16),
           _reviews(),
         ],
       ),
@@ -543,85 +642,196 @@ return const SkeletonList(message: 'بنجيب منتجات المحل...');
     );
   }
 
-  Widget _reviews() {
-    return FutureBuilder<List<dynamic>>(
-      future: _reviewsFuture,
-      builder: (context, snap) {
-        if (!snap.hasData) {
-          return const Padding(
-            padding: EdgeInsets.all(24),
-            child: Center(child: AshmounLoader(compact: true, message: 'بنجيب التقييمات...')),
-          );
-        }
-        if (snap.data!.isEmpty) {
-          return const Text('لا توجد تقييمات بعد، كن أول من يقيّم بعد تجربتك',
-              style: TextStyle(color: kMuted, height: 1.6));
-        }
-        return Column(
-          children: [
-            for (final r in snap.data!) ...[
-              Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: kLine),
+  Widget _reviewForm() {
+    final user = Api.currentUser.value;
+    final canReview = !_reviewsLoading &&
+        user != null && user.isUser && (user.token ?? '').isNotEmpty;
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: kLine),
+        boxShadow: kShadow,
+      ),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'قيّم تجربتك',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            canReview
+                ? 'تقييمك هيظهر باسمك على طول بعد الإرسال'
+                : user == null
+                    ? 'سجّل دخول كعميل عشان تقدر تقيّم المكان'
+                    : 'التقييم متاح للعملاء بس',
+            style: const TextStyle(color: kMuted, height: 1.5),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (var i = 1; i <= 5; i++)
+                IconButton(
+                  tooltip: '$i نجوم',
+                  onPressed: canReview && !_reviewSubmitting
+                      ? () => setState(() {
+                            _reviewStars = i;
+                            _reviewError = null;
+                            _reviewSuccess = null;
+                          })
+                      : null,
+                  icon: Icon(
+                    i <= _reviewStars
+                        ? Icons.star_rounded
+                        : Icons.star_border_rounded,
+                    size: 38,
+                    color: kGold,
+                  ),
                 ),
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    CircleAvatar(
-                      radius: 23,
-                      backgroundColor: kGreenSoft,
-                      child: Text(
-                        (r['customerName'] as String? ?? '؟').substring(0, 1),
-                        style: const TextStyle(
-                            color: kGreenDark, fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                    const SizedBox(width: 13),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(r['customerName'] ?? '',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.w800)),
-                              ),
-                              ...List.generate(
-                                5,
-                                (i) => Icon(
-                                  i < (r['stars'] ?? 0)
-                                      ? Icons.star_rounded
-                                      : Icons.star_border_rounded,
-                                  size: 16,
-                                  color: kGold,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 5),
-                          Text(r['comment'] ?? '',
-                              maxLines: 6,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  color: kMuted, height: 1.55)),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
             ],
+          ),
+          TextField(
+            controller: _reviewComment,
+            enabled: canReview && !_reviewSubmitting,
+            textDirection: TextDirection.rtl,
+            textAlign: TextAlign.right,
+            keyboardType: TextInputType.multiline,
+            textInputAction: TextInputAction.newline,
+            minLines: 2,
+            maxLines: 4,
+            maxLength: 500,
+            decoration: const InputDecoration(
+              hintText: 'اكتب رأيك في المكان (اختياري)',
+              counterText: '',
+            ),
+          ),
+          if (_reviewError != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              _reviewError!,
+              style: const TextStyle(
+                  color: kRed, fontWeight: FontWeight.w700, height: 1.5),
+            ),
           ],
-        );
-      },
+          if (_reviewSuccess != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              _reviewSuccess!,
+              style: const TextStyle(
+                  color: kGreen, fontWeight: FontWeight.w800, height: 1.5),
+            ),
+          ],
+          const SizedBox(height: 14),
+          FilledButton.icon(
+            onPressed: canReview && !_reviewSubmitting ? _submitReview : null,
+            icon: _reviewSubmitting
+                ? const InlineLoader(size: 18)
+                : const Icon(Icons.rate_review_outlined),
+            label: Text(
+              _reviewSubmitting ? 'بننشر تقييمك...' : 'إرسال التقييم',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
     );
   }
+
+  Widget _reviews() {
+    if (_reviewsLoading) {
+      return const Padding(
+        padding: EdgeInsets.all(24),
+        child: Center(
+          child: AshmounLoader(compact: true, message: 'بنجيب التقييمات...'),
+        ),
+      );
+    }
+    if (_reviewsList.isEmpty) {
+      return const Text(
+        'لا توجد تقييمات بعد، كن أول من يقيّم بعد تجربتك',
+        style: TextStyle(color: kMuted, height: 1.6),
+      );
+    }
+    return Column(
+      children: [
+        for (final r in _reviewsList) ...[
+          Builder(builder: (context) {
+            final name = (r['customerName'] ?? 'عميل أشمون').toString().trim();
+            final comment = (r['comment'] ?? '').toString().trim();
+            final stars = (r['stars'] as num?)?.toInt() ?? 0;
+            return Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: kLine),
+              ),
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  CircleAvatar(
+                    radius: 23,
+                    backgroundColor: kGreenSoft,
+                    child: Text(
+                      name.isEmpty ? '؟' : name.substring(0, 1),
+                      style: const TextStyle(
+                          color: kGreenDark, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  const SizedBox(width: 13),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                name.isEmpty ? 'عميل أشمون' : name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                            ...List.generate(
+                              5,
+                              (i) => Icon(
+                                i < stars
+                                    ? Icons.star_rounded
+                                    : Icons.star_border_rounded,
+                                size: 16,
+                                color: kGold,
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (comment.isNotEmpty) ...[
+                          const SizedBox(height: 5),
+                          Text(
+                            comment,
+                            maxLines: 6,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                color: kMuted, height: 1.55),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+          const SizedBox(height: 12),
+        ],
+      ],
+    );
+  }
+
 }
