@@ -160,10 +160,13 @@ class Order {
         address = j['address'] ?? '',
         text = j['text'] ?? '',
         note = j['note'] ?? '',
-        items = ((j['items'] ?? []) as List)
-            .map((e) => OrderItem.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        status = j['status'] ?? 'pending',
+        // إزالة تكرار المنتجات لو وصلت مكررة من القاعدة.
+        items = {
+          for (final e in ((j['items'] ?? []) as List))
+            (e as Map<String, dynamic>)['productId']:
+                OrderItem.fromJson(e)
+        }.values.toList(),
+        status = (j['status'] ?? 'pending').toString().trim().toLowerCase(),
         rejectReason = j['rejectReason'],
         total = j['total'] == null ? null : _num(j['total']),
         commission = _num(j['commission']),

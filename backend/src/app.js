@@ -4,7 +4,8 @@ const store = require('./store');
 const auth = require('./auth');
 const db = require('./db');
 const app = express();
-app.use(cors()); app.use(express.json({limit:'2mb'})); app.use(db.middleware); app.use(auth.attachUser);
+app.use(cors());
+app.use('/api/orders', (req,res,next)=>{ res.set('Cache-Control','no-store, no-cache, must-revalidate'); next(); }); app.use(express.json({limit:'2mb'})); app.use(db.middleware); app.use(auth.attachUser);
 const percent = () => Number(process.env.COMMISSION_PERCENT || 10);
 const wrap = fn => (req,res) => { try { res.json(fn(req)); } catch(e){ res.status(e.status||400).json({error:e.message}); } };
 app.get('/api/health', (req,res)=>res.json({ok:true,app:'أشمون في جيبك',database:db.enabled?'mysql':'memory'}));
@@ -25,6 +26,15 @@ app.post('/api/shops/:id/reviews', wrap(req=>store.addReview(req.params.id,req.b
 app.get('/api/orders', wrap(req=>{
   const shopId = req.user && req.user.role==='owner' ? req.user.shopId : req.query.shopId;
   return store.listOrders({shopId, status:req.query.status});
+}));
+// طلب واحد مباشرة لشاشة متابعة العميل (polling كل 5 ثواني).
+app.get('/api/orders/:id', wrap(req=>{
+  const order = store.orders.find(o=>o.id===Number(req.params.id));
+  if (!order) { const e=new Error('الطلب مش موجود'); e.status=404; throw e; }
+  if (req.user && req.user.role==='owner' && Number(req.user.shopId)!==Number(order.shopId)) {
+    const e=new Error('الطلب ده مش لمحلك'); e.status=403; throw e;
+  }
+  return order;
 }));
 app.post('/api/orders', wrap(req=>store.createOrder(req.body,percent())));
 app.patch('/api/orders/:id/status', auth.requireRole('owner','admin'), wrap(req=>{

@@ -40,7 +40,8 @@ class _State extends State<TrackingScreen> {
   void initState() {
     super.initState();
     _load();
-    timer = Timer.periodic(const Duration(seconds: 10), (_) => _load());
+    // تحديث الحالة من الباك إند كل 5 ثواني عشان تغيير صاحب المحل يظهر فورًا.
+    timer = Timer.periodic(const Duration(seconds: 5), (_) => _load());
   }
 
   @override
@@ -50,14 +51,16 @@ class _State extends State<TrackingScreen> {
     super.dispose();
   }
 
+  bool _loading = false;
   Future<void> _load() async {
+    if (_loading) return;
+    _loading = true;
     try {
-      final orders = await Api.orders();
-      final found = orders.where((e) => e.id == widget.orderId);
+      final fresh = await Api.order(widget.orderId);
       if (!mounted) return;
-      setState(() {
-        if (found.isNotEmpty) order = found.first;
-      });
+      if (fresh != null) {
+        setState(() => order = fresh);
+      }
       {
         final loc = await Api.orderLocation(widget.orderId);
         if (!mounted) return;
@@ -68,7 +71,10 @@ class _State extends State<TrackingScreen> {
           });
         }
       }
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      _loading = false;
+    }
   }
 
   int get _stepIndex {
@@ -95,9 +101,46 @@ class _State extends State<TrackingScreen> {
       body: Column(
         children: [
           Expanded(
-            child: ListView(
+            child: RefreshIndicator(
+              onRefresh: _load,
+              color: kGreen,
+              child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
               children: [
+                // الخريطة فوق خالص زي ما العميل طلب.
+                if (order != null && status != 'rejected') ...[
+                  _animatedIn(
+                    Stack(
+                      children: [
+                        OrderMap(order: order!, driverPoint: point, height: 260),
+                        Positioned(
+                          top: 12,
+                          right: 12,
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 450),
+                            transitionBuilder: (child, anim) => FadeTransition(
+                              opacity: anim,
+                              child: SlideTransition(
+                                position: Tween<Offset>(
+                                  begin: const Offset(0, -0.4),
+                                  end: Offset.zero,
+                                ).animate(anim),
+                                child: child,
+                              ),
+                            ),
+                            child: StatusPill(
+                              key: ValueKey(status),
+                              status: status,
+                              delivery: true,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                ],
                 if (status == 'rejected')
                   EmptyState(
                     icon: Icons.cancel_outlined,
@@ -106,7 +149,28 @@ class _State extends State<TrackingScreen> {
                     subtitle: 'أُغلق الطلب، جرّب محلًا آخر من نفس القسم',
                   )
                 else ...[
-                  _stateHero(status, shopName),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 550),
+                    switchInCurve: Curves.easeOutBack,
+                    switchOutCurve: Curves.easeIn,
+                    transitionBuilder: (child, anim) => FadeTransition(
+                      opacity: anim,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0, 0.08),
+                          end: Offset.zero,
+                        ).animate(anim),
+                        child: ScaleTransition(
+                          scale: Tween<double>(begin: 0.97, end: 1).animate(anim),
+                          child: child,
+                        ),
+                      ),
+                    ),
+                    child: KeyedSubtree(
+                      key: ValueKey('hero-$status'),
+                      child: _stateHero(status, shopName),
+                    ),
+                  ),
                   const SizedBox(height: 18),
                   _timeline(),
                 ],
@@ -124,18 +188,30 @@ class _State extends State<TrackingScreen> {
                 if (order != null) ...[
                   const SizedBox(height: 18),
                   _summary(order!),
-                  const SizedBox(height: 18),
-                  const SectionTitle(
-                    title: 'الخريطة',
-                    subtitle: 'المحل وعنوانك وخط التوصيل بينهم',
-                  ),
-                  OrderMap(order: order!, driverPoint: point, height: 300),
                 ],
               ],
+              ),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  // دخول ناعم للخريطة أول ما الشاشة تفتح.
+  Widget _animatedIn(Widget child) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 650),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, inner) => Opacity(
+        opacity: value,
+        child: Transform.translate(
+          offset: Offset(0, 22 * (1 - value)),
+          child: inner,
+        ),
+      ),
+      child: child,
     );
   }
 
@@ -254,7 +330,7 @@ class _State extends State<TrackingScreen> {
             const SizedBox(height: 8),
             Text(
               onWay
-                  ? 'تابع موقع التوصيل على الخريطة تحت'
+                  ? 'تابع موقع التوصيل على الخريطة فوق'
                   : 'طلبك في التجهيز وسيخرج للتوصيل قريبًا',
               textAlign: TextAlign.center,
               style: const TextStyle(color: kMuted, height: 1.6),
@@ -501,17 +577,28 @@ class _State extends State<TrackingScreen> {
             Expanded(
               child: Column(
                 children: [
-                  Container(
-                    width: 42,
-                    height: 42,
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 500),
+                    curve: Curves.easeOutBack,
+                    width: i == _stepIndex ? 48 : 42,
+                    height: i == _stepIndex ? 48 : 42,
                     decoration: BoxDecoration(
                       color: i <= _stepIndex ? kGreen : kGreenSoft,
                       shape: BoxShape.circle,
+                      boxShadow: i == _stepIndex
+                          ? [
+                              BoxShadow(
+                                color: kGreen.withValues(alpha: 0.35),
+                                blurRadius: 14,
+                                spreadRadius: 2,
+                              )
+                            ]
+                          : null,
                     ),
                     child: Icon(
                       _steps[i].$3,
                       color: i <= _stepIndex ? Colors.white : kMuted,
-                      size: 21,
+                      size: i == _stepIndex ? 24 : 21,
                     ),
                   ),
                   const SizedBox(height: 9),
@@ -532,7 +619,8 @@ class _State extends State<TrackingScreen> {
               ),
             ),
             if (i < _steps.length - 1)
-              Container(
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 500),
                 width: 8,
                 height: 3,
                 margin: const EdgeInsets.only(top: 20),

@@ -45,3 +45,56 @@ test('mysql: auto-create tables and seed with injected pool', async () => {
   assert.ok(queries.some((q) => q.sql.includes('INSERT INTO order_items')));
   db._resetForTests();
 });
+
+test('sync: refresh picks owner status change from MySQL, dedupes items, persist awaited before response', async () => {
+  const queries = [];
+  let dbStatus = 'preparing';
+  const fakePool = {
+    async query(sql, params) {
+      const q = String(sql);
+      queries.push({ sql: q, params });
+      if (/FROM categories/.test(q)) return [[{ id: 1, name: 'سوبر ماركت', icon: 'cart', image_url: null, delivery: 1 }]];
+      if (/FROM users/.test(q)) return [[]];
+      if (/FROM shops/.test(q)) return [[{ id: 1, category_id: 1, owner_id: 2, name: 'سوبر ماركت النور', description: '', phone: '01000000000', image_url: null, delivery: 1, is_open: 1, area: '', eta_minutes: 30, delivery_fee: 15, lat: 30.3042, lng: 30.9845 }]];
+      if (/FROM products/.test(q)) return [[]];
+      if (/FROM reviews/.test(q)) return [[]];
+      if (/FROM order_items/.test(q)) return [[
+        { id: 1, order_id: 1, product_id: 1, product_name: 'سكر 1 كيلو', price: 35, quantity: 2, line_total: 70 },
+        { id: 2, order_id: 1, product_id: 1, product_name: 'سكر 1 كيلو', price: 35, quantity: 2, line_total: 70 },
+      ]];
+      if (/FROM orders/.test(q)) return [[{ id: 1, shop_id: 1, shop_name: 'سوبر ماركت النور', shop_phone: '01000000000', type: 'order', delivery: 1, customer_name: 'أحمد محمد', customer_phone: '01011111111', address: 'أشمون', customer_lat: 30.3075, customer_lng: 30.9905, shop_lat: 30.3042, shop_lng: 30.9845, order_text: 'سكر 1 كيلو ×2', note: '', status: dbStatus, reject_reason: null, total: 160, commission: 16, created_at: new Date() }]];
+      if (/FROM order_locations/.test(q)) return [[]];
+      return [{ affectedRows: 1 }];
+    },
+  };
+  db._resetForTests();
+  const result = await db.init({ pool: fakePool });
+  assert.equal(result.enabled, true);
+  // العميل كان شايف pending، صاحب المحل غيّرها preparing في القاعدة:
+  assert.equal(store.orders.find((o) => o.id === 1).status, 'preparing');
+  assert.equal(store.orders.find((o) => o.id === 1).items.length, 1, 'duplicate items deduped');
+
+  // تغيير جديد في القاعدة يظهر بعد refresh (poll العميل).
+  dbStatus = 'out_for_delivery';
+  assert.equal(await db.refresh(), true);
+  assert.equal(store.orders.find((o) => o.id === 1).status, 'out_for_delivery');
+
+  // الحفظ يخلص قبل ما رد الكتابة يطلع.
+  queries.length = 0;
+  let sent = null;
+  const req = { method: 'PATCH' };
+  const res = { statusCode: 200, json(body) { sent = body; return this; } };
+  await new Promise((resolve) => {
+    db.middleware(req, res, () => {
+      store.orders.find((o) => o.id === 1).status = 'delivered';
+      res.json({ ok: true });
+      assert.equal(sent, null, 'response waits for persist');
+      setTimeout(resolve, 50);
+    });
+  });
+  assert.deepEqual(sent, { ok: true });
+  const orderInsert = queries.find((q) => q.sql.includes('INSERT INTO orders'));
+  assert.ok(orderInsert, 'persist ran');
+  assert.equal(orderInsert.params[15], 'delivered');
+  db._resetForTests();
+});

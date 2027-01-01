@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:geolocator/geolocator.dart';
+import '../location_service.dart';
 import '../api_service.dart';
 import '../models.dart';
 import '../order_map.dart';
@@ -25,7 +25,7 @@ class _State extends State<DeliveryScreen> {
   void initState() {
     super.initState();
     _orders = Api.orders();
-    refreshTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+    refreshTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (mounted) {
         setState(() {
           _orders = Api.orders();
@@ -35,9 +35,13 @@ class _State extends State<DeliveryScreen> {
   }
 
   Future<void> _start(Order o) async {
-    var perm = await Geolocator.checkPermission();
-    if (perm == LocationPermission.denied) {
-      perm = await Geolocator.requestPermission();
+    final first = await LocationService.currentPosition();
+    if (!first.ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(first.error ??
+              'صلاحية الموقع مرفوضة، العميل مش هيشوف مكانك على الخريطة')));
+    } else if (first.ok) {
+      await Api.sendLocation(o.id, first.point!.latitude, first.point!.longitude);
     }
     await Api.setOrderStatus(o.id, 'out_for_delivery');
     if (!mounted) return;
@@ -46,11 +50,12 @@ class _State extends State<DeliveryScreen> {
       _orders = Api.orders();
     });
     timer?.cancel();
-    timer = Timer.periodic(const Duration(seconds: 10), (_) async {
-      try {
-        final pos = await Geolocator.getCurrentPosition();
-        await Api.sendLocation(o.id, pos.latitude, pos.longitude);
-      } catch (_) {}
+    timer = Timer.periodic(const Duration(seconds: 5), (_) async {
+      final result = await LocationService.currentPosition();
+      if (result.ok) {
+        await Api.sendLocation(
+            o.id, result.point!.latitude, result.point!.longitude);
+      }
     });
   }
 

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
+import '../location_service.dart';
 import '../api_service.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'location_picker_screen.dart';
 import 'tracking_screen.dart';
 
 // تأكيد طلب التوصيل فقط (صيدليات/مطاعم/سوبر ماركت).
@@ -102,6 +104,76 @@ class _State extends State<WriteOrderScreen> {
   void _msg(String m) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
 
+  void _setPoint(LatLng point) {
+    setState(() {
+      customerLat = point.latitude;
+      customerLng = point.longitude;
+    });
+  }
+
+  // GPS: صلاحية + موقع حالي. لو اترفضت نشرح ونعرض البدائل.
+  Future<void> _locateGps() async {
+    setState(() => locating = true);
+    final result = await LocationService.currentPosition();
+    if (!mounted) return;
+    setState(() => locating = false);
+    if (result.ok) {
+      _setPoint(result.point!);
+      _msg('تم تحديد موقعك، هيتحفظ مع الطلب');
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تحديد الموقع'),
+        content: Text(result.error ?? 'مش قادرين نحدد موقعك',
+            style: const TextStyle(height: 1.6)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('اكتب العنوان بس'),
+          ),
+          if (result.canOpenSettings || result.serviceDisabled)
+            TextButton(
+              onPressed: () async {
+                Navigator.pop(dialogContext);
+                if (result.serviceDisabled) {
+                  await LocationService.openLocationSettings();
+                } else {
+                  await LocationService.openAppSettings();
+                }
+              },
+              child: const Text('افتح الإعدادات'),
+            ),
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              _pickOnMap();
+            },
+            child: const Text('اختر من الخريطة'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // بديل GPS: العميل يضغط على مكان بيته في الخريطة.
+  Future<void> _pickOnMap() async {
+    final initial = (customerLat != null && customerLng != null)
+        ? LatLng(customerLat!, customerLng!)
+        : LatLng(widget.shop.lat, widget.shop.lng);
+    final picked = await Navigator.push<LatLng>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LocationPickerScreen(initial: initial),
+      ),
+    );
+    if (picked != null && mounted) {
+      _setPoint(picked);
+      _msg('تم اختيار موقعك من الخريطة، هيتحفظ مع الطلب');
+    }
+  }
+
   // خانة عربية مضمونة: اتجاه RTL ومحاذاة يمين وكيبورد نصي.
   Widget _field({
     required TextEditingController controller,
@@ -191,41 +263,54 @@ class _State extends State<WriteOrderScreen> {
             icon: Icons.location_on_outlined,
           ),
           const SizedBox(height: 13),
-          OutlinedButton.icon(
-            onPressed: locating
-                ? null
-                : () async {
-                    setState(() => locating = true);
-                    try {
-                      var perm = await Geolocator.checkPermission();
-                      if (perm == LocationPermission.denied) {
-                        perm = await Geolocator.requestPermission();
-                      }
-                      final pos = await Geolocator.getCurrentPosition()
-                          .timeout(const Duration(seconds: 8));
-                      if (mounted) {
-                        setState(() {
-                          customerLat = pos.latitude;
-                          customerLng = pos.longitude;
-                        });
-                      }
-                    } catch (_) {
-                      _msg('مش قادر أحدد موقعك، اكتب العنوان بس وهيمشي');
-                    } finally {
-                      if (mounted) setState(() => locating = false);
-                    }
-                  },
-            icon: Icon(customerLat == null
-                ? Icons.my_location_outlined
-                : Icons.check_circle_outlined),
-            label: Text(
-              locating
-                  ? 'جاري تحديد موقعك...'
-                  : customerLat == null
-                      ? 'حدد موقعي على الخريطة (اختياري)'
-                      : 'تم تحديد موقعك على الخريطة',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: locating ? null : _locateGps,
+                  icon: locating
+                      ? const SizedBox(
+                          width: 19,
+                          height: 19,
+                          child: CircularProgressIndicator(strokeWidth: 2.4),
+                        )
+                      : Icon(customerLat == null
+                          ? Icons.my_location_outlined
+                          : Icons.check_circle_outlined),
+                  label: Text(
+                    locating ? 'جاري التحديد...' : 'موقعي GPS',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _pickOnMap,
+                  icon: const Icon(Icons.map_outlined),
+                  label: const Text('اختر من الخريطة',
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 9),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 400),
+            child: Text(
+              customerLat == null
+                  ? 'تحديد الموقع اختياري، بس بيساعد الدليفري يوصلك أسرع. لو رفضت الصلاحية اختر مكانك من الخريطة أو اكتب العنوان.'
+                  : 'تم تحديد موقعك (${customerLat!.toStringAsFixed(5)}, ${customerLng!.toStringAsFixed(5)}) وهيتحفظ مع الطلب.',
+              key: ValueKey(customerLat == null),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: customerLat == null ? kMuted : kGreenDark,
+                fontSize: 13,
+                height: 1.55,
+                fontWeight:
+                    customerLat == null ? FontWeight.w500 : FontWeight.w700,
+              ),
             ),
           ),
           const SizedBox(height: 26),

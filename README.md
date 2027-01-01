@@ -85,3 +85,8 @@ flutter run
 
 ## ملحوظة
 المحلات والمنتجات اللي في الكود بيانات بداية، تتبدل بمحلات أشمون الحقيقية المتفق معاها.
+
+## الموقع GPS
+- أندرويد: صلاحيات `ACCESS_FINE_LOCATION` و`ACCESS_COARSE_LOCATION` موجودة في `android/app/src/main/AndroidManifest.xml` (لو عملت `flutter create` من جديد اتأكد إنها لسه موجودة).
+- آيفون: ضيف في `ios/Runner/Info.plist` مفتاح `NSLocationWhenInUseUsageDescription` بقيمة عربية زي «بنستخدم موقعك عشان الدليفري يوصلك».
+- العميل يقدر يحدد موقعه بـ GPS أو بالضغط على الخريطة، وبيتحفظ `customerLat/customerLng` مع الطلب. لو رفض الصلاحية التطبيق بيشرح وبيعرض اختيار الخريطة أو كتابة العنوان.

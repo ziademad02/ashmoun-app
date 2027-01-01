@@ -24,6 +24,8 @@ class Api {
 
   static Map<String, String> get _headers => {
         'Content-Type': 'application/json',
+        'Cache-Control': 'no-cache',
+        'Pragma': 'no-cache',
         if (currentUser.value?.token != null)
           'Authorization': 'Bearer ${currentUser.value!.token}',
       };
@@ -314,6 +316,24 @@ class Api {
           .where((o) => status == null || o.status == status)
           .where((o) => shopId == null || o.shopId == shopId)
           .toList();
+    }
+  }
+
+  // طلب واحد مباشرة من الباك إند لشاشة المتابعة، مع كسر أي كاش.
+  // لو الباك إند وقع نرجع للنسخة المحلية بنفس الرقم.
+  static Future<Order?> order(int id) async {
+    try {
+      final bust = DateTime.now().millisecondsSinceEpoch;
+      final data = await _get('/orders/$id?t=$bust');
+      return Order.fromJson((data as Map).cast<String, dynamic>());
+    } catch (_) {
+      try {
+        final list = await orders();
+        final found = list.where((o) => o.id == id);
+        if (found.isNotEmpty) return found.first;
+      } catch (_) {}
+      final local = _demoOrders.where((o) => o.id == id);
+      return local.isEmpty ? null : local.first;
     }
   }
 

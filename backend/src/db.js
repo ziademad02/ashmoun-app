@@ -9,6 +9,7 @@ const auth = require('./auth');
 let pool = null;
 let initPromise = null;
 let enabled = false;
+let persistChain = Promise.resolve();
 
 const CREATE_TABLES = [
   `CREATE TABLE IF NOT EXISTS categories (id INT PRIMARY KEY, name VARCHAR(100), icon VARCHAR(40), image_url TEXT, delivery TINYINT DEFAULT 0)`,
@@ -69,7 +70,7 @@ async function upsertAll(p) {
     await p.query('DELETE FROM order_items WHERE order_id=?', [o.id]);
     for (const item of o.items || []) {
       await p.query(
-        'INSERT INTO order_items (order_id,product_id,product_name,price,quantity,line_total) VALUES (?,?,?,?,?,?)',
+        'INSERT INTO order_items (order_id,product_id,product_name,price,quantity,line_total) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE product_name=VALUES(product_name),price=VALUES(price),quantity=VALUES(quantity),line_total=VALUES(line_total)',
         [o.id, item.productId, item.name, item.price, item.quantity, item.lineTotal]);
     }
   }
@@ -124,10 +125,11 @@ async function loadAll(p) {
     delivery: !!o.delivery, type: o.type || 'order',
     customerName: o.customer_name, customerPhone: o.customer_phone,
     address: o.address || '', customerLat: num(o.customer_lat), customerLng: num(o.customer_lng), shopLat: num(o.shop_lat), shopLng: num(o.shop_lng), text: o.order_text || '', note: o.note || '',
-    items: items.filter((i) => i.order_id === o.id).map((i) => ({
+    // إزالة أي تكرار قديم في order_items (سباق كتابة بين نسخ serverless).
+    items: [...new Map(items.filter((i) => i.order_id === o.id).map((i) => [i.product_id, {
       productId: i.product_id, name: i.product_name, price: Number(i.price),
       quantity: i.quantity, lineTotal: Number(i.line_total),
-    })),
+    }])).values()],
     status: o.status, rejectReason: o.reject_reason,
     total: num(o.total), commission: Number(o.commission || 0),
     createdAt: o.created_at ? new Date(o.created_at).toISOString() : undefined,
@@ -150,6 +152,7 @@ async function loadAll(p) {
 // تهيئة مرة واحدة. options.pool للاختبارات بحقن pool وهمي.
 async function init(options = {}) {
   if (initPromise && !options.pool) return initPromise;
+  if (!options.pool && enabled && pool) return Promise.resolve({ enabled: true });
   const run = (async () => {
     const url = options.url ?? process.env.DATABASE_URL;
     if (!options.pool && !url) {
@@ -167,6 +170,9 @@ async function init(options = {}) {
         'ALTER TABLE orders ADD COLUMN customer_lng DOUBLE NULL',
         'ALTER TABLE orders ADD COLUMN shop_lat DOUBLE NULL',
         'ALTER TABLE orders ADD COLUMN shop_lng DOUBLE NULL',
+        // حذف صفوف order_items المكررة ثم منع تكرارها مستقبلًا.
+        'DELETE oi FROM order_items oi JOIN order_items keep ON oi.order_id=keep.order_id AND oi.product_id=keep.product_id AND oi.id>keep.id',
+        'ALTER TABLE order_items ADD UNIQUE KEY uniq_order_product (order_id, product_id)',
       ]) { try { await pool.query(sql); } catch (_) {} }
       const loaded = await loadAll(pool);
       if (!loaded) await upsertAll(pool); // بذرة أول مرة
@@ -186,31 +192,62 @@ async function init(options = {}) {
 // كتابة التعديلات راجعة للقاعدة بعد أي عملية كتابة. من غير قاعدة: لا شيء.
 async function persist() {
   if (!enabled || !pool) return false;
+  // تسلسل الحفظ داخل نفس النسخة عشان كتابتين ما يتداخلوش.
+  const run = persistChain.then(async () => {
+    try {
+      await upsertAll(pool);
+      return true;
+    } catch (e) {
+      console.error('MySQL persist failed:', e.message);
+      return false;
+    }
+  });
+  persistChain = run.catch(() => false);
+  return run;
+}
+
+// إعادة تحميل أحدث حالة من MySQL قبل كل طلب.
+// ضروري على Vercel: كل نسخة serverless عندها ذاكرة لوحدها، ومن غير
+// إعادة التحميل العميل يفضل شايف pending حتى لو صاحب المحل غيّر الحالة
+// على نسخة تانية، وكتابة نسخة قديمة ممكن ترجع الحالة لورا.
+async function refresh() {
+  if (!enabled || !pool) return false;
   try {
-    await upsertAll(pool);
-    return true;
+    return await loadAll(pool);
   } catch (e) {
-    console.error('MySQL persist failed:', e.message);
+    console.error('MySQL refresh failed:', e.message);
     return false;
   }
 }
 
-// Middleware: أول طلب يهيئ القاعدة، وبعد أي كتابة ناجحة يحفظ.
+// Middleware: تهيئة + إعادة تحميل أحدث حالة قبل كل طلب، وحفظ أي كتابة
+// ناجحة وانتظار الحفظ قبل ما الرد يطلع (مش fire-and-forget بعد finish،
+// لأن Vercel ممكن يجمد النسخة بعد الرد فالحفظ ما يكملش).
 function middleware(req, res, next) {
-  init()
-    .then(() => {
-      if (req.method !== 'GET') {
-        res.on('finish', () => {
-          if (res.statusCode < 400) persist();
-        });
-      }
-      next();
-    })
-    .catch(() => next());
+  (async () => {
+    await init();
+    await refresh();
+    if (req.method !== 'GET') {
+      const originalJson = res.json.bind(res);
+      let sent = false;
+      res.json = (body) => {
+        if (sent) return res;
+        sent = true;
+        const done = () => originalJson(body);
+        if (res.statusCode < 400) {
+          persist().then(done, done);
+        } else {
+          done();
+        }
+        return res;
+      };
+    }
+    next();
+  })().catch(() => next());
 }
 
 module.exports = {
-  init, persist, middleware, CREATE_TABLES,
+  init, persist, refresh, middleware, CREATE_TABLES,
   get enabled() { return enabled; },
-  _resetForTests() { pool = null; initPromise = null; enabled = false; },
+  _resetForTests() { pool = null; initPromise = null; enabled = false; persistChain = Promise.resolve(); },
 };
