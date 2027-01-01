@@ -157,8 +157,7 @@ class _ShopScreenState extends State<ShopScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    _delivery
-                        '$_count منتج في طلبك',
+                    '$_count منتج في طلبك',
                     style:
                         const TextStyle(color: Colors.white70, fontSize: 13),
                   ),
