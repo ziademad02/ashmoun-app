@@ -198,6 +198,27 @@ class Order {
           ? address
           : '${customerLat.toStringAsFixed(5)}, ${customerLng.toStringAsFixed(5)}';
 
+  Order copyWith({String? status, double? total, String? rejectReason}) {
+    return Order.fromJson({
+      'id': id, 'shopId': shopId, 'shopName': shopName,
+      'shopPhone': shopPhone, 'delivery': delivery,
+      'customerName': customerName, 'customerPhone': customerPhone,
+      'address': address, 'locationName': locationName,
+      'shopLat': shopLat, 'shopLng': shopLng,
+      'customerLat': customerLat, 'customerLng': customerLng,
+      'createdAt': createdAt,
+      'items': items.map((i) => {
+            'productId': i.productId, 'name': i.name, 'price': i.price,
+            'quantity': i.quantity, 'lineTotal': i.lineTotal,
+          }).toList(),
+      'note': note, 'text': text,
+      'status': status ?? this.status,
+      'rejectReason': rejectReason ?? this.rejectReason,
+      'total': total ?? this.total,
+      'commission': commission,
+    });
+  }
+
   String get summary => items.isNotEmpty
       ? items.map((i) => '${i.name} ×${i.quantity}').join('، ')
       : text;

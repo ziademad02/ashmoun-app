@@ -30,6 +30,10 @@ class _State extends State<OwnerScreen> {
   late Future<List<Order>> _orders;
   late Future<List<Product>> _products;
   Timer? _timer;
+  // حالة متفائلة: القبول يظهر فورًا من غير انتظار السيرفر،
+  // وتفضل ظاهرة لحد ما السيرفر يأكد نفس الحالة، وتتراجع لو فشل.
+  final Map<int, Order> _optimistic = {};
+  final Set<int> _busyOrders = {};
 
   bool get _delivery => currentShop?.delivery ?? false;
 
@@ -66,15 +70,35 @@ class _State extends State<OwnerScreen> {
 
   Future<void> _setStatus(Order o, String status,
       {double? total, String? rejectReason}) async {
+    if (_busyOrders.contains(o.id)) return;
+    // تحديث فوري في الواجهة قبل أي انتظار للشبكة.
+    setState(() {
+      _busyOrders.add(o.id);
+      _optimistic[o.id] =
+          o.copyWith(status: status, total: total, rejectReason: rejectReason);
+    });
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(status == 'accepted'
+          ? 'تم قبول الطلب'
+          : status == 'rejected'
+              ? 'تم رفض الطلب'
+              : 'تم تحديث حالة الطلب'),
+      duration: const Duration(seconds: 2),
+    ));
     try {
       await Api.setOrderStatus(o.id, status,
           total: total, rejectReason: rejectReason);
-      if (mounted) setState(_reload);
+      // ما نعملش reload فوري: التحديث التلقائي هيجيب تأكيد السيرفر،
+      // والحالة المتفائلة بتتشال لوحدها لما تطابق حالة السيرفر.
     } catch (e) {
       if (mounted) {
+        setState(() => _optimistic.remove(o.id));
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(e.toString().replaceFirst('Exception: ', ''))));
+            content: Text(
+                'ما اتحفظش: ${e.toString().replaceFirst('Exception: ', '')}')));
       }
+    } finally {
+      if (mounted) setState(() => _busyOrders.remove(o.id));
     }
   }
 
@@ -367,6 +391,18 @@ class _State extends State<OwnerScreen> {
         }
         final mine = snap.data!
             .where((o) => o.shopId == shopId && o.delivery)
+            .map((o) {
+              final opt = _optimistic[o.id];
+              if (opt == null) return o;
+              if (opt.status == o.status) {
+                // السيرفر أكد الحالة: نشيل النسخة المتفائلة.
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) setState(() => _optimistic.remove(o.id));
+                });
+                return o;
+              }
+              return opt;
+            })
             .toList();
         const rank = {
           'pending': 0, 'accepted': 1, 'preparing': 2,
@@ -526,7 +562,7 @@ class _State extends State<OwnerScreen> {
               children: [
                 Expanded(
                   child: FilledButton.icon(
-                    onPressed: () => _acceptWithPrice(o),
+                    onPressed: _busyOrders.contains(o.id) ? null : () => _acceptWithPrice(o),
                     icon: const Icon(Icons.check_rounded),
                     label: const Text('قبول بالسعر',
                             maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -535,8 +571,10 @@ class _State extends State<OwnerScreen> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: () => _setStatus(o, 'rejected',
-                        rejectReason: 'not_available'),
+                    onPressed: _busyOrders.contains(o.id)
+                        ? null
+                        : () => _setStatus(o, 'rejected',
+                            rejectReason: 'not_available'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: kRed,
                       side: const BorderSide(color: kRed, width: 1.2),
@@ -562,19 +600,19 @@ class _State extends State<OwnerScreen> {
             ),
           if (o.delivery && o.status == 'accepted')
             FilledButton.icon(
-              onPressed: () => _setStatus(o, 'preparing'),
+              onPressed: _busyOrders.contains(o.id) ? null : () => _setStatus(o, 'preparing'),
               icon: const Icon(Icons.inventory_2_outlined),
               label: const Text('بدء تجهيز الطلب', maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
           if (o.delivery && o.status == 'preparing')
             FilledButton.icon(
-              onPressed: () => _setStatus(o, 'out_for_delivery'),
+              onPressed: _busyOrders.contains(o.id) ? null : () => _setStatus(o, 'out_for_delivery'),
               icon: const Icon(Icons.delivery_dining_outlined),
               label: const Text('خرج للتوصيل', maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
           if (o.delivery && o.status == 'out_for_delivery')
             FilledButton.icon(
-              onPressed: () => _setStatus(o, 'delivered'),
+              onPressed: _busyOrders.contains(o.id) ? null : () => _setStatus(o, 'delivered'),
               icon: const Icon(Icons.check_circle_outlined),
               label: const Text('تم التسليم للعميل', maxLines: 1, overflow: TextOverflow.ellipsis),
             ),

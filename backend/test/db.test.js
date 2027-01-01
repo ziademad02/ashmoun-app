@@ -99,3 +99,39 @@ test('sync: refresh picks owner status change from MySQL, dedupes items, persist
   assert.equal(store.orders.find((o) => o.id === 1).locationName, 'شارع الجمهورية، أشمون');
   db._resetForTests();
 });
+
+test('fast accept: PATCH status refreshes orders only and persists one UPDATE', async () => {
+  const queries = [];
+  const fakePool = {
+    async query(sql, params) {
+      const q = String(sql);
+      queries.push({ sql: q, params });
+      if (/FROM categories/.test(q)) return [[{ id: 1, name: 'سوبر ماركت', icon: 'cart', image_url: null, delivery: 1 }]];
+      if (/FROM shops/.test(q)) return [[{ id: 1, category_id: 1, owner_id: 2, name: 'سوبر ماركت النور', description: '', phone: '01000000000', image_url: null, delivery: 1, is_open: 1, area: '', eta_minutes: 30, delivery_fee: 15, lat: 30.3042, lng: 30.9845 }]];
+      if (/FROM order_items/.test(q)) return [[]];
+      if (/FROM orders/.test(q)) return [[{ id: 1, shop_id: 1, shop_name: 'سوبر ماركت النور', shop_phone: '01000000000', type: 'order', delivery: 1, customer_name: 'أحمد', customer_phone: '01011111111', address: '', location_name: '', order_text: '', note: '', status: 'pending', reject_reason: null, total: 155, commission: 15.5, created_at: new Date() }]];
+      return [[]];
+    },
+  };
+  db._resetForTests();
+  await db.init({ pool: fakePool });
+  queries.length = 0;
+  let sent = null;
+  const req = { method: 'PATCH', url: '/api/orders/1/status' };
+  const res = { statusCode: 200, json(body) { sent = body; return this; } };
+  await new Promise((resolve) => {
+    db.middleware(req, res, () => {
+      store.orders.find((o) => o.id === 1).status = 'accepted';
+      res.json({ ok: true });
+      setTimeout(resolve, 30);
+    });
+  });
+  assert.deepEqual(sent, { ok: true });
+  const selects = queries.filter((q) => /^SELECT/i.test(q.sql.trim()));
+  assert.equal(selects.length, 2, 'only orders + items refreshed');
+  const writes = queries.filter((q) => /^(UPDATE|INSERT|DELETE)/i.test(q.sql.trim()));
+  assert.equal(writes.length, 1, 'single UPDATE, no full upsert');
+  assert.match(writes[0].sql, /^UPDATE orders SET status=/);
+  assert.deepEqual(writes[0].params, ['accepted', null, 155, 15.5, 1]);
+  db._resetForTests();
+});

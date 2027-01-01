@@ -38,6 +38,8 @@ class _State extends State<WriteOrderScreen> {
   bool locating = false;
   String? locationName;
   bool resolvingPlace = false;
+  double? locationAccuracy;
+  String? _autoAddress;
 
   bool get _delivery => widget.shop.delivery;
 
@@ -109,13 +111,23 @@ class _State extends State<WriteOrderScreen> {
   void _msg(String m) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
 
-  void _setPoint(LatLng point, {String? placeName}) {
+  void _setPoint(LatLng point, {String? placeName, double? accuracy}) {
     setState(() {
       customerLat = point.latitude;
       customerLng = point.longitude;
+      locationAccuracy = accuracy;
       if (placeName != null) locationName = placeName;
     });
+    if (placeName != null) _applyAutoAddress(placeName);
     if (placeName == null) _resolvePlace(point);
+  }
+
+  // العنوان التلقائي يتحدث مع كل تحديد أدق، بس ما نمسحش عنوان كتبه العميل.
+  void _applyAutoAddress(String name) {
+    if (address.text.trim().isEmpty || address.text == _autoAddress) {
+      address.text = name;
+      _autoAddress = name;
+    }
   }
 
   // اسم المكان من OpenStreetMap، ويتحط في خانة العنوان لو فاضية.
@@ -128,7 +140,7 @@ class _State extends State<WriteOrderScreen> {
       // لو العميل حرّك النقطة تاني ما نكتبش اسم النقطة القديمة.
       if (customerLat == point.latitude && customerLng == point.longitude) {
         locationName = name;
-        if (address.text.trim().isEmpty) address.text = name;
+        _applyAutoAddress(name);
       }
     });
   }
@@ -140,11 +152,10 @@ class _State extends State<WriteOrderScreen> {
     if (!mounted) return;
     setState(() => locating = false);
     if (result.ok) {
-      _setPoint(result.point!, placeName: result.placeName);
-      if (address.text.trim().isEmpty && result.placeName != null) {
-        address.text = result.placeName!;
-      }
-      _msg('تم تحديد موقعك: ${result.placeName ?? ''}');
+      _setPoint(result.point!,
+          placeName: result.placeName, accuracy: result.accuracy);
+      _msg('تم تحديد موقعك: ${result.placeName ?? ''}'
+          '${result.accuracy == null ? '' : ' (دقة ±${result.accuracy!.round()} متر)'}');
       return;
     }
     await showDialog<void>(
@@ -187,15 +198,19 @@ class _State extends State<WriteOrderScreen> {
     final initial = (customerLat != null && customerLng != null)
         ? LatLng(customerLat!, customerLng!)
         : LatLng(widget.shop.lat, widget.shop.lng);
-    final picked = await Navigator.push<LatLng>(
+    final picked =
+        await Navigator.push<({LatLng point, String? placeName, double? accuracy})>(
       context,
       MaterialPageRoute(
         builder: (_) => LocationPickerScreen(initial: initial),
       ),
     );
     if (picked != null && mounted) {
-      _setPoint(picked);
-      _msg('تم اختيار موقعك من الخريطة، بنجيب اسم المكان...');
+      _setPoint(picked.point,
+          placeName: picked.placeName, accuracy: picked.accuracy);
+      if (picked.placeName == null) {
+        _msg('تم اختيار موقعك من الخريطة، بنجيب اسم المكان...');
+      }
     }
   }
 
@@ -328,7 +343,7 @@ class _State extends State<WriteOrderScreen> {
                   ? 'تحديد الموقع اختياري، بس بيساعد الدليفري يوصلك أسرع. لو رفضت الصلاحية اختر مكانك من الخريطة أو اكتب العنوان.'
                   : resolvingPlace
                       ? 'بنجيب اسم مكانك من الخريطة...'
-                      : 'موقعك: ${locationName ?? '${customerLat!.toStringAsFixed(5)}, ${customerLng!.toStringAsFixed(5)}'} وهيتحفظ مع الطلب.',
+                      : 'موقعك: ${locationName ?? '${customerLat!.toStringAsFixed(5)}, ${customerLng!.toStringAsFixed(5)}'}${locationAccuracy == null ? '' : ' (دقة ±${locationAccuracy!.round()} متر)'} وهيتحفظ مع الطلب.${(locationAccuracy ?? 0) > 100 ? ' الدقة ضعيفة، اختر مكانك من الخريطة أدق.' : ''}',
               key: ValueKey('$customerLat-$locationName-$resolvingPlace'),
               textAlign: TextAlign.center,
               style: TextStyle(

@@ -26,6 +26,7 @@ class _State extends State<LocationPickerScreen> {
   bool _locating = false;
   String? _placeName;
   bool _resolving = false;
+  double? _accuracy;
 
   @override
   void initState() {
@@ -54,8 +55,12 @@ class _State extends State<LocationPickerScreen> {
     if (!mounted) return;
     setState(() => _locating = false);
     if (result.ok) {
+      _accuracy = result.accuracy;
       _pick(result.point!);
-      _map.move(result.point!, 16);
+      if (result.placeName != null) {
+        setState(() => _placeName = result.placeName);
+      }
+      _map.move(result.point!, 18);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(result.error ?? 'مش قادرين نحدد موقعك')),
@@ -79,7 +84,7 @@ class _State extends State<LocationPickerScreen> {
                   mapController: _map,
                   options: MapOptions(
                     initialCenter: _picked,
-                    initialZoom: 15,
+                    initialZoom: 17,
                     onTap: (_, point) => _pick(point),
                     interactionOptions: const InteractionOptions(
                       flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
@@ -91,6 +96,17 @@ class _State extends State<LocationPickerScreen> {
                           'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                       userAgentPackageName: 'com.ashmoun.app',
                     ),
+                    if (_accuracy != null)
+                      CircleLayer(circles: [
+                        CircleMarker(
+                          point: _picked,
+                          radius: _accuracy!,
+                          useRadiusInMeter: true,
+                          color: kGreen.withValues(alpha: 0.15),
+                          borderColor: kGreen.withValues(alpha: 0.5),
+                          borderStrokeWidth: 1.5,
+                        ),
+                      ]),
                     MarkerLayer(markers: [
                       Marker(
                         point: _picked,
@@ -172,7 +188,7 @@ class _State extends State<LocationPickerScreen> {
                   Text(
                     _resolving
                         ? 'بنجيب اسم المكان من الخريطة...'
-                        : 'الموقع المختار: ${_placeName ?? '${_picked.latitude.toStringAsFixed(5)}, ${_picked.longitude.toStringAsFixed(5)}'}',
+                        : 'الموقع المختار: ${_placeName ?? '${_picked.latitude.toStringAsFixed(5)}, ${_picked.longitude.toStringAsFixed(5)}'}${_accuracy == null ? '' : ' (دقة ±${_accuracy!.round()} متر)'}',
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -180,7 +196,8 @@ class _State extends State<LocationPickerScreen> {
                   ),
                   const SizedBox(height: 12),
                   FilledButton.icon(
-                    onPressed: () => Navigator.pop(context, _picked),
+                    onPressed: () => Navigator.pop(context,
+                        (point: _picked, placeName: _placeName, accuracy: _accuracy)),
                     icon: const Icon(Icons.check_rounded),
                     label: const Text('تأكيد الموقع ده',
                         maxLines: 1, overflow: TextOverflow.ellipsis),

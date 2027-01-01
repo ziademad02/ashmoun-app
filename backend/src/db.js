@@ -83,13 +83,22 @@ async function upsertAll(p) {
 
 const num = (v) => (v == null ? null : Number(v));
 async function loadAll(p) {
-  const [cats] = await p.query('SELECT * FROM categories ORDER BY id');
+  const [[cats], [users], [shops], [products], [reviews], [items], [orders], [locs]] =
+    await Promise.all([
+      p.query('SELECT * FROM categories ORDER BY id'),
+      p.query('SELECT * FROM users ORDER BY id'),
+      p.query('SELECT * FROM shops ORDER BY id'),
+      p.query('SELECT * FROM products ORDER BY id'),
+      p.query('SELECT * FROM reviews ORDER BY id'),
+      p.query('SELECT * FROM order_items ORDER BY id'),
+      p.query('SELECT * FROM orders ORDER BY id DESC'),
+      p.query('SELECT * FROM order_locations'),
+    ]);
   if (!cats.length) return false; // قاعدة فاضية: هنبذر من الذاكرة
   store.categories.splice(0, store.categories.length, ...cats.map((c) => ({
     id: c.id, name: c.name, icon: c.icon, imageUrl: c.image_url,
     delivery: store.isDeliveryCategory(c),
   })));
-  const [users] = await p.query('SELECT * FROM users ORDER BY id');
   if (users.length) {
     auth.users.splice(0, auth.users.length, ...users.map((u) => ({
       id: u.id, name: u.name, phone: u.phone, email: u.email,
@@ -98,7 +107,6 @@ async function loadAll(p) {
     })));
     if (auth.setNextUserId) auth.setNextUserId(Math.max(...users.map((u) => u.id)) + 1);
   }
-  const [shops] = await p.query('SELECT * FROM shops ORDER BY id');
   store.shops.splice(0, store.shops.length, ...shops.map((s) => {
     const shop = {
       id: s.id, categoryId: s.category_id, ownerId: s.owner_id, name: s.name,
@@ -110,16 +118,12 @@ async function loadAll(p) {
     if (!shop.delivery) { delete shop.etaMinutes; delete shop.deliveryFee; }
     return shop;
   }));
-  const [products] = await p.query('SELECT * FROM products ORDER BY id');
   store.products.splice(0, store.products.length, ...products.map((pr) => ({
     id: pr.id, shopId: pr.shop_id, name: pr.name, price: Number(pr.price), imageUrl: pr.image_url,
   })));
-  const [reviews] = await p.query('SELECT * FROM reviews ORDER BY id');
   store.reviews.splice(0, store.reviews.length, ...reviews.map((r) => ({
     id: r.id, shopId: r.shop_id, customerName: r.customer_name, stars: r.stars, comment: r.comment || '',
   })));
-  const [items] = await p.query('SELECT * FROM order_items ORDER BY id');
-  const [orders] = await p.query('SELECT * FROM orders ORDER BY id DESC');
   store.orders.splice(0, store.orders.length, ...orders.map((o) => ({
     id: o.id, shopId: o.shop_id, shopName: o.shop_name || '', shopPhone: o.shop_phone || '',
     delivery: !!o.delivery, type: o.type || 'order',
@@ -134,7 +138,6 @@ async function loadAll(p) {
     total: num(o.total), commission: Number(o.commission || 0),
     createdAt: o.created_at ? new Date(o.created_at).toISOString() : undefined,
   })));
-  const [locs] = await p.query('SELECT * FROM order_locations');
   for (const key of Object.keys(store.locations)) delete store.locations[key];
   for (const l of locs) {
     store.locations[l.order_id] = { lat: l.lat, lng: l.lng, at: l.updated_at };
@@ -192,6 +195,74 @@ async function init(options = {}) {
   return run;
 }
 
+// تحديث طلب واحد بس (قبول/حالة صاحب المحل): UPDATE واحدة بدل حفظ كل
+// البيانات (كان عشرات الـ queries المتسلسلة وبيخلي القبول بطيء جدًا).
+async function persistOrderStatus(orderId) {
+  if (!enabled || !pool) return false;
+  const o = store.orders.find((x) => x.id === Number(orderId));
+  if (!o) return false;
+  const run = persistChain.then(async () => {
+    try {
+      await pool.query(
+        'UPDATE orders SET status=?, reject_reason=?, total=?, commission=? WHERE id=?',
+        [o.status, o.rejectReason || null, o.total ?? null, o.commission || 0, o.id]);
+      return true;
+    } catch (e) {
+      console.error('MySQL persistOrderStatus failed:', e.message);
+      return false;
+    }
+  });
+  persistChain = run.catch(() => false);
+  return run;
+}
+
+async function persistOrderLocation(orderId) {
+  if (!enabled || !pool) return false;
+  const loc = store.locations[orderId];
+  if (!loc) return false;
+  try {
+    await pool.query(
+      'INSERT INTO order_locations (order_id,lat,lng) VALUES (?,?,?) ON DUPLICATE KEY UPDATE lat=VALUES(lat),lng=VALUES(lng)',
+      [Number(orderId), loc.lat, loc.lng]);
+    return true;
+  } catch (e) {
+    console.error('MySQL persistOrderLocation failed:', e.message);
+    return false;
+  }
+}
+
+// تحميل الطلبات بس قبل تغيير حالة: queryين بالتوازي بدل 8 جداول.
+async function refreshOrders() {
+  if (!enabled || !pool) return false;
+  try {
+    const [[items], [orders]] = await Promise.all([
+      pool.query('SELECT * FROM order_items ORDER BY id'),
+      pool.query('SELECT * FROM orders ORDER BY id DESC'),
+    ]);
+    if (!orders.length) return false;
+    store.orders.splice(0, store.orders.length, ...orders.map((o) => ({
+      id: o.id, shopId: o.shop_id, shopName: o.shop_name || '', shopPhone: o.shop_phone || '',
+      delivery: !!o.delivery, type: o.type || 'order',
+      customerName: o.customer_name, customerPhone: o.customer_phone,
+      address: o.address || '', locationName: o.location_name || '',
+      customerLat: num(o.customer_lat), customerLng: num(o.customer_lng),
+      shopLat: num(o.shop_lat), shopLng: num(o.shop_lng),
+      text: o.order_text || '', note: o.note || '',
+      items: [...new Map(items.filter((i) => i.order_id === o.id).map((i) => [i.product_id, {
+        productId: i.product_id, name: i.product_name, price: Number(i.price),
+        quantity: i.quantity, lineTotal: Number(i.line_total),
+      }])).values()],
+      status: o.status, rejectReason: o.reject_reason,
+      total: num(o.total), commission: Number(o.commission || 0),
+      createdAt: o.created_at ? new Date(o.created_at).toISOString() : undefined,
+    })));
+    return true;
+  } catch (e) {
+    console.error('MySQL refreshOrders failed:', e.message);
+    return false;
+  }
+}
+
 // كتابة التعديلات راجعة للقاعدة بعد أي عملية كتابة. من غير قاعدة: لا شيء.
 async function persist() {
   if (!enabled || !pool) return false;
@@ -229,7 +300,12 @@ async function refresh() {
 function middleware(req, res, next) {
   (async () => {
     await init();
-    await refresh();
+    const path = String(req.url || '').split('?')[0];
+    const statusMatch = req.method === 'PATCH' && path.match(/^\/api\/orders\/(\d+)\/status$/);
+    const locationMatch = req.method === 'POST' && path.match(/^\/api\/orders\/(\d+)\/location$/);
+    // قبول صاحب المحل: الطلبات بس، مش كل الجداول.
+    if (statusMatch || locationMatch) await refreshOrders();
+    else await refresh();
     if (req.method !== 'GET') {
       const originalJson = res.json.bind(res);
       let sent = false;
@@ -238,7 +314,10 @@ function middleware(req, res, next) {
         sent = true;
         const done = () => originalJson(body);
         if (res.statusCode < 400) {
-          persist().then(done, done);
+          const save = statusMatch ? persistOrderStatus(statusMatch[1])
+            : locationMatch ? persistOrderLocation(locationMatch[1])
+            : persist();
+          save.then(done, done);
         } else {
           done();
         }
@@ -250,7 +329,7 @@ function middleware(req, res, next) {
 }
 
 module.exports = {
-  init, persist, refresh, middleware, CREATE_TABLES,
+  init, persist, persistOrderStatus, persistOrderLocation, refresh, refreshOrders, middleware, CREATE_TABLES,
   get enabled() { return enabled; },
   _resetForTests() { pool = null; initPromise = null; enabled = false; persistChain = Promise.resolve(); },
 };
