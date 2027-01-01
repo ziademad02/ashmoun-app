@@ -179,7 +179,7 @@ class _State extends State<DeliveryScreen> {
     final user = Api.currentUser.value;
     return Scaffold(
       backgroundColor: kCream,
-      appBar: AppBar(title: const Text('حساب الدليفري')),
+      appBar: AppBar(title: Text(user?.isAdmin == true ? 'متابعة التوصيل' : 'حساب الدليفري')),
       body: RefreshIndicator(
         onRefresh: () async => _reload(),
         child: FutureBuilder<Map<String, dynamic>>(
@@ -208,8 +208,9 @@ class _State extends State<DeliveryScreen> {
             final history = _orders(data, 'history');
             final earnings =
                 ((data['earnings'] ?? {}) as Map).cast<String, dynamic>();
+            final readOnly = data['readOnly'] == true || user?.isAdmin == true;
             final isAvailable = data['isAvailable'] != false;
-            if (active.isNotEmpty && _sharingOrderId == null) {
+            if (!readOnly && active.isNotEmpty && _sharingOrderId == null) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (mounted) _startSharing(active.first);
               });
@@ -218,12 +219,12 @@ class _State extends State<DeliveryScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
               children: [
-                _header(user, isAvailable, earnings, available.length),
+                _header(user, isAvailable, earnings, available.length, readOnly: readOnly),
                 const SizedBox(height: 14),
-                _tabs(available.length, active.length),
+                _tabs(available.length, active.length, readOnly: readOnly),
                 const SizedBox(height: 14),
                 if (_tab == 'available') ...[
-                  if (!isAvailable)
+                  if (!readOnly && !isAvailable)
                     const EmptyState(
                       icon: Icons.pause_circle_outline_rounded,
                       title: 'انت مش متاح دلوقتي',
@@ -237,7 +238,7 @@ class _State extends State<DeliveryScreen> {
                     )
                   else
                     for (final order in available) ...[
-                      _availableCard(order),
+                      _availableCard(order, readOnly: readOnly),
                       const SizedBox(height: 12),
                     ],
                 ] else if (_tab == 'active') ...[
@@ -249,11 +250,11 @@ class _State extends State<DeliveryScreen> {
                     )
                   else
                     for (final order in active) ...[
-                      _activeCard(order),
+                      _activeCard(order, readOnly: readOnly),
                       const SizedBox(height: 12),
                     ],
                 ] else ...[
-                  _earningsCard(earnings),
+                  _earningsCard(earnings, readOnly: readOnly),
                   const SizedBox(height: 14),
                   const SectionTitle(title: 'آخر التوصيلات'),
                   if (history.isEmpty)
@@ -264,7 +265,7 @@ class _State extends State<DeliveryScreen> {
                     )
                   else
                     for (final order in history) ...[
-                      _historyCard(order),
+                      _historyCard(order, readOnly: readOnly),
                       const SizedBox(height: 10),
                     ],
                 ],
@@ -277,7 +278,8 @@ class _State extends State<DeliveryScreen> {
   }
 
   Widget _header(AppUser? user, bool isAvailable,
-      Map<String, dynamic> earnings, int availableCount) {
+      Map<String, dynamic> earnings, int availableCount,
+      {bool readOnly = false}) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -313,29 +315,32 @@ class _State extends State<DeliveryScreen> {
                             fontSize: 19,
                             fontWeight: FontWeight.w900)),
                     Text(
-                      isAvailable
-                          ? 'متاح • $availableCount طلب مستني'
-                          : 'مش متاح لطلبات جديدة',
+                      readOnly
+                          ? 'متابعة الإدارة • $availableCount طلب مستني دليفري'
+                          : isAvailable
+                              ? 'متاح • $availableCount طلب مستني'
+                              : 'مش متاح لطلبات جديدة',
                       style: const TextStyle(color: Colors.white70),
                     ),
                   ],
                 ),
               ),
-              Switch(
-                value: isAvailable,
-                onChanged: _availabilityBusy ? null : _toggleAvailability,
-                activeThumbColor: kGold,
-              ),
+              if (!readOnly)
+                Switch(
+                  value: isAvailable,
+                  onChanged: _availabilityBusy ? null : _toggleAvailability,
+                  activeThumbColor: kGold,
+                ),
             ],
           ),
           const SizedBox(height: 14),
           Row(
             children: [
-              Expanded(child: _miniStat('أرباح النهاردة', money(_num(earnings['today'])))),
+              Expanded(child: _miniStat(readOnly ? 'أجور توصيل النهاردة' : 'أرباح النهاردة', money(_num(earnings['today'])))),
               const SizedBox(width: 10),
               Expanded(child: _miniStat('توصيلات النهاردة', '${earnings['todayCount'] ?? 0}')),
               const SizedBox(width: 10),
-              Expanded(child: _miniStat('كل الأرباح', money(_num(earnings['total'])))),
+              Expanded(child: _miniStat(readOnly ? 'كل أجور التوصيل' : 'كل الأرباح', money(_num(earnings['total'])))),
             ],
           ),
         ],
@@ -367,11 +372,11 @@ class _State extends State<DeliveryScreen> {
         ),
       );
 
-  Widget _tabs(int available, int active) {
+  Widget _tabs(int available, int active, {bool readOnly = false}) {
     final tabs = [
       ('available', 'طلبات متاحة${available == 0 ? '' : ' ($available)'}'),
-      ('active', 'معايا دلوقتي${active == 0 ? '' : ' ($active)'}'),
-      ('earnings', 'أرباحي'),
+      ('active', '${readOnly ? 'جاري توصيلها' : 'معايا دلوقتي'}${active == 0 ? '' : ' ($active)'}'),
+      ('earnings', readOnly ? 'الأجور' : 'أرباحي'),
     ];
     return Row(
       children: [
@@ -437,8 +442,8 @@ class _State extends State<DeliveryScreen> {
   Widget _moneyRows(Order order) => Column(
         children: [
           _moneyRow('حق المحل', order.total == null ? 'لسه هيتحدد' : money(order.total!)),
-          _moneyRow('أجرك', money(order.deliveryFee), strong: true),
-          _moneyRow('تستلم من العميل',
+          _moneyRow(readOnly ? 'أجر التوصيل' : 'أجرك', money(order.deliveryFee), strong: true),
+          _moneyRow('المستلم من العميل',
               order.grandTotal == null ? 'بعد تحديد السعر' : money(order.grandTotal!),
               strong: true),
         ],
@@ -457,7 +462,7 @@ class _State extends State<DeliveryScreen> {
         ),
       );
 
-  Widget _availableCard(Order order) {
+  Widget _availableCard(Order order, {bool readOnly = false}) {
     final busy = _busy.contains(order.id);
     return _cardShell(
       child: Column(
@@ -473,8 +478,12 @@ class _State extends State<DeliveryScreen> {
           const Divider(height: 24),
           _moneyRows(order),
           const SizedBox(height: 8),
-          const Text('أول دليفري يقبل هو اللي ياخد الطلب، ولو حد سبقك هيظهر «الطلب اتاخد».',
-              style: TextStyle(color: kMuted, fontSize: 12.5, height: 1.5)),
+          Text(
+              readOnly
+                  ? 'الطلب مستني أول دليفري يقبله.'
+                  : 'أول دليفري يقبل هو اللي ياخد الطلب، ولو حد سبقك هيظهر «الطلب اتاخد».',
+              style: const TextStyle(color: kMuted, fontSize: 12.5, height: 1.5)),
+          if (!readOnly) ...[
           const SizedBox(height: 12),
           FilledButton.icon(
             onPressed: busy ? null : () => _action(order, 'accept'),
@@ -483,12 +492,13 @@ class _State extends State<DeliveryScreen> {
                 : const Icon(Icons.check_rounded),
             label: Text(busy ? 'بيتقفل عليك...' : 'قبول الطلب'),
           ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _activeCard(Order order) {
+  Widget _activeCard(Order order, {bool readOnly = false}) {
     final busy = _busy.contains(order.id);
     final (action, label, icon) = switch (order.status) {
       'accepted' => ('arrived', 'وصلت المحل', Icons.storefront_outlined),
@@ -537,6 +547,7 @@ class _State extends State<DeliveryScreen> {
               Expanded(child: WhatsAppButton(phone: order.customerPhone)),
             ],
           ),
+          if (!readOnly) ...[
           const SizedBox(height: 12),
           FilledButton.icon(
             onPressed: busy ? null : () => _action(order, action),
@@ -550,6 +561,7 @@ class _State extends State<DeliveryScreen> {
               style: TextButton.styleFrom(foregroundColor: kRed),
               child: const Text('مش هقدر أكمل، سيب الطلب لغيري'),
             ),
+          ],
         ],
       ),
     );
@@ -619,12 +631,12 @@ class _State extends State<DeliveryScreen> {
         ],
       );
 
-  Widget _earningsCard(Map<String, dynamic> earnings) => _cardShell(
+  Widget _earningsCard(Map<String, dynamic> earnings, {bool readOnly = false}) => _cardShell(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SectionTitle(
-              title: 'أرباحي',
+            SectionTitle(
+              title: readOnly ? 'أجور التوصيل' : 'أرباحي',
               subtitle: 'أجر التوصيل بس، من غير حق المحلات',
             ),
             Row(
@@ -643,7 +655,7 @@ class _State extends State<DeliveryScreen> {
               ],
             ),
             const Divider(height: 26),
-            _moneyRow('فلوس استلمتها من العملاء', money(_num(earnings['cashCollected']))),
+            _moneyRow(readOnly ? 'فلوس اتستلمت من العملاء' : 'فلوس استلمتها من العملاء', money(_num(earnings['cashCollected']))),
             _moneyRow('حق المحلات منها', money(_num(earnings['shopAmount']))),
           ],
         ),
@@ -672,16 +684,16 @@ class _State extends State<DeliveryScreen> {
         ),
       );
 
-  Widget _historyCard(Order order) => _cardShell(
+  Widget _historyCard(Order order, {bool readOnly = false}) => _cardShell(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _orderHead(order),
             const Divider(height: 22),
-            _moneyRow('استلمت من العميل',
+            _moneyRow(readOnly ? 'اتستلم من العميل' : 'استلمت من العميل',
                 order.grandTotal == null ? '-' : money(order.grandTotal!)),
             _moneyRow('حق المحل', order.total == null ? '-' : money(order.total!)),
-            _moneyRow('أجرك', money(order.deliveryFee), strong: true),
+            _moneyRow(readOnly ? 'أجر التوصيل' : 'أجرك', money(order.deliveryFee), strong: true),
           ],
         ),
       );

@@ -342,3 +342,26 @@ test('MySQL claim is conditional: concurrent claims have one winner', async () =
     db._resetForTests();
   }
 });
+
+test('admin opens delivery screen read-only, customer cannot, admin cannot accept', async () => {
+  const customer = makeCustomer();
+  const adminLogin = auth.login({
+    phone: '01033333333',
+    password: '123456',
+    role: 'admin',
+  });
+  await withServer(async (base) => {
+    const dash = await call(base, '/delivery/orders', { token: adminLogin.token });
+    assert.equal(dash.status, 200, JSON.stringify(dash.body));
+    assert.equal(dash.body.readOnly, true);
+    assert.ok(Array.isArray(dash.body.available));
+    assert.ok(Array.isArray(dash.body.active));
+    assert.ok(Array.isArray(dash.body.history));
+    const forbidden = await call(base, '/delivery/orders', { token: customer.token });
+    assert.equal(forbidden.status, 403);
+    const accept = await call(base, '/delivery/orders/1/accept', {
+      method: 'POST', token: adminLogin.token, body: {},
+    });
+    assert.equal(accept.status, 403);
+  });
+});

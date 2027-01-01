@@ -470,15 +470,33 @@ function deliveryDashboard(driver, now = new Date()) {
   const history = mine.filter((o) => o.status === 'delivered')
     .map((o) => publicOrderForDelivery(o, driver.id));
   return {
+    readOnly: false,
     isAvailable: driver.isAvailable !== false,
     available, active, history,
     earnings: deliveryEarnings(driver.id, now),
   };
 }
 
+// الإدارة تفتح نفس شاشة التوصيل للمتابعة فقط: تشوف كل الطلبات
+// وحالاتها وأجور التوصيل، لكن القبول والتحريك للدليفري صاحب الطلب بس.
+function adminDeliveryDashboard(now = new Date()) {
+  const sorted = [...orders].sort((a, b) => b.id - a.id);
+  const full = (o) => publicOrderForDelivery(o, o.deliveryUserId);
+  return {
+    readOnly: true,
+    isAvailable: true,
+    available: sorted.filter((o) => o.status === 'pending' && !o.deliveryUserId).map(full),
+    active: sorted.filter((o) => o.deliveryUserId &&
+      ['accepted', 'preparing', 'out_for_delivery'].includes(o.status)).map(full),
+    history: sorted.filter((o) => o.status === 'delivered').map(full),
+    earnings: deliveryEarnings(null, now),
+  };
+}
+
 function deliveryEarnings(driverId, now = new Date()) {
   const delivered = orders.filter((o) =>
-    Number(o.deliveryUserId) === Number(driverId) && o.status === 'delivered');
+    (driverId == null || Number(o.deliveryUserId) === Number(driverId)) &&
+    o.status === 'delivered');
   const sum = (list) => Math.round(list.reduce((a, o) => a + Number(o.deliveryFee || 0), 0) * 100) / 100;
   const todayKey = cairoDateKey(now);
   const inDays = (days) => delivered.filter((o) => {
@@ -929,7 +947,7 @@ module.exports = {
   addReview,
   createShop,
   parseTimeToMinutes, cairoMinutes, cairoDateKey, isShopOpenAt, shopHoursLabel, updateShopHours,
-  ORDER_TRANSITIONS, ASHMOUN_BOUNDARY, isInsideAshmoun, assertInsideAshmoun, claimOrder, advanceDeliveryOrder, publicOrderForDelivery, deliveryDashboard, deliveryEarnings,
+  ORDER_TRANSITIONS, ASHMOUN_BOUNDARY, isInsideAshmoun, assertInsideAshmoun, claimOrder, advanceDeliveryOrder, publicOrderForDelivery, deliveryDashboard, adminDeliveryDashboard, deliveryEarnings,
   createNotification,
   notifyNewOrder,
   notifyDeliveryClaim,

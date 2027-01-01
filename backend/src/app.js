@@ -188,8 +188,10 @@ app.patch('/api/orders/:id/status', auth.requireRole('owner','admin'), wrapAsync
   return updated;
 }));
 // حسابات الدليفري: طلبات متاحة، قبول أول واحد، استلام، توصيل، أرباح.
-app.get('/api/delivery/orders', auth.requireRole('delivery'),
-  wrap(req=>store.deliveryDashboard(req.user)));
+app.get('/api/delivery/orders', auth.requireRole('delivery','admin'),
+  wrap(req=>req.user.role === 'admin'
+    ? store.adminDeliveryDashboard()
+    : store.deliveryDashboard(req.user)));
 app.post('/api/delivery/availability', auth.requireRole('delivery'), wrapAsync(async req=>{
   const user = auth.setDeliveryAvailability(req.user, (req.body || {}).isAvailable);
   if (db.enabled && !(await db.persistUser(req.user.id))) {
