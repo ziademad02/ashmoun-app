@@ -200,8 +200,8 @@ function createOrder(body, commissionPercent = 10) {
     shopLat: shop.lat ?? null,
     shopLng: shop.lng ?? null,
     // موقع العميل لو التطبيق بعته، وإلا نقطة قريبة من المحل في أشمون للخريطة.
-    customerLat: validCoord(body.customerLat, -90, 90) ?? (shop.lat != null ? shop.lat + 0.0033 : null),
-    customerLng: validCoord(body.customerLng, -180, 180) ?? (shop.lng != null ? shop.lng + 0.006 : null),
+    customerLat: validCoord(body.customerLat, -90, 90),
+    customerLng: validCoord(body.customerLng, -180, 180),
     items,
     note,
     text: text || summary,

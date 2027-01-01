@@ -185,7 +185,7 @@ class _State extends State<LocationPickerScreen> {
                   Text(
                     _resolving
                         ? 'بنجيب اسم المكان من الخريطة...'
-                        : 'الموقع المختار: ${_placeName ?? '${_picked.latitude.toStringAsFixed(5)}, ${_picked.longitude.toStringAsFixed(5)}'}${_accuracy == null ? '' : ' (دقة ±${_accuracy!.round()} متر)'}',
+                        : 'الموقع المختار: ${_placeName ?? 'الموقع المحدد في أشمون'}${_accuracy == null ? '' : ' (دقة ±${_accuracy!.round()} متر)'}',
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,

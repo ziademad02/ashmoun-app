@@ -72,7 +72,7 @@ class _OrderMapState extends State<OrderMap> {
       bounds: bounds,
       // حشو أكبر من نص عرض الماركر وارتفاعه عشان اللافتة ما تتقصش.
       padding: const EdgeInsets.fromLTRB(58, 54, 58, 34),
-      maxZoom: 16,
+      maxZoom: 15,
     ));
   }
 
@@ -108,7 +108,10 @@ class _OrderMapState extends State<OrderMap> {
               mapController: _controller,
               options: MapOptions(
                 initialCenter: _center,
-                initialZoom: 13,
+                initialZoom: 15,
+                minZoom: 12,
+                maxZoom: 17,
+                backgroundColor: const Color(0xFFF3EFE3),
                 onMapReady: () {
                   _ready = true;
                   _fit();
@@ -122,6 +125,13 @@ class _OrderMapState extends State<OrderMap> {
                   urlTemplate:
                       'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                   userAgentPackageName: 'com.example.ashmoun_app',
+                  // Retina + عرض فوري: بلاطات أوضح ومن غير خط/بهتان
+                  // بين البلاطات أثناء التحميل أو الزوم الكسري.
+                  retinaMode: true,
+                  maxNativeZoom: 19,
+                  panBuffer: 2,
+                  keepBuffer: 3,
+                  tileDisplay: const TileDisplay.instantaneous(),
                 ),
                 if (route.length > 1)
                   PolylineLayer(polylines: [
@@ -138,10 +148,7 @@ class _OrderMapState extends State<OrderMap> {
                     _marker(_shop, Icons.storefront_rounded, kGreenDeep,
                         order.shopName.isEmpty ? 'المحل' : order.shopName),
                   if (order.hasCustomerLocation)
-                    _marker(_customer, Icons.home_rounded, kGold,
-                        order.customerName.isEmpty
-                            ? 'العميل'
-                            : order.customerName),
+                    _marker(_customer, Icons.home_rounded, kGold, 'موقعك'),
                   if (driverPoint != null)
                     _marker(driverPoint!, Icons.delivery_dining_rounded,
                         kEmerald, 'الدليفري'),
@@ -152,19 +159,15 @@ class _OrderMapState extends State<OrderMap> {
           if (showLegend)
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-              child: Wrap(
-                spacing: 14,
-                runSpacing: 6,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (order.hasShopLocation)
                     _legend(Icons.storefront_rounded, kGreenDeep,
                         order.shopName.isEmpty ? 'المحل' : order.shopName),
-                  _legend(
-                      Icons.home_rounded,
-                      kGold,
-                      order.hasCustomerLocation
-                          ? order.displayAddress
-                          : 'عنوان التوصيل: ${order.displayAddress} (نقطة GPS مش محفوظة)'),
+                  const SizedBox(height: 5),
+                  _legend(Icons.home_rounded, kGold,
+                      'عنوان التوصيل: ${order.displayAddress}'),
                   if (driverPoint != null)
                     _legend(Icons.delivery_dining_rounded, kEmerald,
                         'موقع الدليفري دلوقتي'),
@@ -217,9 +220,7 @@ class _OrderMapState extends State<OrderMap> {
   }
 
   Widget _legend(IconData icon, Color color, String text) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 220),
-      child: Row(
+    return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, size: 17, color: color),
@@ -234,7 +235,6 @@ class _OrderMapState extends State<OrderMap> {
                     color: kMuted)),
           ),
         ],
-      ),
     );
   }
 }

@@ -16,6 +16,9 @@ const String kApiBase = String.fromEnvironment('API_BASE',
 // بدل ما يفضل في تحميل لا نهائي.
 const Duration kApiTimeout = Duration(seconds: 5);
 const Duration kAuthTimeout = Duration(seconds: 20);
+// إنشاء/جلب الطلبات بيعدي على MySQL، فمهلة 5 ثواني كانت بتقطع
+// الطلب قبل الحفظ. الطلبات لها مهلة أطول ومفيش fallback محلي.
+const Duration kOrderTimeout = Duration(seconds: 25);
 
 class Api {
   // true لما الباك إند مش متاح وبنعرض البيانات الاحتياطية المدمجة.
@@ -25,6 +28,8 @@ class Api {
   static final ValueNotifier<AppUser?> currentUser =
       ValueNotifier<AppUser?>(null);
   static final ValueNotifier<int> unreadNotifications = ValueNotifier<int>(0);
+  // يزيد بعد حفظ طلب جديد عشان «طلباتي» تحدث فورًا من غير إعادة فتح.
+  static final ValueNotifier<int> ordersRevision = ValueNotifier<int>(0);
 
   // رقم جيل الجلسة: أي طلب شبكة بدأ بحساب وخلص بعد تبديل الحساب
   // نتيجته بتترمي، عشان بيانات الحساب القديم ما تظهرش للحساب الجديد.
@@ -51,32 +56,24 @@ class Api {
       };
   static Map<String, String> get _headers => _headersFor();
 
-  // طلبات/حجوزات اتعملت محليًا في الوضع الاحتياطي، عشان الفلو يكمل من غير سيرفر.
-  // طلب جاهز لمحل صاحب الحساب عشان يشوفه حتى من غير باك إند.
-  static final List<Order> _demoOrders = [
-    Order.fromJson({
-      'id': 1, 'shopId': 1, 'shopName': 'سوبر ماركت النور',
-      'shopPhone': '01000000000', 'delivery': true,
-      'customerUserId': 1, 'customerName': 'أحمد محمد', 'customerPhone': '01011111111',
-      'address': 'شارع الجمهورية، بجوار صيدلية الشفاء، أشمون',
-      'locationName': 'شارع الجمهورية، أشمون، المنوفية',
-      'customerLat': 30.3075, 'customerLng': 30.9905,
-      'shopLat': 30.3042, 'shopLng': 30.9845,
-      'items': [
-        {'productId': 1, 'name': 'سكر 1 كيلو', 'price': 35, 'quantity': 2, 'lineTotal': 70, 'imageUrl': 'https://images.unsplash.com/photo-1581441363689-1790c1cbf35d?auto=format&fit=crop&w=700&q=70'},
-        {'productId': 2, 'name': 'زيت 1 لتر', 'price': 90, 'quantity': 1, 'lineTotal': 90, 'imageUrl': 'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?auto=format&fit=crop&w=700&q=70'},
-      ],
-      'note': 'من فضلك اتصل قبل ما توصل',
-      'text': 'سكر 1 كيلو ×2، زيت 1 لتر ×1',
-      'status': 'pending', 'total': 160, 'commission': 16,
-    }),
-  ];
-  static int _nextDemoOrderId = 2;
+  // آخر طلبات أكد السيرفر حفظها في الجلسة دي. دي مش بيانات تجريبية:
+  // بتندمج مع قائمة السيرفر عشان الطلب الجديد يظهر فورًا في «طلباتي»
+  // حتى لو نسخة serverless تانية لسه ما شافتوش لحظة الجلب.
+  static final List<Order> _savedOrders = [];
   static final List<Product> _demoAddedProducts = [];
   static int _nextDemoProductId = 1000;
 
-  static Future<dynamic> _get(String p) async {
-    final r = await http.get(Uri.parse('$kApiBase$p'), headers: _headers).timeout(kApiTimeout);
+  static void _rememberSavedOrder(Order order) {
+    _savedOrders.removeWhere((o) => o.id == order.id);
+    _savedOrders.insert(0, order);
+    ordersRevision.value++;
+  }
+
+  static Future<dynamic> _get(String p,
+      {Duration timeout = kApiTimeout}) async {
+    final r = await http
+        .get(Uri.parse('$kApiBase$p'), headers: _headers)
+        .timeout(timeout);
     if (r.statusCode >= 400) throw Exception('خطأ ${r.statusCode}');
     demoMode.value = false;
     return jsonDecode(utf8.decode(r.bodyBytes));
@@ -114,7 +111,7 @@ class Api {
     }
     final previousId = currentUser.value?.id;
     if (previousId != null && previousId != user.id) {
-      _demoOrders.removeWhere((o) => o.customerUserId == previousId);
+      _savedOrders.removeWhere((o) => o.customerUserId == previousId);
     }
     _sessionGeneration++;
     unreadNotifications.value = 0;
@@ -181,9 +178,12 @@ class Api {
     throw last!;
   }
 
-  static Future<dynamic> _patch(String p, Map<String, dynamic> b) => _send(
+  static Future<dynamic> _patch(String p, Map<String, dynamic> b,
+          {Duration timeout = kApiTimeout}) =>
+      _send(
         () => http.patch(Uri.parse('$kApiBase$p'),
             headers: _headers, body: jsonEncode(b)),
+        timeout: timeout,
       );
 
 
@@ -246,7 +246,7 @@ class Api {
   static Future<void> logout() async {
     final previousId = currentUser.value?.id;
     if (previousId != null) {
-      _demoOrders.removeWhere((o) => o.customerUserId == previousId);
+      _savedOrders.removeWhere((o) => o.customerUserId == previousId);
     }
     _sessionGeneration++;
     currentUser.value = null;
@@ -373,20 +373,26 @@ class Api {
     }
     final generation = _sessionGeneration;
     try {
-      final order = Order.fromJson(await _post('/orders', b));
+      // لا نثق في أي customerUserId من الواجهة؛ السيرفر ياخده من التوكن.
+      final payload = Map<String, dynamic>.from(b)..remove('customerUserId');
+      final order = Order.fromJson(
+          await _post('/orders', payload, timeout: kOrderTimeout));
       if (!isCurrentSession(generation, user.id)) {
         throw Exception('الحساب اتغير أثناء إرسال الطلب، راجع طلباتك من الحساب الصح');
       }
-      if (!canAccessOrder(order, user)) {
-        throw Exception('الطلب اتسجل لحساب تاني، سجّل دخول من جديد وجرّب');
+      if (order.id <= 0 || order.customerUserId != user.id) {
+        throw Exception('السيرفر ما أكدش حفظ الطلب لحسابك، جرّب تاني');
       }
+      _rememberSavedOrder(order);
       return order;
     } catch (e) {
-      // خطأ تحقق من السيرفر (رسالة عربية) يظهر للمستخدم،
-      // أما انقطاع الاتصال فيكمل محليًا في الوضع الاحتياطي.
-      if (e is Exception && !_isConnectionError(e)) rethrow;
-      demoMode.value = true;
-      return _createDemoOrder(b);
+      if (_isConnectionError(e)) {
+        // ممنوع اختراع رقم طلب محلي: لو الحفظ ما تأكدش، العميل يعرف
+        // إن الطلب ما اتبعتش بدل ما يشوف AS-2 وهمي و«طلباتي» فاضية.
+        throw Exception(
+            'مش قادرين نوصل للسيرفر، الطلب ما اتسجلش. اتأكد من النت وجرّب تاني');
+      }
+      rethrow;
     }
   }
 
@@ -399,85 +405,41 @@ class Api {
         s.contains('ClientException');
   }
 
-  static Order _createDemoOrder(Map<String, dynamic> b) {
-    final shop = demoShops.firstWhere(
-      (s) => s.id == b['shopId'],
-      orElse: () => demoShops.first,
-    );
-    // الدليل فقط: لا طلب ولا حجز حتى في الوضع الاحتياطي.
-    if (!shop.delivery) {
-      throw Exception('المكان ده دليل فقط، مفيهوش طلب ولا حجز. كلمه مكالمة أو واتساب');
-    }
-    final rawItems = (b['items'] as List?) ?? const [];
-    final items = <Map<String, dynamic>>[];
-    var total = 0.0;
-    for (final raw in rawItems) {
-      final product = [...demoProducts, ..._demoAddedProducts]
-          .where((p) => p.id == raw['productId'] && p.shopId == shop.id);
-      if (product.isEmpty) continue;
-      final p = product.first;
-      final qty = (raw['quantity'] as num).toInt();
-      total += p.price * qty;
-      items.add({
-        'productId': p.id,
-        'name': p.name,
-        'price': p.price,
-        'quantity': qty,
-        'lineTotal': p.price * qty, 'imageUrl': p.imageUrl,
-      });
-    }
-    final note = (b['note'] ?? '').toString();
-    final order = Order.fromJson({
-      'id': _nextDemoOrderId++,
-      'shopId': shop.id,
-      'shopName': shop.name,
-      'shopPhone': shop.phone,
-      'delivery': shop.delivery,
-      'customerUserId': currentUser.value?.id,
-      'customerName': b['customerName'] ?? '',
-      'customerPhone': b['customerPhone'] ?? '',
-      'address': b['address'] ?? '',
-      'locationName': b['locationName'] ?? '',
-      'shopLat': shop.lat, 'shopLng': shop.lng,
-      'customerLat': b['customerLat'], 'customerLng': b['customerLng'],
-      'items': items,
-      'note': note,
-      'text': items.isEmpty
-          ? note
-          : items.map((i) => '${i['name']} ×${i['quantity']}').join('، '),
-      'status': 'pending',
-      'total': items.isEmpty ? null : total,
-      'commission': items.isEmpty ? 0 : total * 0.1,
-    });
-    _demoOrders.insert(0, order);
-    return order;
-  }
-
   static Future<List<Order>> orders({String? status, int? shopId}) async {
     final user = currentUser.value;
     if (user == null || (user.token ?? '').isEmpty) return const [];
     final generation = _sessionGeneration;
+    bool matches(Order o) =>
+        o.delivery &&
+        canAccessOrder(o, user) &&
+        (status == null || o.status == status) &&
+        (shopId == null || o.shopId == shopId);
     try {
       final q = <String>[
         if (status != null) 'status=$status',
         if (shopId != null) 'shopId=$shopId',
+        't=${DateTime.now().millisecondsSinceEpoch}',
       ];
-      final list = (await _get('/orders${q.isEmpty ? '' : '?${q.join('&')}'}')
-              as List)
+      final server = (await _get('/orders?${q.join('&')}',
+                  timeout: kOrderTimeout) as List)
           .map((e) => Order.fromJson(e))
+          .where(matches)
           .toList();
       if (!isCurrentSession(generation, user.id)) return const [];
-      return list
-          .where((o) => o.delivery && canAccessOrder(o, user))
-          .toList();
-    } catch (_) {
+      // الطلب اللي السيرفر أكد حفظه يظهر فورًا حتى لو القائمة اتأخرت.
+      final byId = <int, Order>{
+        for (final o in _savedOrders.where(matches)) o.id: o,
+        for (final o in server) o.id: o,
+      };
+      return byId.values.toList()..sort((a, b) => b.id.compareTo(a.id));
+    } catch (e) {
       if (!isCurrentSession(generation, user.id)) return const [];
-      demoMode.value = true;
-      return _demoOrders
-          .where((o) => o.delivery && canAccessOrder(o, user))
-          .where((o) => status == null || o.status == status)
-          .where((o) => shopId == null || o.shopId == shopId)
-          .toList();
+      final saved = _savedOrders.where(matches).toList();
+      if (saved.isNotEmpty) return saved;
+      if (_isConnectionError(e)) {
+        throw Exception('مش قادرين نوصل للسيرفر، اتأكد من النت واسحب للتحديث');
+      }
+      rethrow;
     }
   }
 
@@ -489,7 +451,7 @@ class Api {
     final generation = _sessionGeneration;
     try {
       final bust = DateTime.now().millisecondsSinceEpoch;
-      final data = await _get('/orders/$id?t=$bust');
+      final data = await _get('/orders/$id?t=$bust', timeout: kOrderTimeout);
       if (!isCurrentSession(generation, user.id)) return null;
       final order = Order.fromJson((data as Map).cast<String, dynamic>());
       return canAccessOrder(order, user) ? order : null;
@@ -501,7 +463,7 @@ class Api {
         if (found.isNotEmpty) return found.first;
       } catch (_) {}
       final local =
-          _demoOrders.where((o) => o.id == id && canAccessOrder(o, user));
+          _savedOrders.where((o) => o.id == id && canAccessOrder(o, user));
       return local.isEmpty ? null : local.first;
     }
   }
@@ -509,66 +471,24 @@ class Api {
   // قبول بالسعر: total. رفض: rejectReason = not_available / closed / other.
   static Future<void> setOrderStatus(int id, String status,
       {double? total, String? rejectReason}) async {
-    // حساب محلي من غير توكن (السيرفر كان واقع وقت الدخول):
-    // نفذ محليًا بدل ما نبعت طلب من غير Authorization ويترد 401.
     if ((currentUser.value?.token ?? '').isEmpty) {
-      demoMode.value = true;
-      _setDemoOrderStatus(id, status, total: total, rejectReason: rejectReason);
-      return;
+      throw Exception('سجّل دخول الأول عشان تغيّر حالة الطلب');
     }
     try {
-      await _patch('/orders/$id/status', {
+      final data = await _patch('/orders/$id/status', {
         'status': status,
         if (total != null) 'total': total,
         if (rejectReason != null) 'rejectReason': rejectReason,
-      });
+      }, timeout: kOrderTimeout);
+      final updated =
+          Order.fromJson((data as Map).cast<String, dynamic>());
+      _rememberSavedOrder(updated);
     } catch (e) {
-      if (e is Exception && !_isConnectionError(e)) rethrow;
-      demoMode.value = true;
-      _setDemoOrderStatus(id, status, total: total, rejectReason: rejectReason);
+      if (_isConnectionError(e)) {
+        throw Exception('مش قادرين نوصل للسيرفر، الحالة ما اتغيرتش. جرّب تاني');
+      }
+      rethrow;
     }
-  }
-
-  static void _setDemoOrderStatus(int id, String status,
-      {double? total, String? rejectReason}) {
-    if (status == 'completed') {
-      throw Exception('الحالة دي مش لطلبات التوصيل');
-    }
-    final index = _demoOrders.indexWhere((o) => o.id == id);
-    if (index < 0) return;
-    final o = _demoOrders[index];
-    _demoOrders[index] = Order.fromJson({
-      'id': o.id,
-      'shopId': o.shopId,
-      'shopName': o.shopName,
-      'shopPhone': o.shopPhone,
-      'delivery': o.delivery,
-      'customerUserId': o.customerUserId,
-      'customerName': o.customerName,
-      'customerPhone': o.customerPhone,
-      'address': o.address,
-      'locationName': o.locationName,
-      'shopLat': o.shopLat, 'shopLng': o.shopLng,
-      'customerLat': o.customerLat, 'customerLng': o.customerLng,
-      'createdAt': o.createdAt,
-      'items': o.items
-          .map((i) => {
-                'productId': i.productId,
-                'name': i.name,
-                'price': i.price,
-                'quantity': i.quantity,
-                'lineTotal': i.lineTotal, 'imageUrl': i.imageUrl,
-              })
-          .toList(),
-      'note': o.note,
-      'text': o.text,
-      'status': status,
-      'rejectReason': status == 'rejected' ? (rejectReason ?? 'other') : null,
-      'total': total ?? o.total,
-      'commission': status == 'rejected'
-          ? 0
-          : ((total ?? o.total) == null ? 0 : (total ?? o.total)! * 0.1),
-    });
   }
 
   static Future<void> sendLocation(int orderId, double lat, double lng) async {
@@ -674,14 +594,14 @@ class Api {
       return await _get('/admin/summary');
     } catch (_) {
       demoMode.value = true;
-      final active = _demoOrders.where((o) => o.status != 'rejected');
+      final active = _savedOrders.where((o) => o.status != 'rejected');
       return {
-        'orders': _demoOrders.length,
-        'deliveryOrders': _demoOrders.where((o) => o.delivery).length,
+        'orders': _savedOrders.length,
+        'deliveryOrders': _savedOrders.where((o) => o.delivery).length,
         'listingShops': demoShops.where((s) => !s.delivery).length,
         'deliveryShops': demoShops.where((s) => s.delivery).length,
         'rejectedOrders':
-            _demoOrders.where((o) => o.status == 'rejected').length,
+            _savedOrders.where((o) => o.status == 'rejected').length,
         'shops': demoShops.length,
         'sales': active.fold<double>(0, (a, o) => a + (o.total ?? 0)),
         'commission': active.fold<double>(0, (a, o) => a + o.commission),
@@ -797,7 +717,7 @@ class Api {
               'items': o.items
                   .map((i) => {
                         'name': i.name, 'price': i.price,
-                        'quantity': i.quantity, 'lineTotal': i.lineTotal, 'imageUrl': i.imageUrl, 'imageUrl': i.imageUrl,
+                        'quantity': i.quantity, 'lineTotal': i.lineTotal, 'imageUrl': i.imageUrl,
                       })
                   .toList(),
             },

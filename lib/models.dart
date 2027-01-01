@@ -205,23 +205,19 @@ class Order {
   // العنوان اللي يظهر للعميل والمحل والإدارة: العنوان المكتوب الدقيق
   // واسم مكان GPS مع بعض، مش المحافظة لوحدها لو فيه تفاصيل تانية.
   String get displayAddress {
-    final written = address.trim();
-    final gps = locationName.trim();
-    final coords =
-        '${customerLat.toStringAsFixed(5)}, ${customerLng.toStringAsFixed(5)}';
-    final genericGps = gps.isEmpty ||
-        gps == 'محافظة المنوفية' ||
-        gps == 'المنوفية' ||
-        gps == 'مصر';
-    if (written.isNotEmpty && gps.isNotEmpty && !genericGps &&
-        written != gps && !written.contains(gps) && !gps.contains(written)) {
+    String clean(String value) => value
+        .replaceAll(RegExp(r'،?\s*نقطة التوصيل:\s*-?\d+\.\d+\s*,\s*-?\d+\.\d+'), '')
+        .replaceAll(RegExp(r'^-?\d+\.\d+\s*,\s*-?\d+\.\d+$'), '')
+        .trim();
+    final written = clean(address);
+    final gps = clean(locationName);
+    final genericGps = gps.isEmpty || gps == 'محافظة المنوفية' || gps == 'المنوفية' || gps == 'مصر';
+    if (written.isNotEmpty && gps.isNotEmpty && !genericGps && written != gps && !written.contains(gps) && !gps.contains(written)) {
       return '$written، $gps';
     }
-    if (written.isNotEmpty && !genericGps) return written;
-    if (written.isNotEmpty) return '$written، نقطة التوصيل: $coords';
+    if (written.isNotEmpty) return written;
     if (!genericGps) return gps;
-    if (gps.isNotEmpty) return '$gps، نقطة التوصيل: $coords';
-    return coords;
+    return hasCustomerLocation ? 'موقعك المحدد في أشمون' : 'أشمون';
   }
 
   Order copyWith({String? status, double? total, String? rejectReason}) {

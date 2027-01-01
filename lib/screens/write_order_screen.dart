@@ -361,7 +361,7 @@ class _State extends State<WriteOrderScreen> {
                   ? 'تحديد الموقع اختياري، بس بيساعد الدليفري يوصلك أسرع. لو رفضت الصلاحية اختر مكانك من الخريطة أو اكتب العنوان.'
                   : resolvingPlace
                       ? 'بنجيب اسم مكانك من الخريطة...'
-                      : 'موقعك: ${locationName ?? '${customerLat!.toStringAsFixed(5)}, ${customerLng!.toStringAsFixed(5)}'}${locationAccuracy == null ? '' : ' (دقة ±${locationAccuracy!.round()} متر)'} وهيتحفظ مع الطلب.${(locationAccuracy ?? 0) > 100 ? ' الدقة ضعيفة، اختر مكانك من الخريطة أدق.' : ''}',
+                      : 'موقعك: ${locationName ?? 'موقعك المحدد في أشمون'}${locationAccuracy == null ? '' : ' (دقة ±${locationAccuracy!.round()} متر)'} وهيتحفظ مع الطلب.${(locationAccuracy ?? 0) > 100 ? ' الدقة ضعيفة، اختر مكانك من الخريطة أدق.' : ''}',
               key: ValueKey('$customerLat-$locationName-$resolvingPlace'),
               textAlign: TextAlign.center,
               style: TextStyle(

@@ -38,7 +38,8 @@ void main() {
   test('vague governorate does not hide written address', () {
     final order = orderFor(10);
     expect(order.displayAddress, contains('شارع الجمهورية'));
-    expect(order.displayAddress, contains('نقطة التوصيل'));
+    expect(order.displayAddress, isNot(contains('30.30190')));
+    expect(order.displayAddress, isNot(contains('نقطة التوصيل')));
     expect(order.displayAddress, isNot('محافظة المنوفية'));
   });
 
@@ -47,7 +48,7 @@ void main() {
       'address': {'state': 'محافظة المنوفية'},
       'display_name': 'محافظة المنوفية',
     }, const LatLng(30.3019, 30.9848));
-    expect(name, contains('30.30190'));
+    expect(name, isNot(contains('30.30190')));
     expect(name, isNot('محافظة المنوفية'));
   });
 }

@@ -19,6 +19,7 @@ class _State extends State<OrdersScreen> {
   void initState() {
     super.initState();
     Api.currentUser.addListener(_onAccountChanged);
+    Api.ordersRevision.addListener(_onOrdersChanged);
     _orders = Api.orders();
   }
 
@@ -27,9 +28,16 @@ class _State extends State<OrdersScreen> {
     setState(() => _orders = Api.orders());
   }
 
+  // طلب جديد اتحفظ: حدّث القائمة فورًا حتى لو الشاشة كانت مفتوحة قبل كده.
+  void _onOrdersChanged() {
+    if (!mounted) return;
+    setState(() => _orders = Api.orders());
+  }
+
   @override
   void dispose() {
     Api.currentUser.removeListener(_onAccountChanged);
+    Api.ordersRevision.removeListener(_onOrdersChanged);
     super.dispose();
   }
 

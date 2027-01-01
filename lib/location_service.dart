@@ -155,12 +155,12 @@ class LocationService {
           .toList();
       if (segments.length > 1) return segments.join('، ');
       // اسم عام لوحده (محافظة/بلد) مش عنوان؛ نضيف نقطة GPS الدقيقة.
-      return '$display، نقطة التوصيل: ${coordsLabel(point)}';
+      return 'موقعك المحدد في أشمون';
     }
     if (parts.isNotEmpty) {
-      return '${parts.join('، ')}، نقطة التوصيل: ${coordsLabel(point)}';
+      return parts.join('، ');
     }
-    return coordsLabel(point);
+    return 'موقعك المحدد في أشمون';
   }
 
   // اسم المكان الدقيق من إحداثيات GPS عبر OpenStreetMap Nominatim.
@@ -181,12 +181,12 @@ class LocationService {
         'User-Agent': 'AshmounInYourPocket/1.0 (com.ashmoun.app)',
         'Accept-Language': 'ar',
       }).timeout(const Duration(seconds: 6));
-      if (r.statusCode != 200) return coordsLabel(point);
+      if (r.statusCode != 200) return 'موقعك المحدد في أشمون';
       final data =
           jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
       return composePlaceName(data, point);
     } catch (_) {
-      return coordsLabel(point);
+      return 'موقعك المحدد في أشمون';
     }
   }
 

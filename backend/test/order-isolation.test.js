@@ -127,3 +127,42 @@ test('orders are isolated per customer account', async () => {
     assert.ok(firstAfter.body.unread >= 1, 'تعليم الكل عند حساب تاني لا يمس إشعارات صاحب الطلب');
   });
 });
+
+test('first order for a new customer is saved and listed immediately', async () => {
+  await withServer(async (base) => {
+    const suffix = String(Date.now()).slice(-8);
+    const customer = await call(base, '/auth/register', {
+      method: 'POST',
+      body: { name: 'عميل جديد', phone: `012${suffix}`, password: 'Customer1234' },
+    });
+    assert.equal(customer.status, 200, JSON.stringify(customer.body));
+
+    const before = await call(base, '/orders', { token: customer.body.token });
+    assert.equal(before.status, 200);
+    assert.deepEqual(before.body, []);
+
+    const created = await call(base, '/orders', {
+      method: 'POST',
+      token: customer.body.token,
+      body: {
+        shopId: 1,
+        customerName: 'عميل جديد',
+        customerPhone: `012${suffix}`,
+        address: 'شارع الجلاء، أشمون',
+        locationName: 'شارع الجلاء، أشمون',
+        customerLat: 30.3075,
+        customerLng: 30.9905,
+        items: [{ productId: 2, quantity: 1 }],
+      },
+    });
+    assert.equal(created.status, 200, JSON.stringify(created.body));
+    assert.ok(created.body.id > 0);
+    assert.equal(created.body.customerUserId, customer.body.user.id);
+
+    const after = await call(base, '/orders', { token: customer.body.token });
+    assert.equal(after.status, 200);
+    assert.equal(after.body.length, 1);
+    assert.equal(after.body[0].id, created.body.id);
+    assert.equal(after.body[0].customerUserId, customer.body.user.id);
+  });
+});

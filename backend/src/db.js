@@ -64,7 +64,7 @@ async function upsertAll(p) {
   }
   for (const o of store.orders) {
     await p.query(
-      'INSERT INTO orders (id,shop_id,customer_user_id,shop_name,shop_phone,type,delivery,customer_name,customer_phone,address,location_name,customer_lat,customer_lng,shop_lat,shop_lng,order_text,note,status,reject_reason,total,commission) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status),reject_reason=VALUES(reject_reason),total=VALUES(total),commission=VALUES(commission),note=VALUES(note),order_text=VALUES(order_text),location_name=VALUES(location_name),customer_lat=VALUES(customer_lat),customer_lng=VALUES(customer_lng),shop_lat=VALUES(shop_lat),shop_lng=VALUES(shop_lng)',
+      'INSERT INTO orders (id,shop_id,customer_user_id,shop_name,shop_phone,type,delivery,customer_name,customer_phone,address,location_name,customer_lat,customer_lng,shop_lat,shop_lng,order_text,note,status,reject_reason,total,commission) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE shop_id=VALUES(shop_id),customer_user_id=VALUES(customer_user_id),shop_name=VALUES(shop_name),shop_phone=VALUES(shop_phone),type=VALUES(type),delivery=VALUES(delivery),customer_name=VALUES(customer_name),customer_phone=VALUES(customer_phone),address=VALUES(address),status=VALUES(status),reject_reason=VALUES(reject_reason),total=VALUES(total),commission=VALUES(commission),note=VALUES(note),order_text=VALUES(order_text),location_name=VALUES(location_name),customer_lat=VALUES(customer_lat),customer_lng=VALUES(customer_lng),shop_lat=VALUES(shop_lat),shop_lng=VALUES(shop_lng)',
       [o.id, o.shopId, o.customerUserId || null, o.shopName || '', o.shopPhone || '', o.type || 'order', o.delivery ? 1 : 0,
        o.customerName, o.customerPhone, o.address || '', o.locationName || '', o.customerLat ?? null, o.customerLng ?? null, o.shopLat ?? null, o.shopLng ?? null, o.text || '', o.note || '', o.status,
        o.rejectReason || null, o.total ?? null, o.commission || 0]);
@@ -237,6 +237,40 @@ async function persistOrderStatus(orderId) {
   return run;
 }
 
+// حفظ طلب جديد بس (الطلب + منتجاته + إشعاره) بدل upsert لكل الجداول.
+// الحفظ الكامل كان بياخد أكتر من مهلة التطبيق فالعميل يشوف فشل/طلب وهمي.
+async function persistOrder(orderId) {
+  if (!enabled || !pool) return false;
+  const o = store.orders.find((x) => x.id === Number(orderId));
+  if (!o) return false;
+  const run = persistChain.then(async () => {
+    try {
+      await pool.query(
+        'INSERT INTO orders (id,shop_id,customer_user_id,shop_name,shop_phone,type,delivery,customer_name,customer_phone,address,location_name,customer_lat,customer_lng,shop_lat,shop_lng,order_text,note,status,reject_reason,total,commission) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE shop_id=VALUES(shop_id),customer_user_id=VALUES(customer_user_id),shop_name=VALUES(shop_name),shop_phone=VALUES(shop_phone),type=VALUES(type),delivery=VALUES(delivery),customer_name=VALUES(customer_name),customer_phone=VALUES(customer_phone),address=VALUES(address),location_name=VALUES(location_name),customer_lat=VALUES(customer_lat),customer_lng=VALUES(customer_lng),shop_lat=VALUES(shop_lat),shop_lng=VALUES(shop_lng),order_text=VALUES(order_text),note=VALUES(note),status=VALUES(status),reject_reason=VALUES(reject_reason),total=VALUES(total),commission=VALUES(commission)',
+        [o.id, o.shopId, o.customerUserId || null, o.shopName || '', o.shopPhone || '', o.type || 'order', o.delivery ? 1 : 0,
+         o.customerName, o.customerPhone, o.address || '', o.locationName || '', o.customerLat ?? null, o.customerLng ?? null,
+         o.shopLat ?? null, o.shopLng ?? null, o.text || '', o.note || '', o.status, o.rejectReason || null, o.total ?? null, o.commission || 0]);
+      await pool.query('DELETE FROM order_items WHERE order_id=?', [o.id]);
+      for (const item of o.items || []) {
+        await pool.query(
+          'INSERT INTO order_items (order_id,product_id,product_name,price,quantity,line_total,image_url) VALUES (?,?,?,?,?,?,?)',
+          [o.id, item.productId, item.name, item.price, item.quantity, item.lineTotal, item.imageUrl || null]);
+      }
+      for (const n of store.notifications.filter((x) => x.orderId === o.id)) {
+        await pool.query(
+          'INSERT INTO notifications (id,user_id,phone,shop_id,order_id,type,title,body,status,read_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE user_id=VALUES(user_id),phone=VALUES(phone),shop_id=VALUES(shop_id),order_id=VALUES(order_id),type=VALUES(type),title=VALUES(title),body=VALUES(body),status=VALUES(status),read_at=VALUES(read_at)',
+          [n.id, n.userId || null, n.phone || '', n.shopId || null, n.orderId || null, n.type, n.title, n.body, n.status || null, n.readAt ? new Date(n.readAt) : null]);
+      }
+      return true;
+    } catch (e) {
+      console.error('MySQL persistOrder failed:', e.message);
+      return false;
+    }
+  });
+  persistChain = run.catch(() => false);
+  return run;
+}
+
 async function persistNotifications() {
   if (!enabled || !pool) return false;
   try {
@@ -371,10 +405,23 @@ function middleware(req, res, next) {
         sent = true;
         const done = () => originalJson(body);
         if (res.statusCode < 400) {
-          const save = statusMatch ? Promise.all([persistOrderStatus(statusMatch[1]), persistNotifications()])
+          const createOrder = req.method === 'POST' && path === '/api/orders';
+          const save = statusMatch ? Promise.all([persistOrderStatus(statusMatch[1]), persistNotifications()]).then((r) => r.every(Boolean))
             : locationMatch ? persistOrderLocation(locationMatch[1])
+            : createOrder ? persistOrder(body && body.id)
             : persist();
-          save.then(done, done);
+          save.then((ok) => {
+            if (ok === false && enabled) {
+              // ما نقولش «اتحفظ» لو MySQL رفضت الحفظ.
+              res.statusCode = 503;
+              return originalJson({ error: 'السيرفر ما قدرش يحفظ الطلب، جرّب تاني' });
+            }
+            return done();
+          }, () => {
+            if (!enabled) return done();
+            res.statusCode = 503;
+            return originalJson({ error: 'السيرفر ما قدرش يحفظ الطلب، جرّب تاني' });
+          });
         } else {
           done();
         }
@@ -386,7 +433,7 @@ function middleware(req, res, next) {
 }
 
 module.exports = {
-  init, persist, persistOrderStatus, persistOrderLocation, persistNotifications, refresh, refreshOrders, refreshNotifications, middleware, CREATE_TABLES,
+  init, persist, persistOrder, persistOrderStatus, persistOrderLocation, persistNotifications, refresh, refreshOrders, refreshNotifications, middleware, CREATE_TABLES,
   get enabled() { return enabled; },
   _resetForTests() { pool = null; initPromise = null; enabled = false; persistChain = Promise.resolve(); },
 };
