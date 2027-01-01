@@ -73,7 +73,7 @@ class _State extends State<AdminScreen> {
           physics: const NeverScrollableScrollPhysics(),
           mainAxisSpacing: 13,
           crossAxisSpacing: 13,
-          childAspectRatio: MediaQuery.sizeOf(context).width < 360 ? 1.15 : 1.38,
+          childAspectRatio: MediaQuery.sizeOf(context).width < 360 ? 0.92 : 1.05,
           children: [
             _stat(Icons.receipt_long_outlined, 'طلبات التوصيل',
                 '${d['orders']}'),
@@ -93,7 +93,7 @@ class _State extends State<AdminScreen> {
   Widget _stat(IconData icon, String title, String value,
       {bool highlight = false}) {
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
         color: highlight ? kGreenDeep : Colors.white,
         borderRadius: BorderRadius.circular(24),
@@ -105,14 +105,14 @@ class _State extends State<AdminScreen> {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(icon,
-              size: 26, color: highlight ? kGoldSoft : kGreen),
+              size: 23, color: highlight ? kGoldSoft : kGreen),
           const SizedBox(height: 12),
           Text(
             value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 24,
+              fontSize: 22,
               fontWeight: FontWeight.w800,
               color: highlight ? Colors.white : kInk,
             ),
@@ -176,7 +176,8 @@ class _State extends State<AdminScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      ServiceTypePill(delivery: shop.delivery),
+                      Flexible(
+                          child: ServiceTypePill(delivery: shop.delivery)),
                     ],
                   ),
                 ),
@@ -257,7 +258,9 @@ class _State extends State<AdminScreen> {
                             ],
                           ),
                         ),
-                        StatusPill(status: o.status, delivery: o.delivery),
+                        Flexible(
+                            child: StatusPill(
+                                status: o.status, delivery: o.delivery)),
                       ],
                     ),
                     const SizedBox(height: 14),
@@ -276,20 +279,29 @@ class _State extends State<AdminScreen> {
                         Expanded(
                           child: Text(
                             '${o.customerName} • ${o.customerPhone}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                                 color: kMuted, fontSize: 13),
                           ),
                         ),
                         if (o.total != null)
-                          Text(money(o.total!),
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.w800)),
+                          Flexible(
+                            child: Text(money(o.total!),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.end,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w800)),
+                          ),
                       ],
                     ),
                     const SizedBox(height: 6),
                     Align(
                       alignment: Alignment.centerLeft,
                       child: Text('العمولة: ${money(o.commission)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                               color: kGreen,
                               fontWeight: FontWeight.w800,

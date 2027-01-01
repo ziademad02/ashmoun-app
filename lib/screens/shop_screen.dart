@@ -77,7 +77,9 @@ class _ShopScreenState extends State<ShopScreen> {
   Widget build(BuildContext context) {
     final shop = widget.shop;
     return Scaffold(
-      appBar: AppBar(title: Text(shop.name)),
+      appBar: AppBar(
+          title: Text(shop.name,
+              maxLines: 1, overflow: TextOverflow.ellipsis)),
       bottomNavigationBar:
           !_delivery || _count == 0 ? _actionBar() : _summaryBar(),
       body: ListView(
@@ -169,11 +171,15 @@ class _ShopScreenState extends State<ShopScreen> {
                 children: [
                   Text(
                     '$_count منتج في طلبك',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style:
                         const TextStyle(color: Colors.white70, fontSize: 13),
                   ),
                   const SizedBox(height: 2),
                   Text(money(_total),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                           color: Colors.white,
                           fontSize: 22,
@@ -186,7 +192,8 @@ class _ShopScreenState extends State<ShopScreen> {
               style: FilledButton.styleFrom(
                 backgroundColor: kGold,
                 foregroundColor: kInk,
-                minimumSize: const Size(148, 54),
+                minimumSize: const Size(126, 54),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
               ),
               child: const Text('عرض الطلب',
                   maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -225,6 +232,8 @@ class _ShopScreenState extends State<ShopScreen> {
                     style: Theme.of(context).textTheme.headlineMedium),
                 const SizedBox(height: 6),
                 Text(shop.description,
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(color: kMuted, height: 1.6)),
                 const SizedBox(height: 16),
                 Wrap(
@@ -345,7 +354,7 @@ class _ShopScreenState extends State<ShopScreen> {
               crossAxisCount: 2,
               mainAxisSpacing: 12,
               crossAxisSpacing: 12,
-              childAspectRatio: narrow ? 0.66 : 0.78,
+              childAspectRatio: narrow ? 0.60 : 0.70,
             ),
             itemBuilder: (context, i) => _productCard(_loaded[i]),
           );
@@ -423,10 +432,12 @@ class _ShopScreenState extends State<ShopScreen> {
                           qty > 0
                               ? money(p.price * qty)
                               : money(p.price),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                               color: kGreen,
                               fontWeight: FontWeight.w800,
-                              fontSize: 16),
+                              fontSize: 15.5),
                         ),
                       ),
                       if (!_delivery)
@@ -555,6 +566,8 @@ class _ShopScreenState extends State<ShopScreen> {
                           ),
                           const SizedBox(height: 5),
                           Text(r['comment'] ?? '',
+                              maxLines: 6,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                   color: kMuted, height: 1.55)),
                         ],

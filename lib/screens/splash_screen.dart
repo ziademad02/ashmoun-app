@@ -87,7 +87,7 @@ class _SplashScreenState extends State<SplashScreen> {
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Colors.white,
-                      fontSize: 46,
+                      fontSize: 42,
                       fontWeight: FontWeight.w800,
                       height: 1.22,
                     ),
@@ -100,7 +100,7 @@ class _SplashScreenState extends State<SplashScreen> {
                       color: kMint,
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      letterSpacing: 3.2,
+                      letterSpacing: 2.2,
                     ),
                   ),
                   const Spacer(flex: 2),

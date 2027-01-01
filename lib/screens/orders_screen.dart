@@ -117,6 +117,8 @@ class _State extends State<OrdersScreen> {
                           order.shopName.isEmpty
                               ? 'طلب توصيل'
                               : order.shopName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                         const SizedBox(height: 2),
@@ -127,7 +129,9 @@ class _State extends State<OrdersScreen> {
                       ],
                     ),
                   ),
-                  StatusPill(status: order.status, delivery: order.delivery),
+                  Flexible(
+                      child: StatusPill(
+                          status: order.status, delivery: order.delivery)),
                 ],
               ),
               const SizedBox(height: 14),
@@ -142,14 +146,22 @@ class _State extends State<OrdersScreen> {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    const Text('الإجمالي عند الاستلام',
-                        style: const TextStyle(color: kMuted)),
-                    const Spacer(),
-                    Text(money(order.total!),
-                        style: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            color: kGreen,
-                            fontSize: 17)),
+                    const Expanded(
+                      child: Text('الإجمالي عند الاستلام',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: kMuted)),
+                    ),
+                    Flexible(
+                      child: Text(money(order.total!),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.end,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: kGreen,
+                              fontSize: 17)),
+                    ),
                   ],
                 ),
               ],

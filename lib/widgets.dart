@@ -148,9 +148,13 @@ class RatingStars extends StatelessWidget {
           ),
         ),
         if (count > 0)
-          Text(' ($count)',
-              style: TextStyle(
-                  color: light ? Colors.white70 : kMuted, fontSize: 12.5)),
+          Flexible(
+            child: Text(' ($count)',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    color: light ? Colors.white70 : kMuted, fontSize: 12.5)),
+          ),
       ],
     );
   }
@@ -273,6 +277,7 @@ class SectionTitle extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
+            flex: 2,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -283,13 +288,20 @@ class SectionTitle extends StatelessWidget {
                 if (subtitle != null) ...[
                   const SizedBox(height: 3),
                   Text(subtitle!,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall),
                 ],
               ],
             ),
           ),
           if (trailing != null)
-            Flexible(child: Align(alignment: AlignmentDirectional.centerEnd, child: trailing!)),
+            Flexible(
+                child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 160),
+                        child: trailing!))),
         ],
       ),
     );
@@ -532,10 +544,10 @@ class QtyStepper extends StatelessWidget {
       return FilledButton.icon(
         onPressed: onAdd,
         icon: const Icon(Icons.add_rounded, size: 19),
-        label: Text(addLabel),
+        label: Text(addLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
         style: FilledButton.styleFrom(
-          minimumSize: const Size(104, 44),
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          minimumSize: const Size(92, 44),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
           textStyle:
               const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
           shape:
@@ -553,7 +565,7 @@ class QtyStepper extends StatelessWidget {
         children: [
           _btn(Icons.add_rounded, onAdd),
           SizedBox(
-            width: 32,
+            width: 28,
             child: Text(
               '$quantity',
               textAlign: TextAlign.center,
@@ -576,7 +588,7 @@ class QtyStepper extends StatelessWidget {
   Widget _btn(IconData icon, VoidCallback onTap) => IconButton(
         onPressed: onTap,
         icon: Icon(icon, color: Colors.white, size: 21),
-        constraints: const BoxConstraints(minWidth: 42, minHeight: 44),
+        constraints: const BoxConstraints(minWidth: 38, minHeight: 44),
         padding: EdgeInsets.zero,
       );
 }
@@ -979,7 +991,7 @@ class ShopListCard extends StatelessWidget {
         Icon(icon, size: 15, color: color),
         const SizedBox(width: 4),
         ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 150),
+          constraints: const BoxConstraints(maxWidth: 130),
           child: Text(text,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,

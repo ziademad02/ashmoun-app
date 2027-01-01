@@ -88,7 +88,8 @@ class _State extends State<OwnerScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      builder: (sheetContext) => Padding(
+      builder: (sheetContext) => SingleChildScrollView(
+        child: Padding(
         padding: EdgeInsets.fromLTRB(
             24, 24, 24, 24 + MediaQuery.of(sheetContext).viewInsets.bottom),
         child: Column(
@@ -125,6 +126,7 @@ class _State extends State<OwnerScreen> {
             ),
           ],
         ),
+        ),
       ),
     );
   }
@@ -142,7 +144,8 @@ class _State extends State<OwnerScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (sheetContext) => StatefulBuilder(
-        builder: (context, setSheet) => Padding(
+        builder: (context, setSheet) => SingleChildScrollView(
+          child: Padding(
           padding: EdgeInsets.fromLTRB(
               24, 24, 24, 24 + MediaQuery.of(context).viewInsets.bottom),
           child: Column(
@@ -172,7 +175,9 @@ class _State extends State<OwnerScreen> {
                     ? Icons.add_a_photo_outlined
                     : Icons.check_circle_outlined),
                 label: Text(
-                    imagePath == null ? 'اختيار صورة' : 'تم اختيار الصورة'),
+                    imagePath == null ? 'اختيار صورة' : 'تم اختيار الصورة',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis),
               ),
               const SizedBox(height: 13),
               TextField(
@@ -203,9 +208,11 @@ class _State extends State<OwnerScreen> {
                   if (sheetContext.mounted) Navigator.pop(sheetContext);
                   if (mounted) setState(_reload);
                 },
-                child: Text('حفظ $itemLabel'),
+                child: Text('حفظ $itemLabel',
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
               ),
             ],
+          ),
           ),
         ),
       ),
@@ -215,13 +222,17 @@ class _State extends State<OwnerScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('صفحة صاحب المحل')),
+      appBar: AppBar(
+          title: const Text('صفحة صاحب المحل',
+              maxLines: 1, overflow: TextOverflow.ellipsis)),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _addProduct,
         backgroundColor: kGreen,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add_rounded),
         label: Text(_delivery ? 'منتج جديد' : 'خدمة جديدة',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontWeight: FontWeight.w800)),
       ),
       body: RefreshIndicator(
@@ -431,10 +442,13 @@ class _State extends State<OwnerScreen> {
               Expanded(
                 child: Text(
                   'طلب رقم ${o.id}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
-              StatusPill(status: o.status, delivery: o.delivery),
+              Flexible(
+                  child: StatusPill(status: o.status, delivery: o.delivery)),
             ],
           ),
           const SizedBox(height: 15),
@@ -449,8 +463,14 @@ class _State extends State<OwnerScreen> {
                     Expanded(
                         child: Text('${item.name} ×${item.quantity}',
                             maxLines: 2, overflow: TextOverflow.ellipsis)),
-                    Text(money(item.lineTotal),
-                        style: const TextStyle(color: kMuted)),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 84),
+                      child: Text(money(item.lineTotal),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.end,
+                          style: const TextStyle(color: kMuted)),
+                    ),
                   ],
                 ),
               )
@@ -489,6 +509,8 @@ class _State extends State<OwnerScreen> {
           if (o.total != null) ...[
             const SizedBox(height: 11),
             Text('الإجمالي: ${money(o.total!)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                     fontWeight: FontWeight.w800, color: kGreen)),
           ],
@@ -622,9 +644,15 @@ class _State extends State<OwnerScreen> {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w700)),
                     ),
-                    Text(money(p.price),
-                        style: const TextStyle(
-                            color: kGreen, fontWeight: FontWeight.w800)),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 84),
+                      child: Text(money(p.price),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.end,
+                          style: const TextStyle(
+                              color: kGreen, fontWeight: FontWeight.w800)),
+                    ),
                   ],
                 ),
               ),

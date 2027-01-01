@@ -113,7 +113,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                      fontSize: 25,
+                      fontSize: 23,
                       fontWeight: FontWeight.w800,
                       color: kInk)),
               const SizedBox(height: 2),
@@ -192,7 +192,7 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -215,7 +215,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                           color: Colors.white,
-                          fontSize: 21,
+                          fontSize: 20,
                           fontWeight: FontWeight.w800)),
                   const SizedBox(height: 5),
                   const Text('من محلات التوصيل المشاركة في أشمون',
@@ -244,7 +244,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           SizedBox(
-            width: MediaQuery.sizeOf(context).width < 360 ? 82 : 118,
+            width: MediaQuery.sizeOf(context).width < 360 ? 72 : 110,
             height: 148,
             child: Image.network(
               'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=500&q=70',
@@ -287,7 +287,7 @@ class _HomeScreenState extends State<HomeScreen> {
             crossAxisCount: MediaQuery.sizeOf(context).width < 340 ? 3 : 4,
             mainAxisSpacing: 12,
             crossAxisSpacing: 12,
-            childAspectRatio: 0.68,
+            childAspectRatio: 0.56,
           ),
           itemBuilder: (context, i) {
             final item = items[i];
@@ -307,7 +307,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     border: Border.all(color: selected ? kGreen : kMint),
                   ),
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+                      const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -318,7 +318,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             icon: item.id == null
                                 ? Icons.grid_view_rounded
                                 : categoryIcon(item.icon),
-                            size: 52,
+                            size: 46,
                             radius: 16,
                           ),
                           Positioned(
@@ -343,7 +343,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 6),
                       Text(
                         item.name,
                         textAlign: TextAlign.center,

@@ -39,6 +39,8 @@ class _ShopsScreenState extends State<ShopsScreen> {
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
         children: [
           Text('المتاجر في أشمون',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.headlineMedium),
           const SizedBox(height: 4),
           const Text(

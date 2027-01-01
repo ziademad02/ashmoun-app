@@ -135,7 +135,9 @@ class _State extends State<WriteOrderScreen> {
     final shop = widget.shop;
     if (!_delivery) {
       return Scaffold(
-        appBar: AppBar(title: Text(shop.name)),
+        appBar: AppBar(
+            title: Text(shop.name,
+                maxLines: 1, overflow: TextOverflow.ellipsis)),
         body: ListView(
           padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
           children: [
@@ -295,6 +297,8 @@ class _State extends State<WriteOrderScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(shop.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                         color: Colors.white,
                         fontSize: 18,
@@ -302,6 +306,8 @@ class _State extends State<WriteOrderScreen> {
                 const SizedBox(height: 4),
                 Text(
                   'طلب توصيل${shop.etaMinutes == null ? '' : ' • ${shop.etaMinutes} دقيقة تقريبًا'}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.white70, height: 1.5),
                 ),
               ],
@@ -341,17 +347,27 @@ class _State extends State<WriteOrderScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(e.product.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                             style:
                                 const TextStyle(fontWeight: FontWeight.w800)),
                         const SizedBox(height: 3),
                         Text('${money(e.product.price)} × ${e.quantity}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                                 color: kMuted, fontSize: 13)),
                       ],
                     ),
                   ),
-                  Text(money(e.product.price * e.quantity),
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 84),
+                    child: Text(money(e.product.price * e.quantity),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end,
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                  ),
                 ],
               ),
             ),
@@ -365,14 +381,21 @@ class _State extends State<WriteOrderScreen> {
             children: [
               const Expanded(
                 child: Text('الإجمالي',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style:
                         TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
               ),
-              Text(money(_total + fee),
-                  style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      color: kGreen)),
+              Flexible(
+                child: Text(money(_total + fee),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.w800,
+                        color: kGreen)),
+              ),
             ],
           ),
           const SizedBox(height: 14),
@@ -390,6 +413,8 @@ class _State extends State<WriteOrderScreen> {
                 Expanded(
                   child: Text(
                     'طريقة الدفع: نقدًا عند الاستلام',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
@@ -406,8 +431,17 @@ class _State extends State<WriteOrderScreen> {
   Widget _totalRow(String label, String value) {
     return Row(
       children: [
-        Expanded(child: Text(label, style: const TextStyle(color: kMuted))),
-        Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
+        Expanded(
+            child: Text(label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: kMuted))),
+        Flexible(
+            child: Text(value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.end,
+                style: const TextStyle(fontWeight: FontWeight.w600))),
       ],
     );
   }

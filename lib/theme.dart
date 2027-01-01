@@ -75,6 +75,7 @@ ThemeData appTheme() => ThemeData(
           foregroundColor: Colors.white,
           elevation: 0,
           minimumSize: const Size.fromHeight(56),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           textStyle:
               const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
           shape:
@@ -86,6 +87,7 @@ ThemeData appTheme() => ThemeData(
           foregroundColor: kGreenDark,
           backgroundColor: Colors.white,
           minimumSize: const Size.fromHeight(56),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           side: const BorderSide(color: kLine, width: 1.2),
           textStyle:
               const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),

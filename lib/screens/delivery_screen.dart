@@ -149,7 +149,7 @@ class _State extends State<DeliveryScreen> {
                   ],
                 ),
               ),
-              StatusPill(status: o.status, delivery: true),
+              Flexible(child: StatusPill(status: o.status, delivery: true)),
             ],
           ),
           const SizedBox(height: 15),
@@ -169,14 +169,22 @@ class _State extends State<DeliveryScreen> {
             const SizedBox(height: 13),
             Row(
               children: [
-                const Text('يُحصّل من العميل',
-                    style: TextStyle(color: kMuted)),
-                const Spacer(),
-                Text(money(o.total!),
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: kGreen,
-                        fontSize: 18)),
+                const Expanded(
+                  child: Text('يُحصّل من العميل',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: kMuted)),
+                ),
+                Flexible(
+                  child: Text(money(o.total!),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: kGreen,
+                          fontSize: 18)),
+                ),
               ],
             ),
           ],

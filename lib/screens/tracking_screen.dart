@@ -183,12 +183,17 @@ class _State extends State<TrackingScreen> {
             ),
             const SizedBox(height: 22),
             const Text('تم استلام طلبك!',
-                style: const TextStyle(
-                    fontSize: 26, fontWeight: FontWeight.w800)),
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 25, fontWeight: FontWeight.w800)),
             const SizedBox(height: 8),
             Text(
               'تم قبول طلبك من $shopName بنجاح',
               textAlign: TextAlign.center,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: kMuted, height: 1.6),
             ),
             const SizedBox(height: 20),
@@ -241,6 +246,8 @@ class _State extends State<TrackingScreen> {
             Text(
               onWay ? 'طلبك في الطريق إليك' : 'المحل يجهز طلبك الآن',
               textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style:
                   const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
             ),
@@ -275,14 +282,21 @@ class _State extends State<TrackingScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text('سائق التوصيل',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(fontWeight: FontWeight.w800)),
                           SizedBox(height: 3),
                           Text('في الطريق إلى عنوانك في أشمون',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(color: kMuted, fontSize: 13)),
                         ],
                       ),
                     ),
-                    Pill(text: '5 دقائق', icon: Icons.schedule_rounded),
+                    Flexible(
+                        child: Pill(
+                            text: '5 دقائق',
+                            icon: Icons.schedule_rounded)),
                   ],
                 ),
               ),
@@ -348,7 +362,10 @@ class _State extends State<TrackingScreen> {
       ),
       child: Column(
         children: [
-          Text(label, style: const TextStyle(color: kMuted, fontSize: 12.5)),
+          Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: kMuted, fontSize: 12.5)),
           const SizedBox(height: 5),
           Text(value,
               maxLines: 2,
@@ -382,8 +399,11 @@ class _State extends State<TrackingScreen> {
           ),
           const SizedBox(height: 18),
           const Text('تم التوصيل بنجاح!',
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style:
-                  const TextStyle(fontSize: 25, fontWeight: FontWeight.w800)),
+                  TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
           Text('بالهنا والشفا، نتمنى تعجبك تجربتك مع $shopName',
               textAlign: TextAlign.center,
@@ -457,7 +477,8 @@ class _State extends State<TrackingScreen> {
                     }
                     if (mounted) setState(() => _rated = true);
                   },
-            child: Text(_rated ? 'تم إرسال التقييم، شكرًا ليك' : 'إرسال التقييم'),
+            child: Text(_rated ? 'تم إرسال التقييم، شكرًا ليك' : 'إرسال التقييم',
+                maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
         ],
       ),
@@ -466,7 +487,7 @@ class _State extends State<TrackingScreen> {
 
   Widget _timeline() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 22),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 20),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
@@ -481,8 +502,8 @@ class _State extends State<TrackingScreen> {
               child: Column(
                 children: [
                   Container(
-                    width: 48,
-                    height: 48,
+                    width: 42,
+                    height: 42,
                     decoration: BoxDecoration(
                       color: i <= _stepIndex ? kGreen : kGreenSoft,
                       shape: BoxShape.circle,
@@ -490,15 +511,17 @@ class _State extends State<TrackingScreen> {
                     child: Icon(
                       _steps[i].$3,
                       color: i <= _stepIndex ? Colors.white : kMuted,
-                      size: 23,
+                      size: 21,
                     ),
                   ),
                   const SizedBox(height: 9),
                   Text(
                     _steps[i].$2,
                     textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 11.5,
+                      fontSize: 11,
                       height: 1.35,
                       fontWeight:
                           i == _stepIndex ? FontWeight.w800 : FontWeight.w500,
@@ -510,9 +533,9 @@ class _State extends State<TrackingScreen> {
             ),
             if (i < _steps.length - 1)
               Container(
-                width: 16,
+                width: 8,
                 height: 3,
-                margin: const EdgeInsets.only(top: 23),
+                margin: const EdgeInsets.only(top: 20),
                 decoration: BoxDecoration(
                   color: i < _stepIndex ? kGreen : kLine,
                   borderRadius: BorderRadius.circular(999),
@@ -543,7 +566,8 @@ class _State extends State<TrackingScreen> {
                     style: const TextStyle(
                         fontWeight: FontWeight.w800, fontSize: 16.5)),
               ),
-              StatusPill(status: o.status, delivery: o.delivery),
+              Flexible(
+                  child: StatusPill(status: o.status, delivery: o.delivery)),
             ],
           ),
           const SizedBox(height: 14),
@@ -570,14 +594,22 @@ class _State extends State<TrackingScreen> {
             const SizedBox(height: 12),
             Row(
               children: [
-                const Text('الإجمالي عند الاستلام',
-                    style: const TextStyle(color: kMuted)),
-                const Spacer(),
-                Text(money(o.total!),
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: kGreen,
-                        fontSize: 18)),
+                const Expanded(
+                  child: Text('الإجمالي عند الاستلام',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: kMuted)),
+                ),
+                Flexible(
+                  child: Text(money(o.total!),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: kGreen,
+                          fontSize: 18)),
+                ),
               ],
             ),
           ],

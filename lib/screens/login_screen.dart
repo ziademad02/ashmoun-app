@@ -168,7 +168,7 @@ class _LoginScreenState extends State<LoginScreen> {
               'أشمون في جيبك',
               textAlign: TextAlign.center,
               style: TextStyle(
-                  fontSize: 34,
+                  fontSize: 32,
                   fontWeight: FontWeight.w800,
                   color: kGreenDeep,
                   height: 1.25),
@@ -304,6 +304,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   registerMode
                       ? 'عندي حساب، تسجيل الدخول'
                       : 'ليس لديك حساب؟ إنشاء حساب عميل جديد',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
                   style: const TextStyle(
                       fontWeight: FontWeight.w700, color: kGreenDark)),
             ),

@@ -164,7 +164,7 @@ class _CartScreenState extends State<CartScreen> {
                 ShopThumb(
                   imageUrl: _items[i].product.imageUrl,
                   icon: Icons.shopping_bag_outlined,
-                  size: 62,
+                  size: 54,
                   radius: 16,
                 ),
                 const SizedBox(width: 13),
@@ -198,11 +198,19 @@ class _CartScreenState extends State<CartScreen> {
                       icon: const Icon(Icons.delete_outline_rounded,
                           color: kRed, size: 21),
                       tooltip: 'حذف',
+                      constraints:
+                          const BoxConstraints(minWidth: 38, minHeight: 38),
+                      padding: EdgeInsets.zero,
                     ),
-                    Text(
-                      money(_items[i].product.price * _items[i].quantity),
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w800, color: kGreen),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 76),
+                      child: Text(
+                        money(_items[i].product.price * _items[i].quantity),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w800, color: kGreen),
+                      ),
                     ),
                   ],
                 ),
@@ -227,7 +235,7 @@ class _CartScreenState extends State<CartScreen> {
           Icon(icon, color: selected ? kGreen : kMuted, size: 26),
           const SizedBox(height: 8),
           Text(label,
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: TextStyle(
@@ -262,14 +270,21 @@ class _CartScreenState extends State<CartScreen> {
             children: [
               const Expanded(
                 child: Text('الإجمالي',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style:
                         TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
               ),
-              Text(money(_subtotal + fee),
-                  style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      color: kGreen)),
+              Flexible(
+                child: Text(money(_subtotal + fee),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.w800,
+                        color: kGreen)),
+              ),
             ],
           ),
         ],
@@ -280,8 +295,17 @@ class _CartScreenState extends State<CartScreen> {
   Widget _row(String label, String value) {
     return Row(
       children: [
-        Expanded(child: Text(label, style: const TextStyle(color: kMuted))),
-        Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
+        Expanded(
+            child: Text(label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: kMuted))),
+        Flexible(
+            child: Text(value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.end,
+                style: const TextStyle(fontWeight: FontWeight.w600))),
       ],
     );
   }

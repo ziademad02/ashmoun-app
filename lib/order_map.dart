@@ -146,7 +146,7 @@ class OrderMap extends StatelessWidget {
 
   Widget _legend(IconData icon, Color color, String text) {
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 260),
+      constraints: const BoxConstraints(maxWidth: 220),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
