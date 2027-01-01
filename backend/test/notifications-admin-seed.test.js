@@ -43,6 +43,7 @@ test('admin creates real shop owner product; notifications flow owner and custom
         description: 'محل حقيقي من لوحة الإدارة',
         etaMinutes: 25,
         deliveryFee: 12,
+        openingTime: '00:00', closingTime: '00:00',
         owner: {
           name: 'صاحب محل اختبار',
           phone: ownerPhone,
@@ -84,7 +85,7 @@ test('admin creates real shop owner product; notifications flow owner and custom
         shopId: created.body.shop.id,
         customerName: 'عميل إشعارات',
         customerPhone,
-        address: 'أشمون',
+        address: 'أشمون', customerLat: 30.302, customerLng: 30.985,
         items: [{ productId: product.body.id, quantity: 2 }],
       },
     });
@@ -103,12 +104,21 @@ test('admin creates real shop owner product; notifications flow owner and custom
       (n) => n.type === 'new_order' && n.orderId === order.body.id,
     ));
 
-    const accepted = await call(base, `/orders/${order.body.id}/status`, {
-      method: 'PATCH',
-      token: owner.body.token,
-      body: { status: 'accepted', total: order.body.total },
+    const driverCreated = await call(base, '/admin/delivery', {
+      method: 'POST', token: admin.body.token,
+      body: { name: 'دليفري إشعارات', phone: `015${suffix}`, password: 'Driver1234' },
     });
-    assert.equal(accepted.status, 200);
+    assert.equal(driverCreated.status, 200, JSON.stringify(driverCreated.body));
+    const driver = await call(base, '/auth/login', {
+      method: 'POST',
+      body: { phone: `015${suffix}`, password: 'Driver1234', role: 'delivery' },
+    });
+    assert.equal(driver.status, 200);
+    const accepted = await call(base, `/delivery/orders/${order.body.id}/accept`, {
+      method: 'POST', token: driver.body.token, body: {},
+    });
+    assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+    assert.equal(accepted.body.status, 'accepted');
 
     const customerNotifications = await call(base, '/notifications', {
       token: customer.body.token,

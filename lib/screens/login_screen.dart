@@ -340,60 +340,69 @@ class _LoginScreenState extends State<LoginScreen> {
     const roles = [
       ('user', 'عميل عادي', Icons.person_outline_rounded),
       ('owner', 'صاحب محل', Icons.storefront_outlined),
+      ('delivery', 'دليفري', Icons.delivery_dining_outlined),
       ('admin', 'إدارة', Icons.admin_panel_settings_outlined),
     ];
-    return Row(
-      children: [
-        for (final (value, label, icon) in roles) ...[
-          Expanded(
-            child: Material(
-              color: role == value && !registerMode ? kGreen : Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(18),
-                onTap: busy
-                    ? null
-                    : () => setState(() {
-                          role = value;
-                          registerMode = false;
-                          error = null;
-                        }),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
-                  decoration: BoxDecoration(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = (constraints.maxWidth - 10) / 2;
+        return Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final (value, label, icon) in roles)
+              SizedBox(
+                width: width,
+                child: Material(
+                  color: role == value && !registerMode ? kGreen : Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                  child: InkWell(
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                        color: role == value && !registerMode ? kGreen : kLine),
-                  ),
-                  child: Column(
-                    children: [
-                      Icon(icon,
-                          size: 21,
-                          color: role == value && !registerMode
-                              ? Colors.white
-                              : kGreen),
-                      const SizedBox(height: 4),
-                      Text(label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w800,
+                    onTap: busy
+                        ? null
+                        : () => setState(() {
+                              role = value;
+                              registerMode = false;
+                              error = null;
+                            }),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                            color: role == value && !registerMode ? kGreen : kLine),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(icon,
+                              size: 20,
                               color: role == value && !registerMode
                                   ? Colors.white
-                                  : kInk)),
-                    ],
+                                  : kGreen),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: role == value && !registerMode
+                                        ? Colors.white
+                                        : kInk)),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
-          if (value != 'admin') const SizedBox(width: 10),
-        ],
-      ],
+          ],
+        );
+      },
     );
   }
-
 }
 
 class _EgyptFlag extends StatelessWidget {

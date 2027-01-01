@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import '../geofence.dart';
 import '../location_service.dart';
 import '../models.dart';
 import '../theme.dart';
@@ -28,6 +29,7 @@ class _State extends State<LocationPickerScreen> {
   String? _placeName;
   bool _resolving = false;
   double? _accuracy;
+  String? get _error => ashmounLocationError(_picked.latitude, _picked.longitude);
 
   @override
   void initState() {
@@ -108,6 +110,17 @@ class _State extends State<LocationPickerScreen> {
                           borderStrokeWidth: 1.5,
                         ),
                       ]),
+                    PolygonLayer(polygons: [
+                      Polygon(
+                        points: [
+                          for (final point in ashmounBoundary)
+                            LatLng(point.$1, point.$2),
+                        ],
+                        color: kGreen.withValues(alpha: 0.08),
+                        borderColor: kGreen,
+                        borderStrokeWidth: 2,
+                      ),
+                    ]),
                     MarkerLayer(markers: [
                       Marker(
                         point: _picked,
@@ -149,7 +162,7 @@ class _State extends State<LocationPickerScreen> {
                         SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'اضغط على مكان بيتك على الخريطة، وتقدر تحرك الخريطة وتكبرها.',
+                            'اضغط على مكان بيتك داخل حدود أشمون الخضرا، والعنوان هيتملى لوحده.',
                             maxLines: 3,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(height: 1.5),
@@ -183,20 +196,30 @@ class _State extends State<LocationPickerScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    _resolving
-                        ? 'بنجيب اسم المكان من الخريطة...'
-                        : 'الموقع المختار: ${_placeName ?? 'الموقع المحدد في أشمون'}${_accuracy == null ? '' : ' (دقة ±${_accuracy!.round()} متر)'}',
+                    _error ??
+                        (_resolving
+                            ? 'بنجيب اسم المكان من الخريطة...'
+                            : 'العنوان: ${_placeName ?? 'أشمون'}${_accuracy == null ? '' : ' (دقة ±${_accuracy!.round()} متر)'}'),
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: kMuted, fontSize: 13),
+                    style: TextStyle(color: _error == null ? kMuted : kRed, fontSize: 13, fontWeight: _error == null ? FontWeight.w500 : FontWeight.w800),
                   ),
                   const SizedBox(height: 12),
                   FilledButton.icon(
-                    onPressed: () => Navigator.pop(context,
-                        (point: _picked, placeName: _placeName, accuracy: _accuracy)),
+                    onPressed: _error != null
+                        ? null
+                        : () async {
+                            var name = _placeName;
+                            if (name == null || _resolving) {
+                              name = await LocationService.resolvePlaceName(_picked);
+                            }
+                            if (!context.mounted) return;
+                            Navigator.pop(context,
+                                (point: _picked, placeName: name, accuracy: _accuracy));
+                          },
                     icon: const Icon(Icons.check_rounded),
-                    label: const Text('تأكيد الموقع ده',
+                    label: Text(_error == null ? 'تأكيد الموقع ده' : 'الموقع برّه أشمون',
                         maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
                 ],

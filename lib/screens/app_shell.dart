@@ -54,6 +54,29 @@ class _State extends State<AppShell> {
           label: 'حسابي',
         ),
       ];
+    } else if (user.isDelivery) {
+      pages = [
+        const DeliveryScreen(),
+        const HomeScreen(),
+        AccountScreen(user: user),
+      ];
+      destinations = const [
+        NavigationDestination(
+          icon: Icon(Icons.delivery_dining_outlined),
+          selectedIcon: Icon(Icons.delivery_dining_rounded),
+          label: 'طلباتي',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.home_outlined),
+          selectedIcon: Icon(Icons.home_rounded),
+          label: 'الرئيسية',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.person_outline_rounded),
+          selectedIcon: Icon(Icons.person_rounded),
+          label: 'حسابي',
+        ),
+      ];
     } else if (user.isAdmin) {
       pages = [
         const AdminScreen(),
@@ -170,6 +193,7 @@ class AccountScreen extends StatelessWidget {
     final roleIcon = switch (user.role) {
       'admin' => Icons.admin_panel_settings_outlined,
       'owner' => Icons.storefront_outlined,
+      'delivery' => Icons.delivery_dining_outlined,
       _ => Icons.person_outline_rounded,
     };
     return ListView(
@@ -276,10 +300,18 @@ class AccountScreen extends StatelessWidget {
             context,
             icon: Icons.delivery_dining_outlined,
             title: 'التوصيل',
-            subtitle: 'طلبات التوصيل المقبولة ومشاركة الموقع',
+            subtitle: 'متابعة طلبات الدليفري وحالاتها',
             onTap: () => _push(context, const DeliveryScreen()),
           ),
         ],
+        if (user.isDelivery)
+          _entry(
+            context,
+            icon: Icons.delivery_dining_outlined,
+            title: 'طلبات التوصيل وأرباحي',
+            subtitle: 'الطلبات المتاحة واللي معاك وأرباحك',
+            onTap: () => _push(context, const DeliveryScreen()),
+          ),
         if (user.isUser)
           _entry(
             context,

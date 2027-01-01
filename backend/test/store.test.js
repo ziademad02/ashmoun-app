@@ -3,19 +3,28 @@ const assert = require('node:assert');
 const store = require('../src/store');
 const { commissionFor } = require('../src/commission');
 const auth = require('../src/auth');
+// الاختبارات ما تعتمدش على ساعة التشغيل: محلات الطلب مفتوحة 24 ساعة هنا،
+// ومواعيد الفتح/القفل لها اختبارات مخصوصة في delivery-hours.test.js.
+for (const id of [1, 2, 5]) {
+  const shop = store.shops.find((x) => x.id === id);
+  shop.openingTime = '00:00'; shop.closingTime = '00:00'; shop.manualOpen = true;
+}
+const inside = { customerLat: 30.302, customerLng: 30.985 };
+const driver = { id: 9001, name: 'دليفري اختبار', phone: '01090000001', role: 'delivery', isAvailable: true };
 
 test('commission', () => assert.equal(commissionFor(200, 10), 20));
 
 test('order flow + commission (text only, backward compatible)', () => {
   const o = store.createOrder(
-    { shopId: 1, customerName: 'زياد', customerPhone: '0100', text: 'سكر وشاي' },
+    { shopId: 1, customerName: 'زياد', customerPhone: '0100', ...inside, text: 'سكر وشاي' },
     10,
   );
   assert.equal(o.status, 'pending');
   assert.deepEqual(o.items, []);
-  store.setOrderStatus(o.id, 'accepted', 200, 10);
+  store.claimOrder(o.id, driver);
+  store.setOrderStatus(o.id, 'preparing', 200, 10, null, { actorRole: 'delivery', actorId: driver.id });
   assert.equal(o.commission, 20);
-  store.setOrderStatus(o.id, 'out_for_delivery');
+  store.advanceDeliveryOrder(o.id, driver, 'pickup');
   assert.equal(o.status, 'out_for_delivery');
 });
 
@@ -24,7 +33,7 @@ test('tap-to-order: items total computed from product prices', () => {
     {
       shopId: 1,
       customerName: 'زياد',
-      customerPhone: '0100',
+      customerPhone: '0100', ...inside,
       address: 'أشمون',
       items: [
         { productId: 1, quantity: 2 }, // سكر 35 ×2 = 70
@@ -48,7 +57,7 @@ test('duplicate items merge, bad quantities ignored', () => {
     {
       shopId: 1,
       customerName: 'أ',
-      customerPhone: '0100',
+      customerPhone: '0100', ...inside,
       items: [
         { productId: 1, quantity: 1 },
         { productId: 1, quantity: 2 },
@@ -67,7 +76,7 @@ test('product from another shop is rejected', () => {
     store.createOrder({
       shopId: 1,
       customerName: 'أ',
-      customerPhone: '0100',
+      customerPhone: '0100', ...inside,
       items: [{ productId: 7, quantity: 1 }], // منتج الصيدلية
     }),
   );
@@ -75,12 +84,12 @@ test('product from another shop is rejected', () => {
 
 test('empty order is rejected, note-only order works', () => {
   assert.throws(() =>
-    store.createOrder({ shopId: 1, customerName: 'أ', customerPhone: '0100', items: [] }),
+    store.createOrder({ shopId: 1, customerName: 'أ', customerPhone: '0100', ...inside, items: [] }),
   );
   const o = store.createOrder({
     shopId: 1,
     customerName: 'أ',
-    customerPhone: '0100',
+    customerPhone: '0100', ...inside,
     note: 'عايز عيش بلدي لو موجود',
   });
   assert.equal(o.total, null);
@@ -98,7 +107,7 @@ test('call flow: order carries shop name + phone for اتصل بالمحل', () 
   const o = store.createOrder({
     shopId: 1,
     customerName: 'زياد',
-    customerPhone: '0100',
+    customerPhone: '0100', ...inside,
     note: 'هكلمك أقولك عايز إيه',
   });
   assert.equal(o.shopName, 'سوبر ماركت النور');
@@ -106,14 +115,16 @@ test('call flow: order carries shop name + phone for اتصل بالمحل', () 
   assert.equal(o.rejectReason, null);
 });
 
-test('accept needs a price, then commission is computed from it', () => {
+test('pickup needs a price, then commission is computed from it', () => {
   const o = store.createOrder(
-    { shopId: 1, customerName: 'أ', customerPhone: '0100', note: 'طلب بالمكالمة' },
+    { shopId: 1, customerName: 'أ', customerPhone: '0100', ...inside, note: 'طلب بالمكالمة' },
     10,
   );
-  assert.throws(() => store.setOrderStatus(o.id, 'accepted', null, 10));
-  assert.throws(() => store.setOrderStatus(o.id, 'accepted', 0, 10));
-  store.setOrderStatus(o.id, 'accepted', 300, 10);
+  store.claimOrder(o.id, driver);
+  store.advanceDeliveryOrder(o.id, driver, 'arrived');
+  assert.throws(() => store.advanceDeliveryOrder(o.id, driver, 'pickup'), /سعر/);
+  assert.throws(() => store.advanceDeliveryOrder(o.id, driver, 'pickup', 0), /سعر/);
+  store.advanceDeliveryOrder(o.id, driver, 'pickup', 300, 10);
   assert.equal(o.total, 300);
   assert.equal(o.commission, 30);
 });
@@ -123,7 +134,7 @@ test('not_available rejection closes order with zero commission', () => {
     {
       shopId: 1,
       customerName: 'أ',
-      customerPhone: '0100',
+      customerPhone: '0100', ...inside,
       items: [{ productId: 1, quantity: 2 }],
     },
     10,
@@ -143,7 +154,7 @@ test('bad reject reason is rejected, plain reject defaults to other', () => {
   const o = store.createOrder({
     shopId: 2,
     customerName: 'أ',
-    customerPhone: '0100',
+    customerPhone: '0100', ...inside,
     note: 'دواء',
   });
   assert.throws(() => store.setOrderStatus(o.id, 'rejected', null, 10, 'nope'));
@@ -194,7 +205,7 @@ test('listing shop: no order, no booking, no tracking', () => {
 
 test('delivery order carries delivery flag and rejects non-delivery status', () => {
   const o = store.createOrder({
-    shopId: 5, customerName: 'أ', customerPhone: '0100',
+    shopId: 5, customerName: 'أ', customerPhone: '0100', ...inside,
     address: 'أشمون',
     items: [{ productId: 9, quantity: 1 }],
   }, 10);
@@ -251,8 +262,10 @@ test('new order carries shop/customer coords and full delivery flow to delivered
   }, 10);
   assert.equal(o.customerLat, 30.31);
   assert.ok(o.shopLat && o.shopLng);
-  for (const status of ['accepted', 'preparing', 'out_for_delivery', 'delivered']) {
-    store.setOrderStatus(o.id, status, status === 'accepted' ? o.total : null, 10);
+  store.claimOrder(o.id, driver);
+  assert.equal(o.status, 'accepted');
+  for (const [action, status] of [['arrived', 'preparing'], ['pickup', 'out_for_delivery'], ['delivered', 'delivered']]) {
+    store.advanceDeliveryOrder(o.id, driver, action);
     assert.equal(o.status, status);
   }
   assert.throws(() => store.setOrderStatus(o.id, 'pending'), /اتسلم/);

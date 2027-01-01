@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 import '../location_service.dart';
 import '../api_service.dart';
+import '../geofence.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -40,6 +41,8 @@ class _State extends State<WriteOrderScreen> {
   bool resolvingPlace = false;
   double? locationAccuracy;
   String? _autoAddress;
+  bool _addressEdited = false;
+  String? _locationError;
 
   bool get _delivery => widget.shop.delivery;
 
@@ -73,6 +76,13 @@ class _State extends State<WriteOrderScreen> {
     }
     note.text = widget.initialNote;
     address.text = widget.initialAddress;
+    address.addListener(() {
+      if (address.text != _autoAddress) _addressEdited = true;
+    });
+    // العنوان يتملى لوحده من GPS أول ما الشاشة تفتح، والعميل يقدر يعدله.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && customerLat == null) _locateGps(auto: true);
+    });
   }
 
   @override
@@ -98,15 +108,27 @@ class _State extends State<WriteOrderScreen> {
       _msg('اختر منتجًا أو اكتب طلبك في الملحوظة');
       return;
     }
+    if (!widget.shop.isOpen) {
+      _msg('المحل قافل دلوقتي، مواعيده ${widget.shop.hoursLabel}');
+      return;
+    }
+    final locationError = ashmounLocationError(customerLat, customerLng);
+    if (locationError != null) {
+      setState(() => _locationError = locationError);
+      _msg(locationError);
+      return;
+    }
+    if (address.text.trim().isEmpty) {
+      _msg('اكتب عنوان التوصيل أو حدد موقعك عشان يتملى لوحده');
+      return;
+    }
     setState(() => busy = true);
     try {
       final order = await Api.createOrder({
         'shopId': widget.shop.id,
         'customerName': name.text.trim(),
         'customerPhone': phone.text.trim(),
-        'address': address.text.trim().isEmpty
-            ? (locationName ?? '')
-            : address.text.trim(),
+        'address': address.text.trim(),
         if (locationName != null) 'locationName': locationName,
         if (customerLat != null) 'customerLat': customerLat,
         if (customerLng != null) 'customerLng': customerLng,
@@ -138,17 +160,21 @@ class _State extends State<WriteOrderScreen> {
       customerLat = point.latitude;
       customerLng = point.longitude;
       locationAccuracy = accuracy;
+      _locationError = ashmounLocationError(point.latitude, point.longitude);
       if (placeName != null) locationName = placeName;
     });
+    if (_locationError != null) _msg(_locationError!);
     if (placeName != null) _applyAutoAddress(placeName);
     if (placeName == null) _resolvePlace(point);
   }
 
   // العنوان التلقائي يتحدث مع كل تحديد أدق، بس ما نمسحش عنوان كتبه العميل.
   void _applyAutoAddress(String name) {
-    if (address.text.trim().isEmpty || address.text == _autoAddress) {
-      address.text = name;
+    if (name.trim().isEmpty || name.trim() == 'محافظة المنوفية') return;
+    if (!_addressEdited || address.text.trim().isEmpty || address.text == _autoAddress) {
       _autoAddress = name;
+      address.text = name;
+      address.selection = TextSelection.collapsed(offset: address.text.length);
     }
   }
 
@@ -168,7 +194,7 @@ class _State extends State<WriteOrderScreen> {
   }
 
   // GPS: صلاحية + موقع حالي. لو اترفضت نشرح ونعرض البدائل.
-  Future<void> _locateGps() async {
+  Future<void> _locateGps({bool auto = false}) async {
     setState(() => locating = true);
     final result = await LocationService.currentPosition();
     if (!mounted) return;
@@ -176,10 +202,13 @@ class _State extends State<WriteOrderScreen> {
     if (result.ok) {
       _setPoint(result.point!,
           placeName: result.placeName, accuracy: result.accuracy);
-      _msg('تم تحديد موقعك: ${result.placeName ?? ''}'
-          '${result.accuracy == null ? '' : ' (دقة ±${result.accuracy!.round()} متر)'}');
+      if (!auto) {
+        _msg('تم تحديد موقعك: ${result.placeName ?? ''}'
+            '${result.accuracy == null ? '' : ' (دقة ±${result.accuracy!.round()} متر)'}');
+      }
       return;
     }
+    if (auto) return; // من غير إزعاج: العميل يقدر يضغط GPS أو الخريطة بنفسه.
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -189,7 +218,7 @@ class _State extends State<WriteOrderScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('اكتب العنوان بس'),
+            child: const Text('إلغاء'),
           ),
           if (result.canOpenSettings || result.serviceDisabled)
             TextButton(
@@ -321,7 +350,7 @@ class _State extends State<WriteOrderScreen> {
           _field(
             controller: address,
             label: 'عنوان التوصيل في أشمون',
-            hint: 'الشارع وعلامة مميزة قرب المنزل',
+            hint: 'بيتملى من موقعك، وتقدر تعدله وتزود علامة مميزة',
             icon: Icons.location_on_outlined,
           ),
           const SizedBox(height: 13),
@@ -357,15 +386,17 @@ class _State extends State<WriteOrderScreen> {
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 400),
             child: Text(
-              customerLat == null
-                  ? 'تحديد الموقع اختياري، بس بيساعد الدليفري يوصلك أسرع. لو رفضت الصلاحية اختر مكانك من الخريطة أو اكتب العنوان.'
+              _locationError != null
+                  ? _locationError!
+                  : customerLat == null
+                  ? 'بنحدد موقعك عشان العنوان يتملى لوحده ونتأكد إنه داخل أشمون. لو GPS مش شغال اختر مكانك من الخريطة.'
                   : resolvingPlace
                       ? 'بنجيب اسم مكانك من الخريطة...'
                       : 'موقعك: ${locationName ?? 'موقعك المحدد في أشمون'}${locationAccuracy == null ? '' : ' (دقة ±${locationAccuracy!.round()} متر)'} وهيتحفظ مع الطلب.${(locationAccuracy ?? 0) > 100 ? ' الدقة ضعيفة، اختر مكانك من الخريطة أدق.' : ''}',
-              key: ValueKey('$customerLat-$locationName-$resolvingPlace'),
+              key: ValueKey('$customerLat-$locationName-$resolvingPlace-$_locationError'),
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: customerLat == null ? kMuted : kGreenDark,
+                color: _locationError != null ? kRed : customerLat == null ? kMuted : kGreenDark,
                 fontSize: 13,
                 height: 1.55,
                 fontWeight:
@@ -398,7 +429,7 @@ class _State extends State<WriteOrderScreen> {
           ),
           const SizedBox(height: 12),
           Text(
-            'بعد ما تبعت، كلم المحل من الزرار اللي هيظهر، وتابع طلبك وهو جاي.',
+            'بعد ما تبعت، الطلب هيظهر للدليفري وأول واحد يقبله هيروح المحل يستلمه ويوصله ليك.',
             textAlign: TextAlign.center,
             style: const TextStyle(color: kMuted, fontSize: 13.5, height: 1.6),
           ),

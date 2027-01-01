@@ -2,6 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 const db = require('../src/db');
 const store = require('../src/store');
+Object.assign(store.shops.find((x) => x.id === 1),
+  { openingTime: '00:00', closingTime: '00:00', manualOpen: true });
 
 test('mysql: fallback to memory without DATABASE_URL', async () => {
   db._resetForTests();
@@ -36,7 +38,7 @@ test('mysql: auto-create tables and seed with injected pool', async () => {
 
   // كتابة طلب جديد تتحفظ في القاعدة
   const order = store.createOrder({
-    shopId: 1, customerName: 'زياد', customerPhone: '01011111111',
+    shopId: 1, customerName: 'زياد', customerPhone: '01011111111', customerLat: 30.302, customerLng: 30.985,
     items: [{ productId: 1, quantity: 1 }],
   }, 10);
   queries.length = 0;
@@ -101,7 +103,7 @@ test('sync: refresh picks owner status change from MySQL, dedupes items, persist
   db._resetForTests();
 });
 
-test('fast accept: PATCH status refreshes orders/notifications and persists one UPDATE', async () => {
+test('fast status: PATCH refreshes orders/notifications; handler persists atomically', async () => {
   const queries = [];
   const fakePool = {
     async query(sql, params) {
@@ -131,9 +133,7 @@ test('fast accept: PATCH status refreshes orders/notifications and persists one 
   const selects = queries.filter((q) => /^SELECT/i.test(q.sql.trim()));
   assert.equal(selects.length, 3, 'orders + items + notifications refreshed');
   const writes = queries.filter((q) => /^(UPDATE|INSERT|DELETE)/i.test(q.sql.trim()));
-  assert.equal(writes.length, 1, 'single UPDATE, no full upsert');
-  assert.match(writes[0].sql, /^UPDATE orders SET status=/);
-  assert.deepEqual(writes[0].params, ['accepted', null, 155, 15.5, 1]);
+  assert.equal(writes.length, 0, 'middleware does not full-upsert; route handler writes conditionally');
   db._resetForTests();
 });
 

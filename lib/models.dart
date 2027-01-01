@@ -68,6 +68,10 @@ class Shop {
   final String? imageUrl;
   final bool delivery;
   final bool isOpen;
+  final bool manualOpen;
+  final String openingTime;
+  final String closingTime;
+  final String hoursLabel;
   final String area;
   final int? etaMinutes;
   final double? deliveryFee;
@@ -84,7 +88,18 @@ class Shop {
         imageUrl = j['imageUrl'] ?? _shopImages[j['id']] ?? _categoryImages[j['categoryId']],
         // القسم يحكم: خارج الثلاثة لا توصيل حتى لو العلامة جت غلط.
         delivery = deliveryCategoryIds.contains(j['categoryId']),
-        isOpen = j['isOpen'] == null ? true : _bool(j['isOpen']),
+        isOpen = j['openNow'] != null
+            ? _bool(j['openNow'])
+            : (j['isOpen'] == null ? true : _bool(j['isOpen'])),
+        manualOpen = j['manualOpen'] == null
+            ? (j['isOpen'] == null ? true : _bool(j['isOpen']))
+            : _bool(j['manualOpen']),
+        openingTime = j['openingTime']?.toString() ?? '09:00',
+        closingTime = j['closingTime']?.toString() ?? '23:00',
+        hoursLabel = j['hoursLabel']?.toString() ??
+            ((j['openingTime'] ?? '09:00') == (j['closingTime'] ?? '23:00')
+                ? 'مفتوح 24 ساعة'
+                : 'من ${j['openingTime'] ?? '09:00'} لحد ${j['closingTime'] ?? '23:00'}'),
         area = j['area'] ?? '',
         etaMinutes = deliveryCategoryIds.contains(j['categoryId']) &&
                 j['etaMinutes'] != null
@@ -151,6 +166,13 @@ class Order {
   final String? rejectReason;
   final double? total;
   final double commission;
+  final double deliveryFee;
+  final int? deliveryUserId;
+  final String deliveryName;
+  final String deliveryPhone;
+  final String? acceptedAt;
+  final String? pickedUpAt;
+  final String? deliveredAt;
   final double shopLat;
   final double shopLng;
   final double customerLat;
@@ -181,6 +203,13 @@ class Order {
         rejectReason = j['rejectReason'],
         total = j['total'] == null ? null : _num(j['total']),
         commission = _num(j['commission']),
+        deliveryFee = _num(j['deliveryFee']),
+        deliveryUserId = (j['deliveryUserId'] as num?)?.toInt(),
+        deliveryName = j['deliveryName'] ?? '',
+        deliveryPhone = j['deliveryPhone'] ?? '',
+        acceptedAt = j['acceptedAt']?.toString(),
+        pickedUpAt = j['pickedUpAt']?.toString(),
+        deliveredAt = j['deliveredAt']?.toString(),
         shopLat = _coord(j['shopLat']) ??
             _shopCoords[j['shopId']]?.$1 ??
             ashmounCenter.$1,
@@ -241,8 +270,18 @@ class Order {
       'rejectReason': rejectReason ?? this.rejectReason,
       'total': total ?? this.total,
       'commission': commission,
+      'deliveryFee': deliveryFee,
+      'deliveryUserId': deliveryUserId,
+      'deliveryName': deliveryName,
+      'deliveryPhone': deliveryPhone,
+      'acceptedAt': acceptedAt,
+      'pickedUpAt': pickedUpAt,
+      'deliveredAt': deliveredAt,
     });
   }
+
+  double? get grandTotal => total == null ? null : total! + deliveryFee;
+  bool get hasDriver => deliveryUserId != null;
 
   String get summary => items.isNotEmpty
       ? items.map((i) => '${i.name} ×${i.quantity}').join('، ')
@@ -250,14 +289,15 @@ class Order {
 }
 
 
-// حسابات بأدوار: user عميل عادي / owner صاحب محل / admin إدارة المنصة.
+// حسابات بأدوار: user عميل / owner صاحب محل / admin إدارة / delivery دليفري.
 class AppUser {
   final int id;
   final String name;
   final String phone;
   final String? email;
-  final String role; // user | owner | admin
+  final String role; // user | owner | admin | delivery
   final int? shopId; // لصاحب المحل: رقم محله
+  final bool isAvailable; // للدليفري: بيستقبل طلبات ولا لا
   final String? token;
   const AppUser({
     required this.id,
@@ -266,6 +306,7 @@ class AppUser {
     this.email,
     required this.role,
     this.shopId,
+    this.isAvailable = true,
     this.token,
   });
   factory AppUser.fromJson(Map<String, dynamic> j, {String? token}) => AppUser(
@@ -275,18 +316,21 @@ class AppUser {
         email: j['email'],
         role: j['role'] ?? 'user',
         shopId: (j['shopId'] as num?)?.toInt(),
+        isAvailable: j['isAvailable'] == null ? true : _bool(j['isAvailable']),
         token: token ?? j['token'],
       );
   Map<String, dynamic> toJson() => {
         'id': id, 'name': name, 'phone': phone, 'email': email,
-        'role': role, 'shopId': shopId, 'token': token,
+        'role': role, 'shopId': shopId, 'isAvailable': isAvailable, 'token': token,
       };
   bool get isUser => role == 'user';
   bool get isOwner => role == 'owner';
   bool get isAdmin => role == 'admin';
+  bool get isDelivery => role == 'delivery';
   String get roleLabel => switch (role) {
         'admin' => 'إدارة المنصة',
         'owner' => 'صاحب محل',
+        'delivery' => 'دليفري',
         _ => 'عميل',
       };
 }

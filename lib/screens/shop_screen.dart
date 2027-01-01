@@ -77,6 +77,12 @@ class _ShopScreenState extends State<ShopScreen> {
   }
 
   void _change(Product p, int delta) {
+    if (!widget.shop.isOpen) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('المحل قافل دلوقتي، مواعيده ${widget.shop.hoursLabel}')),
+      );
+      return;
+    }
     setState(() {
       final next = (quantities[p.id] ?? 0) + delta;
       if (next <= 0) {
@@ -88,6 +94,12 @@ class _ShopScreenState extends State<ShopScreen> {
   }
 
   void _checkout() {
+    if (!widget.shop.isOpen) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('المحل قافل دلوقتي، مواعيده ${widget.shop.hoursLabel}')),
+      );
+      return;
+    }
     final selected = _loaded
         .where((p) => (quantities[p.id] ?? 0) > 0)
         .map((p) => (product: p, quantity: quantities[p.id]!))
@@ -207,7 +219,9 @@ class _ShopScreenState extends State<ShopScreen> {
           SectionTitle(
             title: _delivery ? 'عايز إيه؟ دوس عليه' : 'الخدمات والأسعار',
             subtitle: _delivery
-                ? 'دوس على الحاجة وهتتحط في طلبك على طول'
+                ? (shop.isOpen
+                    ? 'دوس على الحاجة وهتتحط في طلبك على طول'
+                    : 'المحل قافل دلوقتي، مواعيده ${shop.hoursLabel}')
                 : 'للعرض فقط، تواصل مكالمة أو واتساب',
           ),
           if (_delivery) ...[
@@ -251,9 +265,9 @@ class _ShopScreenState extends State<ShopScreen> {
               Expanded(
                 flex: 3,
                 child: FilledButton.icon(
-                  onPressed: _checkout,
+                  onPressed: shop.isOpen ? _checkout : null,
                   icon: const Icon(Icons.shopping_bag_outlined),
-                  label: const Text('اطلب اللي عايزه',
+                  label: Text(shop.isOpen ? 'اطلب اللي عايزه' : 'المحل قافل',
                           maxLines: 1, overflow: TextOverflow.ellipsis),
                 ),
               ),
@@ -310,7 +324,7 @@ class _ShopScreenState extends State<ShopScreen> {
               ),
             ),
             FilledButton(
-              onPressed: _checkout,
+              onPressed: widget.shop.isOpen ? _checkout : null,
               style: FilledButton.styleFrom(
                 backgroundColor: kGold,
                 foregroundColor: kInk,
@@ -363,7 +377,7 @@ class _ShopScreenState extends State<ShopScreen> {
                   runSpacing: 8,
                   children: [
                     ServiceTypePill(delivery: shop.delivery),
-                    OpenPill(isOpen: shop.isOpen),
+                    OpenPill(isOpen: shop.isOpen, hoursLabel: shop.hoursLabel),
                     if (shop.area.isNotEmpty)
                       Pill(
                           text: shop.area,

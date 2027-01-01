@@ -1,6 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const app = require('../src/app');
+const store = require('../src/store');
+Object.assign(store.shops.find((x) => x.id === 1),
+  { openingTime: '00:00', closingTime: '00:00', manualOpen: true });
 
 async function withServer(fn) {
   const server = app.listen(0);
@@ -10,7 +13,7 @@ async function withServer(fn) {
 }
 const json = async (res) => ({ status: res.status, body: await res.json() });
 
-test('owner login token accepts order; no token gets 401', async () => {
+test('owner cannot accept order (delivery does); no token gets 401', async () => {
   await withServer(async (base) => {
     const login = await json(await fetch(`${base}/auth/login`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -35,7 +38,7 @@ test('owner login token accepts order; no token gets 401', async () => {
       },
       body: JSON.stringify({
         shopId: 1, customerName: 'اختبار', customerPhone: '01011111111',
-        address: 'أشمون', items: [{ productId: 1, quantity: 1 }],
+        address: 'أشمون', customerLat: 30.302, customerLng: 30.985, items: [{ productId: 1, quantity: 1 }],
       }),
     }));
     assert.equal(created.status, 200);
@@ -51,7 +54,7 @@ test('owner login token accepts order; no token gets 401', async () => {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${login.body.token}` },
       body: JSON.stringify({ status: 'accepted', total: created.body.total }),
     }));
-    assert.equal(accepted.status, 200);
-    assert.equal(accepted.body.status, 'accepted');
+    assert.equal(accepted.status, 403);
+    assert.match(accepted.body.error, /الدليفري/);
   });
 });

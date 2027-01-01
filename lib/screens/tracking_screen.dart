@@ -39,10 +39,10 @@ class _State extends State<TrackingScreen> {
   }
 
   static const _deliverySteps = [
-    ('pending', 'وصل للمحل', Icons.receipt_long_outlined),
-    ('accepted', 'تم القبول', Icons.storefront_outlined),
-    ('preparing', 'جاري التجهيز', Icons.inventory_2_outlined),
-    ('out_for_delivery', 'خرج للتوصيل', Icons.delivery_dining_outlined),
+    ('pending', 'مستني دليفري', Icons.receipt_long_outlined),
+    ('accepted', 'رايح المحل', Icons.delivery_dining_outlined),
+    ('preparing', 'بيستلم', Icons.inventory_2_outlined),
+    ('out_for_delivery', 'طالع ليك', Icons.route_outlined),
     ('delivered', 'تم التسليم', Icons.check_circle_outlined),
   ];
 
@@ -81,7 +81,7 @@ class _State extends State<TrackingScreen> {
       } else if (order == null) {
         setState(() => _loadFailed = true);
       }
-      if (fresh != null && fresh.status == 'out_for_delivery') {
+      if (fresh != null && ['accepted', 'preparing', 'out_for_delivery'].contains(fresh.status)) {
         final loc = await Api.orderLocation(widget.orderId);
         if (!mounted || Api.currentUser.value?.id != _accountId) return;
         final lat = loc?['lat'];
@@ -229,6 +229,10 @@ class _State extends State<TrackingScreen> {
                   const SizedBox(height: 12),
                   _timeline(),
                 ],
+                if (order != null && order!.hasDriver && status != 'rejected') ...[
+                  const SizedBox(height: 12),
+                  _driverCard(order!),
+                ],
                 if (canCall && shopPhone.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   CallButton(label: 'الاتصال بـ$shopName', phone: shopPhone),
@@ -236,13 +240,13 @@ class _State extends State<TrackingScreen> {
                   Text(
                     switch (status) {
                       'pending' =>
-                        'طلبك وصل للمحل. كلمه لتأكيد التفاصيل، وهو هيقبل بالسعر أو يقولك لو حاجة مش متوفرة.',
+                        'طلبك ظاهر للدليفري، وأول واحد يقبله هيروح المحل يستلمه.',
                       'accepted' =>
-                        'المحل قبل طلبك. لو محتاج تعديل أو استفسار، كلمه على طول.',
+                        'الدليفري قبل طلبك ورايح المحل. تقدر تكلمه من الكارت اللي فوق.',
                       'preparing' =>
-                        'طلبك بيتجهز دلوقتي. لو محتاج تعديل أو استفسار، كلم المحل.',
+                        'الدليفري وصل المحل وبيستلم طلبك دلوقتي.',
                       'out_for_delivery' =>
-                        'طلبك خرج للتوصيل. لو محتاج تستفسر عن الوصول، كلم المحل.',
+                        'الدليفري استلم طلبك وطالع ليك، وموقعه بيظهر على الخريطة.',
                       _ => 'لو محتاج مساعدة بخصوص الطلب، كلم المحل.',
                     },
                     textAlign: TextAlign.center,
@@ -283,30 +287,86 @@ class _State extends State<TrackingScreen> {
 
   // حالة الطلب الحقيقية بس: مفيش صورة دليفري، ومفيش سائق أو وقت وصول
   // متخيل. موقع الدليفري يظهر على الخريطة فوق لو المحل بيشاركه فعلًا.
+  Widget _driverCard(Order order) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: kLine),
+        boxShadow: kShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: const BoxDecoration(
+                    color: kGreenSoft, shape: BoxShape.circle),
+                child: const Icon(Icons.delivery_dining_rounded, color: kGreenDark),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(order.deliveryName.isEmpty ? 'الدليفري' : order.deliveryName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 17, fontWeight: FontWeight.w900)),
+                    Text(order.deliveryPhone,
+                        style: const TextStyle(color: kMuted)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (order.deliveryPhone.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: CallButton(
+                      label: 'كلم الدليفري', phone: order.deliveryPhone, filled: false),
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: WhatsAppButton(phone: order.deliveryPhone)),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _stateHero(String status, String shopName) {
     if (status == 'delivered') return _deliveredHero(shopName);
     final (icon, title, subtitle) = switch (status) {
       'accepted' => (
-          Icons.check_rounded,
-          'المحل قبل طلبك',
-          '$shopName قبل الطلب، وهيبدأ يجهزه.',
+          Icons.delivery_dining_rounded,
+          'الدليفري قبل طلبك',
+          '${order?.deliveryName ?? 'الدليفري'} رايح $shopName يستلم طلبك.',
         ),
       'preparing' => (
           Icons.inventory_2_outlined,
-          'طلبك بيتجهز دلوقتي',
-          '$shopName بيجهز طلبك، وهنحدّث الحالة هنا أول ما يخرج.',
+          'الدليفري وصل المحل',
+          'بيستلم طلبك من $shopName ويراجعه قبل ما يتحرك.',
         ),
       'out_for_delivery' => (
-          Icons.delivery_dining_rounded,
-          'طلبك خرج للتوصيل',
+          Icons.route_rounded,
+          'طلبك طالع ليك',
           point == null
-              ? 'المحل أكد خروج الطلب. موقع الدليفري لسه مش ظاهر على الخريطة، فمش هنعرض وقت وصول متخيل.'
+              ? 'الدليفري استلم الطلب. موقعه لسه مش ظاهر على الخريطة، فمش هنعرض وقت وصول متخيل.'
               : 'موقع الدليفري ظاهر على الخريطة فوق وبيتحدث مع الحركة.',
         ),
       _ => (
           Icons.receipt_long_outlined,
-          'طلبك وصل للمحل',
-          'في انتظار قبول $shopName. كلمه لتأكيد التفاصيل والسعر.',
+          'مستنيين دليفري يقبل',
+          'طلبك ظاهر للدليفري، وأول واحد يقبله هيروح $shopName يستلمه.',
         ),
     };
     return Container(

@@ -3,7 +3,7 @@ const crypto = require('crypto');
 // حسابات بأدوار: user (عميل عادي) / owner (صاحب محل) / admin (إدارة المنصة).
 // كلمات السر متخزنة مهشّرة (scrypt + ملح لكل حساب)، مش نص صريح أبدًا.
 // الحسابات المزروعة للاختبار فقط، لا تظهر في التطبيق وتتغير قبل الإطلاق.
-const ROLES = ['user', 'owner', 'admin'];
+const ROLES = ['user', 'owner', 'admin', 'delivery'];
 const hashPassword = (password, salt = crypto.randomBytes(16).toString('hex')) => ({
   salt,
   hash: crypto.scryptSync(String(password), salt, 64).toString('hex'),
@@ -21,9 +21,9 @@ const DUMMY_PASSWORD = hashPassword('not-a-real-password');
 
 let nextUserId = 100;
 const users = [];
-function seedUser({ id, name, phone, email, password, role, shopId = null, googleId = null, seedKey = null, isActive = true }) {
+function seedUser({ id, name, phone, email, password, role, shopId = null, googleId = null, seedKey = null, isActive = true, isAvailable = true }) {
   const { salt, hash } = hashPassword(password);
-  const user = { id, name, phone, email, role, shopId, googleId, seedKey, isActive, salt, passwordHash: hash };
+  const user = { id, name, phone, email, role, shopId, googleId, seedKey, isActive, isAvailable: isAvailable !== false, salt, passwordHash: hash };
   users.push(user);
   return user;
 }
@@ -103,6 +103,7 @@ const publicUser = (u) => ({
   role: u.role,
   shopId: u.shopId ?? null,
   isActive: u.isActive !== false,
+  isAvailable: u.role === 'delivery' ? u.isAvailable !== false : undefined,
 });
 
 // توكن موقّع HMAC (JWT بسيط من غير مكتبات خارجية)، بصلاحية محدودة
@@ -277,6 +278,36 @@ function createOwner({ name, phone, email, password, shopId } = {}) {
   return publicUser(user);
 }
 
+// إنشاء حساب دليفري من الإدارة فقط. ممكن حسابات كتير، وكل واحد
+// يقدر يفتح/يقفل استقبال الطلبات من التطبيق.
+function createDelivery({ name, phone, email, password } = {}) {
+  const cleanName = String(name || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().replace(/\s+/g, ' ');
+  if (cleanName.length < 2 || cleanName.length > 80) throw validationError('اكتب اسم الدليفري');
+  if (!isEgyptianMobile(phone)) throw validationError('اكتب رقم موبايل الدليفري صحيح');
+  const cleanEmail = email ? normalizeEmail(email) : null;
+  if (cleanEmail && !isEmail(cleanEmail)) throw validationError('اكتب إيميل الدليفري صحيح');
+  validatePassword(password, { registration: true });
+  if (findByIdentifier(phone) || (cleanEmail && findByIdentifier(cleanEmail))) {
+    const err = new Error('في حساب مسجل برقم الموبايل أو الإيميل ده');
+    err.status = 409;
+    throw err;
+  }
+  const user = seedUser({
+    id: nextUserId++, name: cleanName, phone: normalizePhone(phone),
+    email: cleanEmail, password, role: 'delivery', isAvailable: true,
+  });
+  return publicUser(user);
+}
+
+function setDeliveryAvailability(user, isAvailable) {
+  if (!user || user.role !== 'delivery') {
+    const err = new Error('الحساب ده مش حساب دليفري'); err.status = 403; throw err;
+  }
+  if (typeof isAvailable !== 'boolean') throw validationError('حدد متاح ولا مش متاح');
+  user.isAvailable = isAvailable;
+  return publicUser(user);
+}
+
 // دخول جوجل من غير Firebase: التطبيق يبعت Google ID token، وExpress
 // يتحقق منه بـ google-auth-library مقابل GOOGLE_CLIENT_ID (Web client ID
 // من Google Cloud المجاني). ممكن أكتر من client id مفصولين بفاصلة
@@ -360,6 +391,6 @@ function requireRole(...roles) {
 
 const listUsers = () => users.map(publicUser);
 module.exports = {
-  ROLES, users, publicUser, listUsers, applySeedAccountConfig, createOwner, normalizePhone, isEgyptianMobile, tokenLifetimeSeconds, login, register, googleLogin, verifyGoogleIdToken, verifyToken, attachUser, requireRole,
+  ROLES, users, publicUser, listUsers, applySeedAccountConfig, createOwner, createDelivery, setDeliveryAvailability, normalizePhone, isEgyptianMobile, tokenLifetimeSeconds, login, register, googleLogin, verifyGoogleIdToken, verifyToken, attachUser, requireRole,
   setNextUserId(n) { nextUserId = Math.max(nextUserId, n); },
 };

@@ -29,7 +29,7 @@ app.use((req, res, next) => {
   }
   next();
 });
-app.use(['/api/orders','/api/notifications'], (req,res,next)=>{ res.set('Cache-Control','no-store, no-cache, must-revalidate'); next(); });
+app.use(['/api/orders','/api/notifications','/api/delivery'], (req,res,next)=>{ res.set('Cache-Control','no-store, no-cache, must-revalidate'); next(); });
 app.use(express.json({ limit: '2mb' }));
 app.use((err, req, res, next) => {
   if (err?.type === 'entity.parse.failed' || err instanceof SyntaxError) {
@@ -58,13 +58,14 @@ const reviewLimiter = createRateLimiter({
 });
 const percent = () => Number(process.env.COMMISSION_PERCENT || 10);
 const wrap = fn => (req,res) => { try { res.json(fn(req)); } catch(e){ res.status(e.status||400).json({error:e.message}); } };
+const wrapAsync = fn => async (req,res) => { try { res.json(await fn(req)); } catch(e){ res.status(e.status||400).json({error:e.message}); } };
 app.get('/api/health', (req,res)=>res.json({ok:true,app:'أشمون في جيبك',database:db.enabled?'mysql':'memory'}));
-// حسابات بأدوار: user / owner / admin (حسابات الاختبار في auth.js فقط).
+// حسابات بأدوار: user / owner / admin / delivery.
 app.post('/api/auth/login', loginLimiter, wrap(req=>auth.login(req.body||{})));
 app.post('/api/auth/register', registerLimiter, wrap(req=>auth.register(req.body||{})));
 // دخول جوجل: Flutter يبعت idToken وExpress يتحقق ويرجع JWT بتاعنا.
 app.post('/api/auth/google', googleAuthLimiter, async (req,res)=>{ try { res.json(await auth.googleLogin(req.body||{})); } catch(e){ res.status(e.status||400).json({error:e.message}); } });
-app.get('/api/auth/me', auth.requireRole('user','owner','admin'), wrap(req=>({user:auth.publicUser(req.user)})));
+app.get('/api/auth/me', auth.requireRole('user','owner','admin','delivery'), wrap(req=>({user:auth.publicUser(req.user)})));
 app.get('/api/auth/providers', wrap(()=>({
   google: !!String(process.env.GOOGLE_CLIENT_ID || '').trim(),
 })));
@@ -77,21 +78,34 @@ app.post('/api/shops/:id/products', auth.requireRole('owner','admin'), wrap(req=
   if (req.user.role==='owner' && Number(req.user.shopId)!==Number(req.params.id)) { const e=new Error('تقدر تدير منتجات محلك بس'); e.status=403; throw e; }
   return store.addProduct(req.params.id,req.body);
 }));
+// مواعيد المحل: صاحب المحل لمحله بس، والإدارة لأي محل.
+// العميل ما يقدرش يطلب والمحل قافل (فحص في createOrder + transaction).
+app.patch('/api/shops/:id/hours', auth.requireRole('owner','admin'), wrapAsync(async req=>{
+  if (req.user.role==='owner' && Number(req.user.shopId)!==Number(req.params.id)) {
+    const e=new Error('تقدر تعدل مواعيد محلك بس'); e.status=403; throw e;
+  }
+  const shop = store.updateShopHours(req.params.id, req.body || {});
+  if (db.enabled && !(await db.persistShop(shop.id))) {
+    await db.refresh();
+    const e=new Error('السيرفر ما قدرش يحفظ المواعيد، جرّب تاني'); e.status=503; throw e;
+  }
+  return shop;
+}));
 app.get('/api/shops/:id/reviews', wrap(req=>store.listReviews(req.params.id)));
 // التقييم للعميل المسجل بس، والاسم بييجي من حسابه مش من جسم الطلب.
 app.post('/api/shops/:id/reviews', auth.requireRole('user'), reviewLimiter,
   wrap(req=>store.addReview(req.params.id, req.body || {}, req.user)));
 // إشعارات داخل التطبيق: صاحب المحل للطلب الجديد، والعميل لتغيّر الحالة.
-app.get('/api/notifications', auth.requireRole('user','owner','admin'), wrap(req=>{
+app.get('/api/notifications', auth.requireRole('user','owner','admin','delivery'), wrap(req=>{
   const items = store.listNotifications(req.user, {
     unreadOnly: req.query.unread === 'true',
     limit: req.query.limit,
   });
   return { items, unread: store.listNotifications(req.user, { unreadOnly: true, limit: 200 }).length };
 }));
-app.patch('/api/notifications/:id/read', auth.requireRole('user','owner','admin'),
+app.patch('/api/notifications/:id/read', auth.requireRole('user','owner','admin','delivery'),
   wrap(req=>store.markNotificationRead(req.user, req.params.id)));
-app.post('/api/notifications/read-all', auth.requireRole('user','owner','admin'),
+app.post('/api/notifications/read-all', auth.requireRole('user','owner','admin','delivery'),
   wrap(req=>store.markAllNotificationsRead(req.user)));
 // عزل الحسابات: العميل يشوف طلباته بس، وصاحب المحل طلبات محله بس،
 // والإدارة تشوف الكل. الطلبات القديمة من غير customerUserId بتتربط
@@ -100,6 +114,7 @@ const canAccessOrder = (user, order) => {
   if (!user || !order) return false;
   if (user.role === 'admin') return true;
   if (user.role === 'owner') return Number(user.shopId) === Number(order.shopId);
+  if (user.role === 'delivery') return Number(order.deliveryUserId) === Number(user.id);
   if (user.role !== 'user') return false;
   if (order.customerUserId != null) {
     return Number(order.customerUserId) === Number(user.id);
@@ -115,15 +130,17 @@ const findAccessibleOrder = (req) => {
   }
   return order;
 };
-app.get('/api/orders', auth.requireRole('user','owner','admin'), wrap(req=>{
+app.get('/api/orders', auth.requireRole('user','owner','admin','delivery'), wrap(req=>{
   const shopId = req.user.role==='owner' ? req.user.shopId : req.query.shopId;
   return store.listOrders({shopId, status:req.query.status})
-    .filter(order => canAccessOrder(req.user, order));
+    .filter(order => canAccessOrder(req.user, order))
+    .map(order => req.user.role === 'delivery'
+      ? store.publicOrderForDelivery(order, req.user.id) : order);
 }));
 // طلب واحد مباشرة لشاشة متابعة العميل (polling كل 8 ثواني).
-app.get('/api/orders/:id', auth.requireRole('user','owner','admin'),
+app.get('/api/orders/:id', auth.requireRole('user','owner','admin','delivery'),
   wrap(req=>findAccessibleOrder(req)));
-app.post('/api/orders', auth.requireRole('user'), wrap(req=>{
+app.post('/api/orders', auth.requireRole('user'), wrapAsync(async req=>{
   const body = { ...(req.body || {}) };
   // ما نثقش في customerUserId جاي من العميل؛ الحساب من التوكن بس.
   body.customerUserId = req.user.id;
@@ -133,26 +150,126 @@ app.post('/api/orders', auth.requireRole('user'), wrap(req=>{
   const shop = store.shops.find(s=>s.id===order.shopId);
   const owner = auth.users.find(u=>u.role==='owner' && u.isActive !== false &&
     (Number(u.shopId)===Number(order.shopId) || Number(u.id)===Number(shop && shop.ownerId)));
-  store.notifyNewOrder(order, owner);
+  const drivers = auth.users.filter(u=>u.role==='delivery' && u.isActive !== false && u.isAvailable !== false);
+  const createdNotifications = store.notifyNewOrder(order, owner, drivers);
+  try {
+    await db.insertOrderAtomic(order, createdNotifications);
+  } catch (e) {
+    // الطلب ما اتحفظش: شيله من الذاكرة وإشعاراته عشان ما يظهرش وهمي.
+    const oi = store.orders.indexOf(order);
+    if (oi >= 0) store.orders.splice(oi, 1);
+    for (const n of createdNotifications) {
+      const ni = store.notifications.indexOf(n);
+      if (ni >= 0) store.notifications.splice(ni, 1);
+    }
+    throw e;
+  }
   return order;
 }));
-app.patch('/api/orders/:id/status', auth.requireRole('owner','admin'), wrap(req=>{
+// صاحب المحل: رفض/غير متوفر أو تحديد سعر بس. الإدارة: تجاوز عند الحاجة.
+// القبول والحركة للدليفري من /api/delivery.
+app.patch('/api/orders/:id/status', auth.requireRole('owner','admin'), wrapAsync(async req=>{
   const order=store.orders.find(o=>o.id===Number(req.params.id));
-  if (req.user.role==='owner' && order && Number(req.user.shopId)!==Number(order.shopId)) { const e=new Error('الطلب ده مش لمحلك'); e.status=403; throw e; }
-  const previousStatus = order && order.status;
-  const updated = store.setOrderStatus(req.params.id,req.body.status,req.body.total,percent(),req.body.rejectReason);
+  if (!order) { const e=new Error('الطلب مش موجود'); e.status=404; throw e; }
+  if (req.user.role==='owner' && Number(req.user.shopId)!==Number(order.shopId)) { const e=new Error('الطلب ده مش لمحلك'); e.status=403; throw e; }
+  const previousStatus = order.status;
+  const updated = store.setOrderStatus(req.params.id,req.body.status,req.body.total,percent(),req.body.rejectReason,
+    { actorRole: req.user.role, actorId: req.user.id });
+  if (!(await db.transitionOrderAtomic(updated, previousStatus))) {
+    await Promise.all([db.refreshOrders(), db.refreshNotifications()]);
+    const e=new Error('حالة الطلب اتغيرت في نفس اللحظة، حدّث وشوف الحالة الجديدة'); e.status=409; throw e;
+  }
   if (previousStatus !== updated.status) {
     const customer = auth.users.find(u=>Number(u.id)===Number(updated.customerUserId)) ||
       auth.users.find(u=>u.role==='user' && auth.normalizePhone(u.phone)===auth.normalizePhone(updated.customerPhone));
-    store.notifyOrderStatus(updated, customer);
+    const created = [store.notifyOrderStatus(updated, customer)];
+    await db.insertNotificationRows(created);
   }
   return updated;
 }));
-app.post('/api/orders/:id/location', auth.requireRole('owner','admin'), wrap(req=>{
-  findAccessibleOrder(req);
-  return store.setOrderLocation(req.params.id,req.body.lat,req.body.lng);
+// حسابات الدليفري: طلبات متاحة، قبول أول واحد، استلام، توصيل، أرباح.
+app.get('/api/delivery/orders', auth.requireRole('delivery'),
+  wrap(req=>store.deliveryDashboard(req.user)));
+app.post('/api/delivery/availability', auth.requireRole('delivery'), wrapAsync(async req=>{
+  const user = auth.setDeliveryAvailability(req.user, (req.body || {}).isAvailable);
+  if (db.enabled && !(await db.persistUser(req.user.id))) {
+    const e=new Error('السيرفر ما قدرش يحفظ حالة الاستقبال، جرّب تاني'); e.status=503; throw e;
+  }
+  return { user, isAvailable: user.isAvailable };
 }));
-app.get('/api/orders/:id/location', auth.requireRole('user','owner','admin'), wrap(req=>{
+app.post('/api/delivery/orders/:id/accept', auth.requireRole('delivery'), wrapAsync(async req=>{
+  const driver = req.user;
+  if (driver.isAvailable === false) {
+    const e=new Error('انت مش متاح دلوقتي، فعّل الاستقبال الأول'); e.status=409; throw e;
+  }
+  const existing = store.orders.find(o=>o.id===Number(req.params.id));
+  if (!existing) { const e=new Error('الطلب مش موجود'); e.status=404; throw e; }
+  const claimed = await db.claimOrderAtomic(req.params.id, driver);
+  if (claimed === false) {
+    await db.refreshOrders();
+    const e=new Error('الطلب اتاخد خلاص، دليفري تاني سبقك'); e.status=409; throw e;
+  }
+  const wasMine = Number(existing.deliveryUserId) === Number(driver.id);
+  const order = store.claimOrder(req.params.id, driver);
+  if (!wasMine && claimed !== 'already-mine') {
+    const shop = store.shops.find(s=>s.id===order.shopId);
+    const owner = auth.users.find(u=>u.role==='owner' && u.isActive !== false &&
+      (Number(u.shopId)===Number(order.shopId) || Number(u.id)===Number(shop && shop.ownerId)));
+    await db.insertNotificationRows(store.notifyDeliveryClaim(order, owner));
+  }
+  return store.publicOrderForDelivery(order, driver.id);
+}));
+const deliveryAction = (action) => wrapAsync(async req=>{
+  const order = store.orders.find(o=>o.id===Number(req.params.id));
+  if (!order) { const e=new Error('الطلب مش موجود'); e.status=404; throw e; }
+  const previousStatus = order.status;
+  const updated = store.advanceDeliveryOrder(
+    req.params.id, req.user, action, (req.body || {}).total, percent());
+  if (updated.status !== previousStatus || (req.body || {}).total != null) {
+    if (!(await db.transitionOrderAtomic(updated, previousStatus, req.user.id))) {
+      await Promise.all([db.refreshOrders(), db.refreshNotifications()]);
+      const fresh = store.orders.find(o=>o.id===Number(req.params.id));
+      // لو الحركة اتسجلت فعلًا (تكرار بعد قطع نت) رجع الحالة الحالية.
+      if (fresh && Number(fresh.deliveryUserId)===Number(req.user.id) &&
+          fresh.status === updated.status) {
+        return store.publicOrderForDelivery(fresh, req.user.id);
+      }
+      const e=new Error('حالة الطلب اتغيرت في نفس اللحظة، حدّث وشوف الحالة الجديدة'); e.status=409; throw e;
+    }
+    if (updated.status !== previousStatus) {
+      const created = action === 'release'
+        ? auth.users
+            .filter(u=>u.role==='delivery' && u.isActive !== false && u.isAvailable !== false && u.id !== req.user.id)
+            .map(driver=>store.createNotification({
+              userId: driver.id, phone: driver.phone, shopId: updated.shopId,
+              orderId: updated.id, type: 'delivery_available',
+              title: 'طلب متاح للتوصيل',
+              body: `طلب رقم ${updated.id} من ${updated.shopName} • أجر التوصيل ${updated.deliveryFee || 0} ج`,
+              status: updated.status,
+            }))
+        : [store.notifyOrderStatus(updated, null)];
+      await db.insertNotificationRows(created);
+    }
+  }
+  return store.publicOrderForDelivery(updated, req.user.id);
+});
+app.post('/api/delivery/orders/:id/arrived', auth.requireRole('delivery'), deliveryAction('arrived'));
+app.post('/api/delivery/orders/:id/pickup', auth.requireRole('delivery'), deliveryAction('pickup'));
+app.post('/api/delivery/orders/:id/delivered', auth.requireRole('delivery'), deliveryAction('delivered'));
+app.post('/api/delivery/orders/:id/release', auth.requireRole('delivery'), deliveryAction('release'));
+app.post('/api/orders/:id/location', auth.requireRole('delivery','admin'), wrap(req=>{
+  const order = findAccessibleOrder(req);
+  if (req.user.role === 'delivery' &&
+      !['accepted','preparing','out_for_delivery'].includes(order.status)) {
+    const e=new Error('مشاركة الموقع أثناء التوصيل بس'); e.status=409; throw e;
+  }
+  const lat = Number(req.body.lat); const lng = Number(req.body.lng);
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+    const e=new Error('إحداثيات الموقع غير صحيحة'); e.status=400; throw e;
+  }
+  return store.setOrderLocation(req.params.id,lat,lng);
+}));
+app.get('/api/orders/:id/location', auth.requireRole('user','owner','admin','delivery'), wrap(req=>{
   findAccessibleOrder(req);
   return store.locations[req.params.id]||null;
 }));
@@ -191,6 +308,9 @@ app.post('/api/admin/owners', auth.requireRole('admin'), wrap(req=>{
   shop.ownerId = owner.id;
   return owner;
 }));
+app.post('/api/admin/delivery', auth.requireRole('admin'), wrap(req=>auth.createDelivery(req.body || {})));
+app.get('/api/admin/delivery', auth.requireRole('admin'),
+  wrap(()=>store.adminOverview(auth.users, percent()).perDelivery));
 app.post('/api/admin/products', auth.requireRole('admin'), wrap(req=>{
   const shopId = Number(req.body && req.body.shopId);
   if (!store.shops.some(s=>s.id===shopId)) { const e = new Error('المحل مش موجود'); e.status = 404; throw e; }

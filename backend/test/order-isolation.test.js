@@ -1,6 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const app = require('../src/app');
+const store = require('../src/store');
+Object.assign(store.shops.find((x) => x.id === 1),
+  { openingTime: '00:00', closingTime: '00:00', manualOpen: true });
 
 async function withServer(fn) {
   const server = app.listen(0);
@@ -51,7 +54,7 @@ test('orders are isolated per customer account', async () => {
         customerName: 'عميل أول',
         customerPhone: `011${suffix}`, // رقم الحساب التاني عمدًا: لا يفتح له الطلب/الإشعار
         address: 'شارع الجمهورية، أشمون',
-        locationName: 'محافظة المنوفية',
+        locationName: 'محافظة المنوفية', customerLat: 30.302, customerLng: 30.985,
         items: [{ productId: 2, quantity: 1 }, { productId: 4, quantity: 1 }],
       },
     });

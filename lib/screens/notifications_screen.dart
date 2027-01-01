@@ -4,6 +4,7 @@ import '../api_service.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'delivery_screen.dart';
 import 'owner_screen.dart';
 import 'tracking_screen.dart';
 
@@ -57,7 +58,12 @@ class _State extends State<NotificationsScreen> {
     }
     if (!mounted) return;
     final user = Api.currentUser.value;
-    if (item.orderId != null && user != null && user.isOwner) {
+    if (item.orderId != null && user != null && user.isDelivery) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const DeliveryScreen()),
+      );
+    } else if (item.orderId != null && user != null && user.isOwner) {
       await Navigator.push(
         context,
         MaterialPageRoute(

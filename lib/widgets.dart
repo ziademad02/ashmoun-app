@@ -8,12 +8,12 @@ String money(double v) =>
 
 // حالات طلبات التوصيل فقط. أماكن الدليل بلا طلبات ولا حالات.
 const deliveryStatusLabels = {
-  'pending': 'في انتظار قبول المحل',
-  'accepted': 'المحل قبل الطلب',
-  'preparing': 'جاري التجهيز',
-  'out_for_delivery': 'خرج للتوصيل',
+  'pending': 'مستني دليفري',
+  'accepted': 'الدليفري رايح المحل',
+  'preparing': 'الدليفري بيستلم',
+  'out_for_delivery': 'طالع ليك',
   'delivered': 'تم التسليم',
-  'rejected': 'المحل رفض الطلب',
+  'rejected': 'اترفض أو غير متوفر',
 };
 String statusLabel(String status, {required bool delivery}) =>
     delivery ? (deliveryStatusLabels[status] ?? status) : 'دليل فقط';
@@ -219,12 +219,15 @@ class ServiceTypePill extends StatelessWidget {
 
 class OpenPill extends StatelessWidget {
   final bool isOpen;
-  const OpenPill({super.key, required this.isOpen});
+  final String? hoursLabel;
+  const OpenPill({super.key, required this.isOpen, this.hoursLabel});
 
   @override
   Widget build(BuildContext context) {
     return Pill(
-      text: isOpen ? 'مفتوح الآن' : 'مغلق حاليًا',
+      text: isOpen
+          ? 'مفتوح الآن${hoursLabel == null || hoursLabel!.isEmpty ? '' : ' • $hoursLabel'}'
+          : 'مغلق حاليًا${hoursLabel == null || hoursLabel!.isEmpty ? '' : ' • $hoursLabel'}',
       icon: Icons.circle,
       bg: isOpen ? kGreenSoft : const Color(0xFFF7E3E1),
       fg: isOpen ? kGreenDark : kRed,

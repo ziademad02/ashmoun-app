@@ -1,4 +1,5 @@
 const { commissionFor } = require('./commission');
+const { assertInsideAshmoun, isInsideAshmoun, ASHMOUN_BOUNDARY } = require('./geofence');
 // تخزين مؤقت للعرض. في الإنتاج نفس الجداول في MySQL (database/schema.sql).
 //
 // قاعدة أساسية في المنتج:
@@ -20,16 +21,16 @@ const categories = [
   { id: 8, name: 'تدريب وكورسات', icon: 'training', delivery: false , imageUrl: 'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?auto=format&fit=crop&w=700&q=70' },
 ];
 const shops = [
-  { id: 1, categoryId: 1, ownerId: 2, name: 'سوبر ماركت النور', description: 'طلبات البيت اليومية ومنتجات غذائية', phone: '01000000000', imageUrl: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=900&q=70', delivery: true, isOpen: true, area: 'وسط البلد', etaMinutes: 30, deliveryFee: 15, lat: 30.3042, lng: 30.9845 },
-  { id: 2, categoryId: 2, name: 'صيدلية الشفاء', description: 'أدوية ومستلزمات طبية وعناية شخصية', phone: '01000000001', imageUrl: 'https://images.unsplash.com/photo-1587854692152-cbe660dbde88?auto=format&fit=crop&w=900&q=70', delivery: true, isOpen: true, area: 'شارع الجمهورية', etaMinutes: 25, deliveryFee: 10, lat: 30.3018, lng: 30.9812 },
-  { id: 3, categoryId: 4, name: 'جيم الأبطال', description: 'أجهزة حديثة ومدربين معتمدين واشتراكات شهرية', phone: '01000000002', imageUrl: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=900&q=70', delivery: false, isOpen: true, area: 'طريق أشمون الرئيسي', lat: 30.298, lng: 30.99 },
-  { id: 4, categoryId: 6, name: 'سباك أشمون', description: 'صيانة وتركيب وتأسيس سباكة للمنازل', phone: '01000000003', imageUrl: 'https://images.unsplash.com/photo-1607472586893-edb57bdc0e39?auto=format&fit=crop&w=900&q=70', delivery: false, isOpen: true, area: 'يغطي مدينة أشمون', lat: 30.305, lng: 30.976 },
-  { id: 5, categoryId: 3, name: 'مطعم الشام', description: 'مشويات وسندويتشات ووجبات عائلية', phone: '01000000004', imageUrl: 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=900&q=70', delivery: true, isOpen: true, area: 'ميدان المحطة', etaMinutes: 40, deliveryFee: 20, lat: 30.3005, lng: 30.987 },
-  { id: 6, categoryId: 5, name: 'صالون الأناقة', description: 'حلاقة رجالي وعناية بالشعر والبشرة', phone: '01000000005', imageUrl: 'https://images.unsplash.com/photo-1503951914875-452162b0f3f1?auto=format&fit=crop&w=900&q=70', delivery: false, isOpen: true, area: 'شارع السوق', lat: 30.3028, lng: 30.979 },
-  { id: 7, categoryId: 7, name: 'كهربائي المدينة', description: 'أعطال كهرباء وتركيبات وصيانة منزلية', phone: '01000000006', imageUrl: 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=900&q=70', delivery: false, isOpen: true, area: 'يغطي مدينة أشمون', lat: 30.2975, lng: 30.983 },
-  { id: 8, categoryId: 8, name: 'مركز النور للتدريب', description: 'كورسات لغة وحاسب آلي وتنمية مهارات', phone: '01000000007', imageUrl: 'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?auto=format&fit=crop&w=900&q=70', delivery: false, isOpen: true, area: 'بجوار الإدارة التعليمية', lat: 30.306, lng: 30.989 },
-  { id: 9, categoryId: 1, name: 'ماركت البركة', description: 'خضار وفاكهة ومنتجات ألبان طازجة', phone: '01000000008', imageUrl: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=900&q=70', delivery: true, isOpen: false, area: 'حي الزهور', etaMinutes: 35, deliveryFee: 15, lat: 30.295, lng: 30.978 },
-  { id: 10, categoryId: 3, name: 'بيتزا روما', description: 'بيتزا وباستا على الطريقة الإيطالية', phone: '01000000009', imageUrl: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=900&q=70', delivery: true, isOpen: true, area: 'شارع الجمهورية', etaMinutes: 45, deliveryFee: 20, lat: 30.3035, lng: 30.992 },
+  { id: 1, categoryId: 1, ownerId: 2, name: 'سوبر ماركت النور', description: 'طلبات البيت اليومية ومنتجات غذائية', phone: '01000000000', imageUrl: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=900&q=70', delivery: true, isOpen: true, openingTime: '08:00', closingTime: '23:00', manualOpen: true, area: 'وسط البلد', etaMinutes: 30, deliveryFee: 15, lat: 30.3042, lng: 30.9845 },
+  { id: 2, categoryId: 2, name: 'صيدلية الشفاء', description: 'أدوية ومستلزمات طبية وعناية شخصية', phone: '01000000001', imageUrl: 'https://images.unsplash.com/photo-1587854692152-cbe660dbde88?auto=format&fit=crop&w=900&q=70', delivery: true, isOpen: true, openingTime: '00:00', closingTime: '00:00', manualOpen: true, area: 'شارع الجمهورية', etaMinutes: 25, deliveryFee: 10, lat: 30.3018, lng: 30.9812 },
+  { id: 3, categoryId: 4, name: 'جيم الأبطال', description: 'أجهزة حديثة ومدربين معتمدين واشتراكات شهرية', phone: '01000000002', imageUrl: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=900&q=70', delivery: false, isOpen: true, openingTime: '10:00', closingTime: '23:00', manualOpen: true, area: 'طريق أشمون الرئيسي', lat: 30.298, lng: 30.99 },
+  { id: 4, categoryId: 6, name: 'سباك أشمون', description: 'صيانة وتركيب وتأسيس سباكة للمنازل', phone: '01000000003', imageUrl: 'https://images.unsplash.com/photo-1607472586893-edb57bdc0e39?auto=format&fit=crop&w=900&q=70', delivery: false, isOpen: true, openingTime: '09:00', closingTime: '21:00', manualOpen: true, area: 'يغطي مدينة أشمون', lat: 30.305, lng: 30.976 },
+  { id: 5, categoryId: 3, name: 'مطعم الشام', description: 'مشويات وسندويتشات ووجبات عائلية', phone: '01000000004', imageUrl: 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=900&q=70', delivery: true, isOpen: true, openingTime: '11:00', closingTime: '23:59', manualOpen: true, area: 'ميدان المحطة', etaMinutes: 40, deliveryFee: 20, lat: 30.3005, lng: 30.987 },
+  { id: 6, categoryId: 5, name: 'صالون الأناقة', description: 'حلاقة رجالي وعناية بالشعر والبشرة', phone: '01000000005', imageUrl: 'https://images.unsplash.com/photo-1503951914875-452162b0f3f1?auto=format&fit=crop&w=900&q=70', delivery: false, isOpen: true, openingTime: '10:00', closingTime: '22:00', manualOpen: true, area: 'شارع السوق', lat: 30.3028, lng: 30.979 },
+  { id: 7, categoryId: 7, name: 'كهربائي المدينة', description: 'أعطال كهرباء وتركيبات وصيانة منزلية', phone: '01000000006', imageUrl: 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=900&q=70', delivery: false, isOpen: true, openingTime: '09:00', closingTime: '21:00', manualOpen: true, area: 'يغطي مدينة أشمون', lat: 30.2975, lng: 30.983 },
+  { id: 8, categoryId: 8, name: 'مركز النور للتدريب', description: 'كورسات لغة وحاسب آلي وتنمية مهارات', phone: '01000000007', imageUrl: 'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?auto=format&fit=crop&w=900&q=70', delivery: false, isOpen: true, openingTime: '09:00', closingTime: '21:00', manualOpen: true, area: 'بجوار الإدارة التعليمية', lat: 30.306, lng: 30.989 },
+  { id: 9, categoryId: 1, name: 'ماركت البركة', description: 'خضار وفاكهة ومنتجات ألبان طازجة', phone: '01000000008', imageUrl: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=900&q=70', delivery: true, isOpen: false, openingTime: '08:00', closingTime: '22:00', manualOpen: false, area: 'حي الزهور', etaMinutes: 35, deliveryFee: 15, lat: 30.295, lng: 30.978 },
+  { id: 10, categoryId: 3, name: 'بيتزا روما', description: 'بيتزا وباستا على الطريقة الإيطالية', phone: '01000000009', imageUrl: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=900&q=70', delivery: true, isOpen: true, openingTime: '12:00', closingTime: '23:59', manualOpen: true, area: 'شارع الجمهورية', etaMinutes: 45, deliveryFee: 20, lat: 30.3035, lng: 30.992 },
 ];
 const products = [
   { id: 1, shopId: 1, name: 'سكر 1 كيلو', price: 35, imageUrl: 'https://images.unsplash.com/photo-1581441363689-1790c1cbf35d?auto=format&fit=crop&w=700&q=70' },
@@ -80,7 +81,8 @@ const orders = [{
   ],
   note: 'من فضلك اتصل قبل ما توصل',
   text: 'سكر 1 كيلو ×2، زيت 1 لتر ×1',
-  status: 'pending', rejectReason: null, total: 160, commission: 16,
+  status: 'pending', rejectReason: null, total: 160, commission: 16, deliveryFee: 15,
+  deliveryUserId: null, deliveryName: '', deliveryPhone: '', acceptedAt: null, pickedUpAt: null, deliveredAt: null,
   createdAt: new Date().toISOString(),
 }];
 const locations = {};
@@ -108,11 +110,86 @@ const STATUSES = [...DELIVERY_STATUSES];
 // أسباب الرفض: not_available = المحل قال الحاجة مش متوفرة (بعد مكالمة العميل مثلًا).
 const REJECT_REASONS = ['not_available', 'closed', 'other'];
 
-function shopWithRating(shop) {
+
+// مواعيد المحل بتوقيت مصر دائمًا، حتى لو السيرفر في بلد تانية.
+// openingTime/closingTime بصيغة HH:MM. لو الإغلاق أصغر من الفتح
+// يبقى المحل بيعدي نص الليل (مثال 18:00 إلى 02:00). تساويهما = 24 ساعة.
+// manualOpen مفتاح طوارئ: لو مقفول يدويًا المحل مقفول مهما كانت المواعيد.
+function parseTimeToMinutes(value) {
+  const m = String(value || '').trim().match(/^([01]\d|2[0-3]):([0-5]\d)$/);
+  if (!m) return null;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+function normalizeShopTime(value, fallback) {
+  if (value == null || value === '') return fallback;
+  const minutes = parseTimeToMinutes(value);
+  if (minutes == null) {
+    const err = new Error('اكتب الوقت بصيغة صحيحة، مثال 09:00 أو 23:30');
+    err.status = 400; throw err;
+  }
+  return String(value).trim();
+}
+function cairoMinutes(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(date);
+  const hour = Number(parts.find((x) => x.type === 'hour')?.value || 0) % 24;
+  const minute = Number(parts.find((x) => x.type === 'minute')?.value || 0);
+  return hour * 60 + minute;
+}
+function cairoDateKey(date = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(date);
+}
+function isShopOpenAt(shop, date = new Date()) {
+  if (!shop) return false;
+  const manual = shop.manualOpen != null ? shop.manualOpen : shop.isOpen;
+  if (manual === false || manual === 0) return false;
+  const open = parseTimeToMinutes(shop.openingTime);
+  const close = parseTimeToMinutes(shop.closingTime);
+  if (open == null || close == null) return true;
+  if (open === close) return true; // 24 ساعة
+  const now = cairoMinutes(date);
+  // لحظة الفتح مفتوح، ولحظة الإغلاق مقفول.
+  return close > open ? (now >= open && now < close) : (now >= open || now < close);
+}
+function shopHoursLabel(shop) {
+  const open = parseTimeToMinutes(shop && shop.openingTime);
+  const close = parseTimeToMinutes(shop && shop.closingTime);
+  if (open == null || close == null) return '';
+  if (open === close) return 'مفتوح 24 ساعة';
+  return `من ${shop.openingTime} لحد ${shop.closingTime}`;
+}
+function updateShopHours(shopId, body = {}) {
+  const shop = shops.find((x) => x.id === Number(shopId));
+  if (!shop) { const e = new Error('المحل مش موجود'); e.status = 404; throw e; }
+  if (body.openingTime !== undefined) shop.openingTime = normalizeShopTime(body.openingTime, shop.openingTime || '09:00');
+  if (body.closingTime !== undefined) shop.closingTime = normalizeShopTime(body.closingTime, shop.closingTime || '23:00');
+  if (body.manualOpen !== undefined) {
+    if (typeof body.manualOpen !== 'boolean') { const e = new Error('حدد المحل مفتوح يدويًا ولا مقفول'); e.status = 400; throw e; }
+    shop.manualOpen = body.manualOpen;
+  }
+  if (body.isOpen !== undefined && body.manualOpen === undefined) {
+    if (typeof body.isOpen !== 'boolean') { const e = new Error('حدد المحل مفتوح ولا مقفول'); e.status = 400; throw e; }
+    shop.manualOpen = body.isOpen;
+  }
+  shop.isOpen = isShopOpenAt(shop);
+  return shopWithRating(shop);
+}
+
+function shopWithRating(shop, now = new Date()) {
   const r = reviews.filter((x) => x.shopId === shop.id);
   const rating = r.length ? r.reduce((a, b) => a + b.stars, 0) / r.length : 0;
   const delivery = shopDelivery(shop);
-  const out = { ...shop, delivery, rating: Math.round(rating * 10) / 10, ratingCount: r.length };
+  const manualOpen = shop.manualOpen != null ? !!shop.manualOpen : shop.isOpen !== false;
+  const openNow = isShopOpenAt(shop, now);
+  const out = {
+    ...shop, delivery, manualOpen, openNow, isOpen: openNow,
+    openingTime: shop.openingTime || '09:00', closingTime: shop.closingTime || '23:00',
+    hoursLabel: shopHoursLabel(shop),
+    rating: Math.round(rating * 10) / 10, ratingCount: r.length,
+  };
   if (!delivery) { delete out.etaMinutes; delete out.deliveryFee; }
   return out;
 }
@@ -163,7 +240,7 @@ function validCoord(v, min, max) {
   return v != null && Number.isFinite(n) && n >= min && n <= max && n !== 0 ? n : null;
 }
 
-function createOrder(body, commissionPercent = 10) {
+function createOrder(body, commissionPercent = 10, now = new Date()) {
   const note = String(body.note || '').trim();
   const text = String(body.text || '').trim();
   if (!body.shopId || !body.customerName || !body.customerPhone) throw new Error('بيانات ناقصة');
@@ -172,6 +249,13 @@ function createOrder(body, commissionPercent = 10) {
   // الدليل فقط: لا طلب ولا حجز. التواصل مكالمة/واتساب من صفحة المكان.
   if (!shopDelivery(shop)) {
     throw new Error('المكان ده دليل فقط، مفيهوش طلب ولا حجز. كلمه مكالمة أو واتساب');
+  }
+  // التوصيل داخل مدينة أشمون بس، ولازم نقطة GPS/خريطة للتأكد.
+  assertInsideAshmoun(body.customerLat, body.customerLng);
+  if (!isShopOpenAt(shop, now)) {
+    const label = shopHoursLabel(shop);
+    const err = new Error(`المحل قافل دلوقتي${label ? `، مواعيده ${label}` : ''}. اطلب لما يفتح`);
+    err.status = 409; err.code = 'SHOP_CLOSED'; throw err;
   }
   const items = buildOrderItems(shop.id, body.items);
   if (!items.length && !note && !text) {
@@ -209,52 +293,208 @@ function createOrder(body, commissionPercent = 10) {
     rejectReason: null,
     total,
     commission: total == null ? 0 : commissionFor(total, commissionPercent),
-    createdAt: new Date().toISOString(),
+    // أجر الدليفري بيتثبت وقت الطلب؛ تغيير رسوم المحل بعدين ما يغيرش أرباح طلب قديم.
+    deliveryFee: Math.round(Number(shop.deliveryFee || 0) * 100) / 100,
+    deliveryUserId: null, deliveryName: '', deliveryPhone: '',
+    acceptedAt: null, pickedUpAt: null, deliveredAt: null,
+    createdAt: now.toISOString(),
   };
   orders.unshift(order);
   return order;
 }
 
-// صاحب المحل بعد مكالمة العميل: يقبل بالسعر، أو يرفض / يقول مش متوفر.
-// الطلب المرفوض بيقفل خالص وعمولته صفر، وماينفعش يتفتح تاني.
-// الحالات لطلبات التوصيل فقط. أي طلب قديم لمكان دليل لا يتحرك.
-function setOrderStatus(id, status, total, commissionPercent = 10, rejectReason) {
-  if (!STATUSES.includes(status)) throw new Error('حالة غير صحيحة');
+// النظام الجديد: المحل ما بيقبلش الطلب. الطلب يظهر لكل الدليفري،
+// وأول واحد يقبله يتقفل عليه، يروح المحل يستلم، وبعدين يوصل للعميل.
+// accepted = الدليفري قبل ورايح المحل
+// preparing = وصل المحل وبيستلم/يراجع
+// out_for_delivery = استلم وطالع للعميل
+const ORDER_TRANSITIONS = {
+  pending: ['accepted', 'rejected'],
+  accepted: ['preparing', 'rejected', 'pending'],
+  preparing: ['out_for_delivery', 'rejected', 'pending'],
+  out_for_delivery: ['delivered'],
+  delivered: [],
+  rejected: [],
+};
+function orderError(message, status = 409) {
+  const err = new Error(message); err.status = status; return err;
+}
+function findOrderOrThrow(id) {
   const order = orders.find((o) => o.id === Number(id));
-  if (!order) throw new Error('الطلب مش موجود');
-  const shop = shops.find((s) => s.id === Number(order.shopId));
-  if (!shopDelivery(shop)) {
-    throw new Error('المكان ده دليل فقط، مفيهوش طلب ولا حجز ولا توصيل');
+  if (!order) throw orderError('الطلب مش موجود', 404);
+  const shop = shops.find((x) => x.id === Number(order.shopId));
+  if (!shopDelivery(shop)) throw orderError('المكان ده دليل فقط، مفيهوش طلب ولا حجز ولا توصيل', 400);
+  return order;
+}
+function setOrderStatus(id, status, total, commissionPercent = 10, rejectReason, options = {}) {
+  if (!STATUSES.includes(status)) throw orderError('حالة غير صحيحة', 400);
+  const order = findOrderOrThrow(id);
+  const actorRole = options.actorRole || null;
+  // صاحب المحل ما بيقبلش ولا بيحرك التوصيل؛ يقدر بس يقول غير متوفر
+  // قبل الاستلام، أو يحدد سعر طلب مكتوب من غير ما يغير الحالة.
+  if (actorRole === 'owner' && status !== 'rejected' && status !== order.status) {
+    throw orderError('الدليفري هو اللي بيقبل الطلب ويحركه، المحل يجهز الحاجة بس', 403);
   }
-  if (!DELIVERY_STATUSES.includes(status)) {
-    throw new Error('الحالة دي مش لطلبات التوصيل');
+  if (actorRole === 'delivery') {
+    if (Number(order.deliveryUserId) !== Number(options.actorId)) {
+      throw orderError('الطلب ده مش معاك', 403);
+    }
   }
-  if (order.status === 'rejected') throw new Error('الطلب ده مقفول (اترفض)');
-  if (order.status === 'delivered' && status !== 'delivered') {
-    throw new Error('الطلب ده اتسلم وخلص');
+  if (order.status === 'rejected') throw orderError('الطلب ده مقفول (اترفض)');
+  if (order.status === 'delivered') {
+    if (status === 'delivered') return order; // تكرار آمن
+    throw orderError('الطلب ده اتسلم وخلص');
+  }
+  const sameStatus = status === order.status;
+  if (!sameStatus && !(ORDER_TRANSITIONS[order.status] || []).includes(status)) {
+    throw orderError(`ما ينفعش الطلب يروح من ${order.status} إلى ${status} على طول`);
   }
   if (status === 'rejected') {
+    if (order.status === 'out_for_delivery') throw orderError('الطلب خرج للتوصيل وماينفعش يترفض');
     const reason = rejectReason || 'other';
-    if (!REJECT_REASONS.includes(reason)) throw new Error('سبب رفض غير صحيح');
+    if (!REJECT_REASONS.includes(reason)) throw orderError('سبب رفض غير صحيح', 400);
     order.status = 'rejected';
     order.rejectReason = reason;
     order.commission = 0;
     return order;
   }
   if (total != null) {
+    if (['out_for_delivery'].includes(order.status) && actorRole !== 'admin') {
+      throw orderError('السعر اتقفل بعد استلام الطلب');
+    }
     const price = Number(total);
-    if (!Number.isFinite(price) || price <= 0) throw new Error('اكتب سعر الطلب صح');
-    order.total = price;
+    if (!Number.isFinite(price) || price <= 0) throw orderError('اكتب سعر الطلب صح', 400);
+    order.total = Math.round(price * 100) / 100;
   }
-  if (status === 'accepted' && order.total == null) {
-    throw new Error('حدد السعر الأول عشان تقبل');
+  if (status === 'accepted' && !order.deliveryUserId && actorRole !== 'delivery' && !options.deliveryUser) {
+    throw orderError('لازم دليفري يقبل الطلب الأول');
   }
-  order.status = status;
+  if (status === 'out_for_delivery' && order.total == null) {
+    throw orderError('حدد سعر الطلب الأول قبل الاستلام');
+  }
+  if (!sameStatus) {
+    order.status = status;
+    if (status === 'pending') { // تحرير الطلب من الدليفري
+      order.deliveryUserId = null; order.deliveryName = ''; order.deliveryPhone = '';
+      order.acceptedAt = null; order.pickedUpAt = null;
+    }
+    if (status === 'accepted' && !order.acceptedAt) order.acceptedAt = new Date().toISOString();
+    if (status === 'out_for_delivery' && !order.pickedUpAt) order.pickedUpAt = new Date().toISOString();
+    if (status === 'delivered' && !order.deliveredAt) order.deliveredAt = new Date().toISOString();
+  }
   order.rejectReason = null;
-  if (order.total != null) {
-    order.commission = commissionFor(order.total, commissionPercent);
-  }
+  if (order.total != null) order.commission = commissionFor(order.total, commissionPercent);
   return order;
+}
+
+// قبول ذري في الذاكرة: الفحص والتعيين في نفس الخطوة المتزامنة،
+// فلو دليفري كتير ضغطوا في نفس اللحظة واحد بس يكسب. في MySQL
+// نفس الضمان بـ UPDATE مشروطة في db.js عبر النسخ المختلفة.
+function claimOrder(id, driver) {
+  if (!driver || driver.role !== 'delivery') throw orderError('الحساب ده مش حساب دليفري', 403);
+  if (driver.isActive === false) throw orderError('حساب الدليفري موقوف', 403);
+  if (driver.isAvailable === false) throw orderError('انت مش متاح دلوقتي، فعّل الاستقبال الأول', 409);
+  const order = findOrderOrThrow(id);
+  if (order.status === 'pending' && !order.deliveryUserId) {
+    order.deliveryUserId = Number(driver.id);
+    order.deliveryName = driver.name || '';
+    order.deliveryPhone = driver.phone || '';
+    order.status = 'accepted';
+    order.acceptedAt = new Date().toISOString();
+    order.rejectReason = null;
+    return order;
+  }
+  if (Number(order.deliveryUserId) === Number(driver.id) &&
+      ['accepted', 'preparing', 'out_for_delivery', 'delivered'].includes(order.status)) {
+    return order; // ضغط قبول مرتين: نفس النتيجة من غير خطأ
+  }
+  throw orderError('الطلب اتاخد خلاص، دليفري تاني سبقك');
+}
+
+function advanceDeliveryOrder(id, driver, action, total, commissionPercent = 10) {
+  if (!driver || driver.role !== 'delivery') throw orderError('الحساب ده مش حساب دليفري', 403);
+  const order = findOrderOrThrow(id);
+  if (Number(order.deliveryUserId) !== Number(driver.id)) throw orderError('الطلب ده مش معاك', 403);
+  const target = {
+    arrived: 'preparing',
+    pickup: 'out_for_delivery',
+    delivered: 'delivered',
+    release: 'pending',
+  }[action];
+  if (!target) throw orderError('حركة غير صحيحة', 400);
+  // تكرار نفس الحركة آمن لو النت قطع والدليفري ضغط تاني.
+  if (action === 'arrived' && ['preparing', 'out_for_delivery', 'delivered'].includes(order.status)) return order;
+  if (action === 'pickup' && ['out_for_delivery', 'delivered'].includes(order.status)) return order;
+  if (action === 'delivered' && order.status === 'delivered') return order;
+  if (action === 'release' && order.status === 'out_for_delivery') {
+    throw orderError('استلمت الطلب خلاص، ماينفعش تسيبه. كلم الإدارة لو في مشكلة');
+  }
+  return setOrderStatus(id, target, total, commissionPercent, null,
+    { actorRole: 'delivery', actorId: driver.id });
+}
+
+function publicOrderForDelivery(order, driverId) {
+  const mine = Number(order.deliveryUserId) === Number(driverId);
+  const shop = shops.find((x) => x.id === Number(order.shopId));
+  const base = {
+    ...order,
+    shopArea: shop ? shop.area || '' : '',
+    shopLat: order.shopLat ?? (shop ? shop.lat : null),
+    shopLng: order.shopLng ?? (shop ? shop.lng : null),
+    grandTotal: order.total == null ? null
+      : Math.round((Number(order.total) + Number(order.deliveryFee || 0)) * 100) / 100,
+  };
+  if (mine) return base;
+  // قبل القبول: الدليفري يشوف اللي يحتاجه للقرار بس، من غير رقم
+  // العميل أو عنوانه الدقيق أو إحداثياته.
+  return {
+    ...base,
+    customerName: '', customerPhone: '', address: '',
+    locationName: shop ? shop.area || '' : '',
+    customerLat: null, customerLng: null,
+    deliveryName: '', deliveryPhone: '',
+  };
+}
+
+function deliveryDashboard(driver, now = new Date()) {
+  if (!driver || driver.role !== 'delivery') throw orderError('الحساب ده مش حساب دليفري', 403);
+  const available = driver.isAvailable === false ? [] : orders
+    .filter((o) => o.status === 'pending' && !o.deliveryUserId)
+    .sort((a, b) => a.id - b.id)
+    .map((o) => publicOrderForDelivery(o, driver.id));
+  const mine = orders
+    .filter((o) => Number(o.deliveryUserId) === Number(driver.id))
+    .sort((a, b) => b.id - a.id);
+  const active = mine.filter((o) => ['accepted', 'preparing', 'out_for_delivery'].includes(o.status))
+    .map((o) => publicOrderForDelivery(o, driver.id));
+  const history = mine.filter((o) => o.status === 'delivered')
+    .map((o) => publicOrderForDelivery(o, driver.id));
+  return {
+    isAvailable: driver.isAvailable !== false,
+    available, active, history,
+    earnings: deliveryEarnings(driver.id, now),
+  };
+}
+
+function deliveryEarnings(driverId, now = new Date()) {
+  const delivered = orders.filter((o) =>
+    Number(o.deliveryUserId) === Number(driverId) && o.status === 'delivered');
+  const sum = (list) => Math.round(list.reduce((a, o) => a + Number(o.deliveryFee || 0), 0) * 100) / 100;
+  const todayKey = cairoDateKey(now);
+  const inDays = (days) => delivered.filter((o) => {
+    const at = new Date(o.deliveredAt || o.createdAt || now);
+    return now - at < days * 24 * 3600 * 1000 && at <= now;
+  });
+  const today = delivered.filter((o) => cairoDateKey(new Date(o.deliveredAt || o.createdAt || now)) === todayKey);
+  return {
+    today: sum(today), todayCount: today.length,
+    last7Days: sum(inDays(7)), last7DaysCount: inDays(7).length,
+    last30Days: sum(inDays(30)), last30DaysCount: inDays(30).length,
+    total: sum(delivered), totalCount: delivered.length,
+    cashCollected: Math.round(delivered.reduce((a, o) =>
+      a + Number(o.total || 0) + Number(o.deliveryFee || 0), 0) * 100) / 100,
+    shopAmount: Math.round(delivered.reduce((a, o) => a + Number(o.total || 0), 0) * 100) / 100,
+  };
 }
 
 // موقع الدليفري لطلبات التوصيل بس. الدليل ملوش تتبع.
@@ -335,6 +575,18 @@ function adminOverview(users = [], commissionPercent = 10) {
       ...stats,
     };
   }).sort((a, b) => b.sales - a.sales);
+  const perDelivery = users.filter((u) => u.role === 'delivery').map((u) => {
+    const mine = orders.filter((o) => Number(o.deliveryUserId) === Number(u.id));
+    const earnings = deliveryEarnings(u.id);
+    return {
+      id: u.id, name: u.name, phone: u.phone, email: u.email || null,
+      isAvailable: u.isAvailable !== false, isActive: u.isActive !== false,
+      activeOrders: mine.filter((o) => ['accepted', 'preparing', 'out_for_delivery'].includes(o.status)).length,
+      delivered: mine.filter((o) => o.status === 'delivered').length,
+      earnings: earnings.total, earningsToday: earnings.today,
+      cashCollected: earnings.cashCollected,
+    };
+  }).sort((a, b) => b.earnings - a.earnings);
   const enrichedOrders = listOrders({}).map((o) => {
     const shop = shops.find((s) => s.id === o.shopId);
     const owner = shop ? ownerOf(shop) : null;
@@ -375,6 +627,9 @@ function adminOverview(users = [], commissionPercent = 10) {
       users: users.length,
       customers: users.filter((u) => u.role === 'user').length,
       owners: users.filter((u) => u.role === 'owner').length,
+      deliveryDrivers: users.filter((u) => u.role === 'delivery').length,
+      availableOrders: orders.filter((o) => o.status === 'pending' && !o.deliveryUserId).length,
+      assignedOrders: orders.filter((o) => o.deliveryUserId && ['accepted', 'preparing', 'out_for_delivery'].includes(o.status)).length,
       admins: users.filter((u) => u.role === 'admin').length,
       revenue: sales,
       deliveredRevenue: round2(delivered.reduce((a, o) => a + (o.total || 0), 0)),
@@ -384,6 +639,7 @@ function adminOverview(users = [], commissionPercent = 10) {
     statusCounts,
     perShop,
     perOwner,
+    perDelivery,
     orders: enrichedOrders,
     products: enrichedProducts,
     users: publicUsers,
@@ -401,10 +657,10 @@ function adminOverview(users = [], commissionPercent = 10) {
 // إشعارات داخل التطبيق (in-app): طلب جديد لصاحب المحل، وتغيّر حالة للعميل.
 // ليست Push خارجية؛ التطبيق يجلبها ويعرض شارة غير المقروء.
 const ORDER_STATUS_AR = {
-  pending: 'وصل للمحل ومستني القبول',
-  accepted: 'اتقبل من المحل',
-  preparing: 'جاري تجهيزه',
-  out_for_delivery: 'خرج للتوصيل',
+  pending: 'مستني دليفري يقبله',
+  accepted: 'الدليفري قبله ورايح المحل',
+  preparing: 'الدليفري وصل المحل وبيستلم',
+  out_for_delivery: 'الدليفري استلم وطالع ليك',
   delivered: 'تم توصيله',
   rejected: 'اترفض أو غير متوفر',
 };
@@ -430,17 +686,45 @@ function createNotification({ userId = null, phone = '', shopId = null, orderId 
   notifications.unshift(notification);
   return notification;
 }
-function notifyNewOrder(order, ownerUser = null) {
-  return createNotification({
+function notifyNewOrder(order, ownerUser = null, deliveryUsers = []) {
+  const created = [createNotification({
     userId: ownerUser && ownerUser.id,
     phone: (ownerUser && ownerUser.phone) || order.shopPhone,
     shopId: order.shopId,
     orderId: order.id,
     type: 'new_order',
     title: 'طلب توصيل جديد',
-    body: `طلب رقم ${order.id} من ${order.customerName} في ${order.shopName}`,
+    body: `طلب رقم ${order.id} في ${order.shopName}، جهز الحاجة والدليفري هييجي يستلم`,
     status: order.status,
-  });
+  })];
+  for (const driver of deliveryUsers) {
+    if (!driver || driver.role !== 'delivery' || driver.isActive === false) continue;
+    created.push(createNotification({
+      userId: driver.id, phone: driver.phone, shopId: order.shopId,
+      orderId: order.id, type: 'delivery_available',
+      title: 'طلب جديد متاح للتوصيل',
+      body: `طلب رقم ${order.id} من ${order.shopName} • أجر التوصيل ${order.deliveryFee || 0} ج`,
+      status: order.status,
+    }));
+  }
+  return created;
+}
+function notifyDeliveryClaim(order, ownerUser = null) {
+  const created = [createNotification({
+    userId: order.customerUserId, phone: order.customerPhone,
+    shopId: order.shopId, orderId: order.id, type: 'order_status',
+    title: `الدليفري قبل طلبك رقم ${order.id}`,
+    body: `${order.deliveryName || 'الدليفري'} رايح ${order.shopName} يستلم طلبك`,
+    status: order.status,
+  })];
+  if (ownerUser) created.push(createNotification({
+    userId: ownerUser.id, phone: ownerUser.phone, shopId: order.shopId,
+    orderId: order.id, type: 'delivery_claimed',
+    title: `دليفري جاي يستلم طلب ${order.id}`,
+    body: `${order.deliveryName || 'الدليفري'} قبل الطلب ورايح محلك`,
+    status: order.status,
+  }));
+  return created;
 }
 function notifyOrderStatus(order, customerUser = null) {
   return createNotification({
@@ -457,7 +741,7 @@ function notifyOrderStatus(order, customerUser = null) {
 function notificationBelongsTo(notification, user) {
   if (!user) return false;
   // صاحب المحل الحالي يشوف إشعارات طلبات محله.
-  if (user.role === 'owner' && notification.type === 'new_order' &&
+  if (user.role === 'owner' && ['new_order', 'delivery_claimed'].includes(notification.type) &&
       Number(notification.shopId) === Number(user.shopId)) return true;
   // لو الإشعار مربوط بحساب، الحساب ده بس يشوفه. رقم الموبايل المكتوب
   // في الطلب ممكن يكون رقم شخص تاني، فلا يفتح الإشعار لحساب مختلف.
@@ -523,12 +807,16 @@ function createShop(body = {}, ownerId = null) {
     phone,
     imageUrl: imageUrl || category.imageUrl || null,
     delivery,
-    isOpen: body.isOpen === false || body.isOpen === 0 ? false : true,
+    openingTime: normalizeShopTime(body.openingTime, '09:00'),
+    closingTime: normalizeShopTime(body.closingTime, '23:00'),
+    manualOpen: body.manualOpen === false || body.isOpen === false || body.isOpen === 0 ? false : true,
+    isOpen: true,
     area: String(body.area || '').trim().slice(0, 150),
     ...(delivery ? { etaMinutes: Math.round(eta), deliveryFee: Math.round(fee * 100) / 100 } : {}),
     lat,
     lng,
   };
+  shop.isOpen = isShopOpenAt(shop);
   shops.push(shop);
   return shopWithRating(shop);
 }
@@ -640,8 +928,11 @@ module.exports = {
   listReviews,
   addReview,
   createShop,
+  parseTimeToMinutes, cairoMinutes, cairoDateKey, isShopOpenAt, shopHoursLabel, updateShopHours,
+  ORDER_TRANSITIONS, ASHMOUN_BOUNDARY, isInsideAshmoun, assertInsideAshmoun, claimOrder, advanceDeliveryOrder, publicOrderForDelivery, deliveryDashboard, deliveryEarnings,
   createNotification,
   notifyNewOrder,
+  notifyDeliveryClaim,
   notifyOrderStatus,
   listNotifications,
   markNotificationRead,

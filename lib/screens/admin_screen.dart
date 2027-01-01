@@ -254,6 +254,8 @@ class _State extends State<AdminScreen> {
     final ownerName = TextEditingController();
     final ownerPhone = TextEditingController();
     final ownerPassword = TextEditingController();
+    final opening = TextEditingController(text: '09:00');
+    final closing = TextEditingController(text: '23:00');
     try {
       await _openForm(
         title: 'إضافة محل حقيقي',
@@ -288,6 +290,13 @@ class _State extends State<AdminScreen> {
               Expanded(child: _formField(fee, 'رسوم التوصيل', icon: Icons.payments_outlined, keyboardType: TextInputType.number)),
             ],
           ),
+          Row(
+            children: [
+              Expanded(child: _formField(opening, 'بيفتح الساعة (09:00)', icon: Icons.schedule_outlined)),
+              const SizedBox(width: 10),
+              Expanded(child: _formField(closing, 'بيقفل الساعة (23:00)', icon: Icons.schedule_outlined)),
+            ],
+          ),
           const Padding(
             padding: EdgeInsets.only(top: 4, bottom: 12),
             child: Text('حساب صاحب المحل (اختياري دلوقتي، لكن الأفضل تعمله مع المحل)',
@@ -311,6 +320,8 @@ class _State extends State<AdminScreen> {
             'imageUrl': image.text.trim(),
             'etaMinutes': num.tryParse(eta.text.trim()),
             'deliveryFee': num.tryParse(fee.text.trim()),
+            'openingTime': opening.text.trim(),
+            'closingTime': closing.text.trim(),
             if (hasOwner)
               'owner': {
                 'name': ownerName.text.trim(),
@@ -321,7 +332,7 @@ class _State extends State<AdminScreen> {
         },
       );
     } finally {
-      for (final c in [name, phone, area, description, image, eta, fee, ownerName, ownerPhone, ownerPassword]) {
+      for (final c in [name, phone, area, description, image, eta, fee, ownerName, ownerPhone, ownerPassword, opening, closing]) {
         c.dispose();
       }
     }
@@ -533,8 +544,10 @@ class _State extends State<AdminScreen> {
       (Icons.storefront_outlined, 'محلات (توصيل / دليل)',
           '${d['shops'] ?? 0} (${d['deliveryShops'] ?? 0} / ${d['listingShops'] ?? 0})', false),
       (Icons.shopping_bag_outlined, 'منتجات وخدمات', '${d['products'] ?? 0}', false),
-      (Icons.people_outline_rounded, 'مستخدمين (عملاء / أصحاب محلات)',
-          '${d['users'] ?? 0} (${d['customers'] ?? 0} / ${d['owners'] ?? 0})', false),
+      (Icons.people_outline_rounded, 'مستخدمين (عملاء / محلات / دليفري)',
+          '${d['users'] ?? 0} (${d['customers'] ?? 0} / ${d['owners'] ?? 0} / ${d['deliveryDrivers'] ?? 0})', false),
+      (Icons.delivery_dining_outlined, 'دليفري متاح / طلبات مستنية',
+          '${d['availableDeliveryDrivers'] ?? 0} / ${d['waitingDeliveryOrders'] ?? 0}', false),
     ];
     return GridView.count(
       crossAxisCount: 2,
@@ -583,6 +596,8 @@ class _State extends State<AdminScreen> {
     switch (section) {
       case 'shops':
         return _shopCards(_list(data['perShop']));
+      case 'delivery':
+        return _deliveryCards(_list(data['perDelivery']));
       case 'owners':
         return _ownerCards(_list(data['perOwner']));
       case 'products':
@@ -800,7 +815,7 @@ class _State extends State<AdminScreen> {
                         style: const TextStyle(
                             fontSize: 15.5, fontWeight: FontWeight.w800)),
                     Text(
-                        '${_str(s['categoryName'])} • ${_str(s['area'])} • ${s['isOpen'] == true || s['isOpen'] == 1 ? 'مفتوح' : 'مغلق'}',
+                        '${_str(s['categoryName'])} • ${_str(s['area'])} • ${s['openNow'] == true || s['isOpen'] == true || s['isOpen'] == 1 ? 'مفتوح' : 'مغلق'} • ${_str(s['hoursLabel'])}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style:
@@ -828,6 +843,187 @@ class _State extends State<AdminScreen> {
         const SizedBox(height: 10),
       ],
     ];
+  }
+
+  List<Widget> _deliveryCards(List<Map<String, dynamic>> drivers) {
+    final list = drivers
+        .where((u) => _match('${u['name']} ${u['phone']} دليفري'))
+        .toList();
+    return [
+      FilledButton.icon(
+        onPressed: _createDelivery,
+        icon: const Icon(Icons.person_add_alt_outlined),
+        label: const Text('اعمل حساب دليفري جديد'),
+      ),
+      const SizedBox(height: 12),
+      if (list.isEmpty)
+        _empty('لسه مفيش حسابات دليفري')
+      else
+        for (final u in list) ...[
+          _card([
+            Row(
+              children: [
+                const CircleAvatar(
+                  radius: 24,
+                  backgroundColor: kGreenSoft,
+                  child: Icon(Icons.delivery_dining_outlined, color: kGreenDark),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_str(u['name']),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 15.5, fontWeight: FontWeight.w800)),
+                      Text(
+                          '${u['isAvailable'] == true ? 'متاح دلوقتي' : 'مش متاح'} • ${_str(u['phone'])}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: kMuted, fontSize: 12.5)),
+                    ],
+                  ),
+                ),
+                Pill(
+                  text: u['isAvailable'] == true ? 'متاح' : 'واقف',
+                  icon: Icons.circle,
+                  bg: u['isAvailable'] == true ? kMintSoft : kCream,
+                  fg: u['isAvailable'] == true ? kGreenDark : kMuted,
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                Pill(text: 'معاه ${u['activeOrders'] ?? 0}', icon: Icons.route_outlined),
+                Pill(text: 'سلّم ${u['delivered'] ?? 0}', icon: Icons.check_circle_outlined),
+                Pill(text: 'أرباح النهاردة ${money(_num(u['todayEarnings']))}',
+                    icon: Icons.payments_outlined),
+                Pill(text: 'كل الأرباح ${money(_num(u['earnings']))}',
+                    icon: Icons.account_balance_wallet_outlined,
+                    bg: kGoldSoft,
+                    fg: const Color(0xFF7A5A12)),
+              ],
+            ),
+            if (_str(u['phone']).isNotEmpty) ...[
+              const SizedBox(height: 10),
+              CallButton(label: 'كلم الدليفري', phone: _str(u['phone'])),
+            ],
+          ]),
+          const SizedBox(height: 10),
+        ],
+    ];
+  }
+
+  Future<void> _createDelivery() async {
+    final name = TextEditingController();
+    final phone = TextEditingController();
+    final password = TextEditingController();
+    var busy = false;
+    String? error;
+    final created = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: kCream,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+              20, 20, 20, 20 + MediaQuery.viewInsetsOf(sheetContext).bottom),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('حساب دليفري جديد',
+                  style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 5),
+              const Text('الدليفري هيدخل برقم موبايله وكلمة السر دي ويختار «دليفري».',
+                  style: TextStyle(color: kMuted, height: 1.55)),
+              const SizedBox(height: 16),
+              TextField(
+                controller: name,
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.right,
+                decoration: const InputDecoration(
+                  labelText: 'اسم الدليفري',
+                  prefixIcon: Icon(Icons.person_outlined, color: kGreen),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: phone,
+                keyboardType: TextInputType.phone,
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.right,
+                decoration: const InputDecoration(
+                  labelText: 'رقم الموبايل',
+                  prefixIcon: Icon(Icons.phone_outlined, color: kGreen),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: password,
+                obscureText: true,
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.right,
+                decoration: const InputDecoration(
+                  labelText: 'كلمة السر',
+                  prefixIcon: Icon(Icons.lock_outline_rounded, color: kGreen),
+                ),
+              ),
+              if (error != null) ...[
+                const SizedBox(height: 10),
+                Text(error!,
+                    style: const TextStyle(
+                        color: kRed, fontWeight: FontWeight.w700)),
+              ],
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        setSheetState(() {
+                          busy = true;
+                          error = null;
+                        });
+                        try {
+                          await Api.adminCreateDelivery({
+                            'name': name.text.trim(),
+                            'phone': phone.text.trim(),
+                            'password': password.text,
+                          });
+                          if (sheetContext.mounted) {
+                            Navigator.pop(sheetContext, true);
+                          }
+                        } catch (e) {
+                          setSheetState(() {
+                            busy = false;
+                            error = e.toString().replaceFirst('Exception: ', '');
+                          });
+                        }
+                      },
+                child: Text(busy ? 'بيتعمل...' : 'اعمل الحساب'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    name.dispose();
+    phone.dispose();
+    password.dispose();
+    if (created == true && mounted) {
+      _reload();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('حساب الدليفري اتعمل')),
+      );
+    }
   }
 
   List<Widget> _ownerCards(List<Map<String, dynamic>> owners) {
@@ -935,6 +1131,7 @@ class _State extends State<AdminScreen> {
       'admin': 'إدارة المنصة',
       'owner': 'صاحب محل',
       'user': 'عميل',
+      'delivery': 'دليفري',
     };
     final list = users
         .where((u) => _match(
@@ -954,7 +1151,9 @@ class _State extends State<AdminScreen> {
                         ? Icons.admin_panel_settings_outlined
                         : u['role'] == 'owner'
                             ? Icons.storefront_outlined
-                            : Icons.person_outline_rounded,
+                            : u['role'] == 'delivery'
+                                ? Icons.delivery_dining_outlined
+                                : Icons.person_outline_rounded,
                     color: kGreenDark),
               ),
               const SizedBox(width: 11),

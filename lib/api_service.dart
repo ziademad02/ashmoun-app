@@ -43,6 +43,7 @@ class Api {
     if (u == null) return false;
     if (u.isAdmin) return true;
     if (u.isOwner) return u.shopId == order.shopId;
+    if (u.isDelivery) return order.deliveryUserId == u.id;
     if (order.customerUserId != null) return order.customerUserId == u.id;
     return u.phone.isNotEmpty && order.customerPhone == u.phone;
   }
@@ -570,6 +571,55 @@ class Api {
     unreadNotifications.value = 0;
   }
 
+  // حساب الدليفري: متاح/نشط/سجل/أرباح في رد واحد.
+  static Future<Map<String, dynamic>> deliveryDashboard() async {
+    final data = await _get('/delivery/orders', timeout: kOrderTimeout);
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  static Future<bool> setDeliveryAvailability(bool isAvailable) async {
+    final data = await _post('/delivery/availability',
+        {'isAvailable': isAvailable}, timeout: kOrderTimeout);
+    final user = currentUser.value;
+    if (user != null && user.isDelivery) {
+      final updated = AppUser(
+        id: user.id, name: user.name, phone: user.phone, email: user.email,
+        role: user.role, shopId: user.shopId,
+        isAvailable: isAvailable, token: user.token,
+      );
+      currentUser.value = updated;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_sessionKey, jsonEncode(updated.toJson()));
+    }
+    return (data as Map)['isAvailable'] == true;
+  }
+
+  static Future<Order> deliveryAction(int orderId, String action,
+      {double? total}) async {
+    try {
+      final data = await _post('/delivery/orders/$orderId/$action',
+          {if (total != null) 'total': total}, timeout: kOrderTimeout);
+      final order = Order.fromJson((data as Map).cast<String, dynamic>());
+      _rememberSavedOrder(order);
+      return order;
+    } catch (e) {
+      if (_isConnectionError(e)) {
+        throw Exception('مش قادرين نوصل للسيرفر، الحالة ما اتغيرتش. جرّب تاني');
+      }
+      rethrow;
+    }
+  }
+
+  static Future<Shop> updateShopHours(int shopId,
+      {String? openingTime, String? closingTime, bool? manualOpen}) async {
+    final data = await _patch('/shops/$shopId/hours', {
+      if (openingTime != null) 'openingTime': openingTime,
+      if (closingTime != null) 'closingTime': closingTime,
+      if (manualOpen != null) 'manualOpen': manualOpen,
+    }, timeout: kOrderTimeout);
+    return Shop.fromJson((data as Map).cast<String, dynamic>());
+  }
+
   // إنشاء بيانات حقيقية من لوحة الإدارة (بدون fallback محلي).
   static Future<Map<String, dynamic>> adminCreateShop(
       Map<String, dynamic> body) async {
@@ -580,6 +630,12 @@ class Api {
   static Future<Map<String, dynamic>> adminCreateOwner(
       Map<String, dynamic> body) async {
     final data = await _post('/admin/owners', body, timeout: kAuthTimeout);
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  static Future<Map<String, dynamic>> adminCreateDelivery(
+      Map<String, dynamic> body) async {
+    final data = await _post('/admin/delivery', body, timeout: kAuthTimeout);
     return (data as Map).cast<String, dynamic>();
   }
 
@@ -664,6 +720,7 @@ class Api {
           'users': demoAccounts.length,
           'customers': demoAccounts.where((a) => a.role == 'user').length,
           'owners': demoAccounts.where((a) => a.role == 'owner').length,
+          'deliveryDrivers': 0,
           'admins': demoAccounts.where((a) => a.role == 'admin').length,
           'sales': salesOf(active),
           'revenue': salesOf(active),
@@ -692,6 +749,7 @@ class Api {
               ...statsFor(shop.id),
             },
         ],
+        'perDelivery': const [],
         'perOwner': [
           for (final a in demoAccounts.where((a) => a.role == 'owner'))
             {

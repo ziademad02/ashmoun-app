@@ -56,9 +56,11 @@ function searchAll(store, query, limit = 30) {
         shopArea: shop.area || '',
         shopImageUrl: shop.imageUrl || null,
         delivery: rated.delivery,
-        isOpen: shop.isOpen !== false,
+        isOpen: rated.openNow !== false,
+        openNow: rated.openNow !== false,
+        hoursLabel: rated.hoursLabel || '',
         rating: rated.rating,
-        _score: score + (rated.delivery ? 5 : 0) + (shop.isOpen !== false ? 3 : 0),
+        _score: score + (rated.delivery ? 5 : 0) + (rated.openNow !== false ? 3 : 0),
       };
     })
     .filter(Boolean)

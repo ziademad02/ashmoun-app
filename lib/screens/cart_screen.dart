@@ -6,7 +6,7 @@ import '../widgets.dart';
 import 'write_order_screen.dart';
 
 // كتابة الطلب / السلة زي المرجع (صفحة 6): منتجات بصور وكمية وحذف،
-// ملحوظات، عنوان التوصيل، طريقة الدفع، والإجمالي، ثم مراجعة الطلب.
+// ملحوظات وطريقة الدفع والإجمالي، والعنوان خانة واحدة في آخر خطوة.
 // للتوصيل فقط: صيدليات/مطاعم/سوبر ماركت.
 class CartScreen extends StatefulWidget {
   final Shop shop;
@@ -21,7 +21,6 @@ class _CartScreenState extends State<CartScreen> {
   late final Map<int, int> _quantities;
   late final Map<int, Product> _products;
   final _note = TextEditingController();
-  final _address = TextEditingController();
 
   late final int? _accountId = Api.currentUser.value?.id;
 
@@ -31,7 +30,6 @@ class _CartScreenState extends State<CartScreen> {
       _quantities.clear();
       _products.clear();
       _note.clear();
-      _address.clear();
     });
     Navigator.of(context).popUntil((route) => route.isFirst);
   }
@@ -50,7 +48,6 @@ class _CartScreenState extends State<CartScreen> {
   void dispose() {
     Api.currentUser.removeListener(_onAccountChanged);
     _note.dispose();
-    _address.dispose();
     super.dispose();
   }
 
@@ -74,6 +71,12 @@ class _CartScreenState extends State<CartScreen> {
   }
 
   void _confirm() {
+    if (!widget.shop.isOpen) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('المحل قافل دلوقتي، مواعيده ${widget.shop.hoursLabel}')),
+      );
+      return;
+    }
     if (Api.currentUser.value?.id != _accountId) {
       _onAccountChanged();
       return;
@@ -91,7 +94,6 @@ class _CartScreenState extends State<CartScreen> {
           shop: widget.shop,
           selected: _items,
           initialNote: _note.text.trim(),
-          initialAddress: _address.text.trim(),
         ),
       ),
     );
@@ -105,6 +107,29 @@ class _CartScreenState extends State<CartScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 34),
         children: [
+          if (!widget.shop.isOpen) ...[
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF7E3E1),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: kRed.withValues(alpha: 0.35)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.schedule_outlined, color: kRed),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'المحل قافل دلوقتي، مواعيده ${widget.shop.hoursLabel}. الطلب هيتفتح لما المحل يفتح.',
+                      style: const TextStyle(fontWeight: FontWeight.w700, height: 1.5),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
           if (_items.isEmpty)
             const EmptyState(
               icon: Icons.shopping_bag_outlined,
@@ -128,19 +153,6 @@ class _CartScreenState extends State<CartScreen> {
             ),
           ),
           const SizedBox(height: 18),
-          const SectionTitle(title: 'عنوان التوصيل'),
-          TextField(
-            controller: _address,
-            textDirection: TextDirection.rtl,
-            textAlign: TextAlign.right,
-            keyboardType: TextInputType.text,
-            textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(
-              hintText: 'شارع الجمهورية، أشمون',
-              prefixIcon: Icon(Icons.location_on_outlined, color: kGreen),
-            ),
-          ),
-          const SizedBox(height: 18),
           const SectionTitle(title: 'طريقة الدفع'),
           Row(
             children: [
@@ -155,9 +167,9 @@ class _CartScreenState extends State<CartScreen> {
           _totalsCard(fee),
           const SizedBox(height: 18),
           FilledButton.icon(
-            onPressed: _confirm,
+            onPressed: widget.shop.isOpen ? _confirm : null,
             icon: const Icon(Icons.receipt_long_outlined),
-            label: const Text('أيوه، اطلب دلوقتي',
+            label: Text(widget.shop.isOpen ? 'أيوه، اطلب دلوقتي' : 'المحل قافل دلوقتي',
                 maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
         ],

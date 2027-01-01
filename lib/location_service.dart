@@ -48,7 +48,7 @@ class LocationService {
       }
       if (permission == LocationPermission.denied) {
         return const LocationResult.fail(
-          'رفضت صلاحية الموقع، فمش هنقدر نحدد مكانك تلقائيًا. تقدر توافق عليها، أو تحدد مكانك بالضغط على الخريطة، أو تكتب العنوان بس.',
+          'رفضت صلاحية الموقع، فمش هنقدر نحدد مكانك تلقائيًا. تقدر توافق عليها، أو تحدد مكانك بالضغط على الخريطة.',
         );
       }
       if (permission == LocationPermission.deniedForever) {
@@ -63,7 +63,7 @@ class LocationService {
           placeName: await resolvePlaceName(point), accuracy: pos.accuracy);
     } catch (_) {
       return const LocationResult.fail(
-        'مش قادرين نحدد موقعك دلوقتي. جرّب تاني، أو حدد مكانك بالضغط على الخريطة، أو اكتب العنوان بس.',
+        'مش قادرين نحدد موقعك دلوقتي. جرّب تاني، أو حدد مكانك بالضغط على الخريطة.',
       );
     }
   }
@@ -98,96 +98,128 @@ class LocationService {
   static String coordsLabel(LatLng point) =>
       '${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}';
 
-  // تركيب عنوان دقيق من أجزاء Nominatim: رقم/شارع، مكان معروف،
-  // حي/منطقة، مدينة، ومحافظة بس لو العنوان قصير. لو مفيش غير
-  // المحافظة بنستخدم display_name الكامل بدل «محافظة كذا» لوحدها.
+  // تركيب عنوان دقيق من أجزاء Nominatim: شارع، منطقة، أشمون.
+  // ممنوع يرجع «محافظة المنوفية» لوحدها؛ المحافظة والبلد بيتحذفوا،
+  // ولو مفيش شارع بناخد المنطقة/المدينة من display_name ونضيف أشمون.
   static String composePlaceName(
       Map<String, dynamic> data, LatLng point) {
     final addr = (data['address'] as Map?)?.cast<String, dynamic>() ?? {};
     String part(List<String> keys) {
       for (final k in keys) {
         final v = addr[k]?.toString().trim() ?? '';
-        if (v.isNotEmpty) return v;
+        if (v.isNotEmpty && !_isGenericPlace(v)) return v;
       }
       return '';
     }
 
     final house = part(['house_number']);
-    final road = part(
-        ['road', 'pedestrian', 'footway', 'path', 'residential', 'cycleway']);
+    final road = part([
+      'road', 'pedestrian', 'footway', 'path', 'residential', 'cycleway',
+      'service', 'track',
+    ]);
     final street = [house, road].where((e) => e.isNotEmpty).join(' ');
     final place = part([
       'amenity', 'building', 'shop', 'tourism', 'leisure', 'office',
       'industrial', 'commercial', 'retail',
     ]);
-    final named = data['name']?.toString().trim() ?? '';
+    final namedetails =
+        (data['namedetails'] as Map?)?.cast<String, dynamic>() ?? {};
+    var named = namedetails['name:ar']?.toString().trim() ?? '';
+    if (named.isEmpty) named = data['name']?.toString().trim() ?? '';
+    if (_isGenericPlace(named)) named = '';
     final area = part([
       'neighbourhood', 'suburb', 'quarter', 'city_district', 'district',
-      'borough', 'residential', 'allotments', 'village', 'hamlet',
+      'borough', 'allotments', 'village', 'hamlet', 'residential',
     ]);
-    final city = part(['city', 'town', 'municipality', 'county']);
-    final state = part(['state', 'state_district', 'region']);
-
-    final parts = <String>[
-      street,
-      if (place.isNotEmpty && place != road) place,
-      if (named.isNotEmpty && named != road && named != place) named,
-      area,
-      city,
-    ].where((e) => e.isNotEmpty).toSet().toList();
-
-    // عنوان فيه شارع أو حي أو مدينة: نضيف المحافظة في الآخر بس لو قصير.
-    if (parts.isNotEmpty && (street.isNotEmpty || area.isNotEmpty)) {
-      if (state.isNotEmpty && parts.length < 3) parts.add(state);
-      return parts.join('، ');
+    var city = part(['city', 'town', 'municipality']);
+    if (city.isEmpty) {
+      final county = part(['county']);
+      if (county.contains('أشمون')) city = 'أشمون';
     }
-    if (parts.length >= 2) return parts.join('، ');
 
-    // مفيش غير مدينة/محافظة: display_name فيه تفاصيل أكتر غالبًا.
-    final display = data['display_name']?.toString().trim() ?? '';
-    if (display.isNotEmpty) {
-      final segments = display
-          .split(',')
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
-          .toSet()
-          .take(4)
-          .toList();
-      if (segments.length > 1) return segments.join('، ');
-      // اسم عام لوحده (محافظة/بلد) مش عنوان؛ نضيف نقطة GPS الدقيقة.
-      return 'موقعك المحدد في أشمون';
+    final parts = <String>[];
+    void add(String value) {
+      final clean = value.trim();
+      if (clean.isEmpty || _isGenericPlace(clean)) return;
+      if (parts.any((e) => e == clean || e.contains(clean) || clean.contains(e))) {
+        return;
+      }
+      parts.add(clean);
     }
-    if (parts.isNotEmpty) {
-      return parts.join('، ');
+
+    add(street);
+    if (place != road) add(place);
+    if (named != road && named != place) add(named);
+    add(area);
+    add(city);
+
+    if (parts.length < 2) {
+      final display = data['display_name']?.toString().trim() ?? '';
+      for (final segment in display.split(RegExp(r'[,،]'))) {
+        final clean = segment.trim();
+        if (clean.isEmpty || _isGenericPlace(clean)) continue;
+        if (RegExp(r'^\d{4,}$').hasMatch(clean)) continue; // postcode
+        add(clean);
+        if (parts.length >= 3) break;
+      }
     }
-    return 'موقعك المحدد في أشمون';
+
+    if (!parts.any((e) => e.contains('أشمون'))) parts.add('أشمون');
+    // لو كل اللي عرفناه «أشمون» بس، دي مش معلومة كفاية للعنوان؛
+    // العميل يقدر يعدل الخانة ويكتب الشارع/علامة مميزة.
+    return parts.take(3).join('، ');
+  }
+
+  static bool _isGenericPlace(String value) {
+    final clean = value.trim();
+    return clean.isEmpty ||
+        clean == 'مصر' ||
+        clean == 'Egypt' ||
+        clean == 'المنوفية' ||
+        clean == 'محافظة المنوفية' ||
+        clean == 'Menofia Governorate' ||
+        clean == 'Monufia Governorate';
+  }
+
+  static bool _isVaguePlaceName(String name) {
+    final clean = name.trim();
+    return clean.isEmpty ||
+        clean == 'أشمون' ||
+        clean == 'محافظة المنوفية' ||
+        clean == 'المنوفية' ||
+        clean == 'موقعك المحدد في أشمون';
   }
 
   // اسم المكان الدقيق من إحداثيات GPS عبر OpenStreetMap Nominatim.
-  // zoom=18 + addressdetails عشان الشارع والحي، مش المحافظة بس.
-  // لو فشل أو اتأخر بيرجع الإحداثيات عشان الطلب ما يقفش أبدًا.
+  // zoom=18 للشارع، ولو رجع اسم عام بنجرب zoom=16 للمنطقة.
   static Future<String> resolvePlaceName(LatLng point) async {
-    try {
-      final uri = Uri.https('nominatim.openstreetmap.org', '/reverse', {
-        'format': 'jsonv2',
-        'lat': '${point.latitude}',
-        'lon': '${point.longitude}',
-        'zoom': '18',
-        'addressdetails': '1',
-        'namedetails': '1',
-        'accept-language': 'ar',
-      });
-      final r = await http.get(uri, headers: const {
-        'User-Agent': 'AshmounInYourPocket/1.0 (com.ashmoun.app)',
-        'Accept-Language': 'ar',
-      }).timeout(const Duration(seconds: 6));
-      if (r.statusCode != 200) return 'موقعك المحدد في أشمون';
-      final data =
-          jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
-      return composePlaceName(data, point);
-    } catch (_) {
-      return 'موقعك المحدد في أشمون';
+    for (final zoom in [18, 16]) {
+      try {
+        final uri = Uri.https('nominatim.openstreetmap.org', '/reverse', {
+          'format': 'jsonv2',
+          'lat': '${point.latitude}',
+          'lon': '${point.longitude}',
+          'zoom': '$zoom',
+          'addressdetails': '1',
+          'namedetails': '1',
+          'extratags': '1',
+          'accept-language': 'ar',
+        });
+        final r = await http.get(uri, headers: const {
+          'User-Agent': 'AshmounInYourPocket/1.0 (com.ashmoun.app)',
+          'Accept-Language': 'ar',
+        }).timeout(const Duration(seconds: 6));
+        if (r.statusCode != 200) continue;
+        final data =
+            jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
+        final name = composePlaceName(data, point);
+        if (!_isVaguePlaceName(name)) return name;
+        if (zoom == 16) return name;
+      } catch (_) {
+        continue;
+      }
     }
+    return 'أشمون';
   }
 
   static Future<bool> openAppSettings() => Geolocator.openAppSettings();

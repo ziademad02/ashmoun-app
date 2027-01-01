@@ -9,7 +9,7 @@ import '../theme.dart';
 import '../widgets.dart';
 
 // صفحة صاحب المكان: إجراءات كبيرة وواضحة.
-// - صيدليات/مطاعم/سوبر ماركت: قبول بالسعر ثم تجهيز ثم خروج للتوصيل.
+// - صيدليات/مطاعم/سوبر ماركت: المحل يجهز، والدليفري يقبل ويستلم ويوصل.
 // - أي مكان تاني: دليل فقط، إدارة بياناته وخدماته المعروضة، بلا طلبات.
 class OwnerScreen extends StatefulWidget {
   final int shopId;
@@ -119,11 +119,11 @@ class _State extends State<OwnerScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('قبول الطلب بالسعر',
+            const Text('تحديد سعر الطلب',
                 style:
                     const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
             const SizedBox(height: 7),
-            const Text('اكتب السعر النهائي المتفق عليه مع العميل',
+            const Text('اكتب سعر الحاجة من المحل، والدليفري هيستلم ويوصل',
                 style: TextStyle(color: kMuted, height: 1.55)),
             const SizedBox(height: 20),
             TextField(
@@ -141,10 +141,10 @@ class _State extends State<OwnerScreen> {
                 final value = double.tryParse(price.text.trim());
                 if (value == null || value <= 0) return;
                 Navigator.pop(sheetContext);
-                await _setStatus(o, 'accepted', total: value);
+                await _setStatus(o, o.status, total: value);
               },
               icon: const Icon(Icons.check_rounded),
-              label: const Text('قبول الطلب',
+              label: const Text('حفظ السعر',
                       maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
           ],
@@ -368,14 +368,14 @@ class _State extends State<OwnerScreen> {
                     (
                       key: 'new',
                       title: 'طلبات جديدة',
-                      subtitle: 'مستنية قبولك',
+                      subtitle: 'مستنية دليفري يقبلها',
                       icon: Icons.notifications_active_outlined,
                       badge: count((o) => o.status == 'pending'),
                     ),
                     (
                       key: 'preparing',
                       title: 'جاري التجهيز',
-                      subtitle: 'مقبولة وبتتجهز',
+                      subtitle: 'الدليفري جاي يستلم',
                       icon: Icons.inventory_2_outlined,
                       badge: count((o) =>
                           o.status == 'accepted' ||
@@ -599,13 +599,121 @@ class _State extends State<OwnerScreen> {
           const SizedBox(height: 8),
           _infoRow(
             shop.isOpen ? Icons.check_circle_outlined : Icons.schedule_outlined,
-            shop.isOpen ? 'مفتوح دلوقتي' : 'مقفل دلوقتي',
+            shop.isOpen
+                ? 'مفتوح دلوقتي • ${shop.hoursLabel}'
+                : 'مقفل دلوقتي • مواعيدك ${shop.hoursLabel}',
           ),
+          const SizedBox(height: 14),
+          _hoursEditor(shop),
           if (shop.ratingCount > 0) ...[
             const SizedBox(height: 8),
             _infoRow(Icons.star_outline_rounded,
                 'التقييم ${shop.rating.toStringAsFixed(1)} من ${shop.ratingCount} تقييم'),
           ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pickShopTime(Shop shop, {required bool opening}) async {
+    final raw = opening ? shop.openingTime : shop.closingTime;
+    final parts = raw.split(':');
+    final initial = TimeOfDay(
+      hour: int.tryParse(parts.first) ?? 9,
+      minute: parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0,
+    );
+    final picked = await showTimePicker(context: context, initialTime: initial);
+    if (picked == null || !mounted) return;
+    final value =
+        '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+    try {
+      final updated = await Api.updateShopHours(
+        shop.id,
+        openingTime: opening ? value : null,
+        closingTime: opening ? null : value,
+      );
+      if (!mounted) return;
+      setState(() {
+        currentShop = updated;
+        _shops = Api.shops();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('مواعيد المحل بقت ${updated.hoursLabel}')),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    }
+  }
+
+  Future<void> _toggleManualOpen(Shop shop, bool value) async {
+    try {
+      final updated = await Api.updateShopHours(shop.id, manualOpen: value);
+      if (!mounted) return;
+      setState(() {
+        currentShop = updated;
+        _shops = Api.shops();
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    }
+  }
+
+  Widget _hoursEditor(Shop shop) {
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: kCream,
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: kLine),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('مواعيد المحل',
+              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+          const SizedBox(height: 4),
+          const Text('العميل ما يقدرش يطلب والمحل قافل. لو الفتح والقفل زي بعض يبقى 24 ساعة.',
+              style: TextStyle(color: kMuted, height: 1.5, fontSize: 12.5)),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _pickShopTime(shop, opening: true),
+                  icon: const Icon(Icons.schedule_outlined),
+                  label: Text('بيفتح ${shop.openingTime}',
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _pickShopTime(shop, opening: false),
+                  icon: const Icon(Icons.schedule_outlined),
+                  label: Text('بيقفل ${shop.closingTime}',
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+              ),
+            ],
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('المحل شغال يدويًا',
+                style: TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: Text(shop.manualOpen
+                ? 'المواعيد هي اللي بتفتح وتقفل الطلبات'
+                : 'مقفول يدويًا، مفيش طلبات حتى لو في المواعيد'),
+            value: shop.manualOpen,
+            onChanged: (value) => _toggleManualOpen(shop, value),
+          ),
         ],
       ),
     );
@@ -746,8 +854,8 @@ return const SkeletonList(message: 'بنجيب طلبات التوصيل الل�
         })>[
           (
             key: 'new',
-            title: 'طلبات جديدة مستنية قبولك',
-            subtitle: 'اقبل بالسعر أو قول غير متوفر',
+            title: 'طلبات جديدة مستنية دليفري',
+            subtitle: 'جهز الحاجة، وأول دليفري يقبل هييجي يستلم',
             icon: Icons.notifications_active_outlined,
             color: const Color(0xFF7A5A12),
             soft: kGoldSoft,
@@ -755,8 +863,8 @@ return const SkeletonList(message: 'بنجيب طلبات التوصيل الل�
           ),
           (
             key: 'preparing',
-            title: 'مقبولة وجاري تجهيزها',
-            subtitle: 'جهّز الطلب وخرّجه للتوصيل',
+            title: 'الدليفري قبل وجاي يستلم',
+            subtitle: 'جهّز الطلب وسلمه للدليفري',
             icon: Icons.inventory_2_outlined,
             color: kGreenDark,
             soft: kGreenSoft,
@@ -969,24 +1077,49 @@ return const SkeletonList(message: 'بنجيب طلبات التوصيل الل�
                     fontWeight: FontWeight.w800, color: kGreen)),
           ],
           const SizedBox(height: 18),
-          if (o.status == 'pending') ...[
-            CallButton(
-              label: 'الاتصال بالعميل',
-              phone: o.customerPhone,
-              filled: false,
+          if (o.hasDriver) ...[
+            _infoRow(Icons.delivery_dining_outlined,
+                'الدليفري: ${o.deliveryName} • ${o.deliveryPhone}'),
+            const SizedBox(height: 12),
+          ],
+          if (['pending', 'accepted', 'preparing'].contains(o.status)) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: CallButton(
+                    label: 'الاتصال بالعميل',
+                    phone: o.customerPhone,
+                    filled: false,
+                  ),
+                ),
+                if (o.hasDriver && o.deliveryPhone.isNotEmpty) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: CallButton(
+                      label: 'كلم الدليفري',
+                      phone: o.deliveryPhone,
+                      filled: false,
+                    ),
+                  ),
+                ],
+              ],
             ),
             const SizedBox(height: 12),
             Row(
               children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: _busyOrders.contains(o.id) ? null : () => _acceptWithPrice(o),
-                    icon: const Icon(Icons.check_rounded),
-                    label: const Text('قبول بالسعر',
-                            maxLines: 1, overflow: TextOverflow.ellipsis),
+                if (o.total == null) ...[
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: _busyOrders.contains(o.id)
+                          ? null
+                          : () => _acceptWithPrice(o),
+                      icon: const Icon(Icons.payments_outlined),
+                      label: const Text('حدد السعر',
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
+                  const SizedBox(width: 12),
+                ],
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: _busyOrders.contains(o.id)
@@ -998,18 +1131,21 @@ return const SkeletonList(message: 'بنجيب طلبات التوصيل الل�
                       side: const BorderSide(color: kRed, width: 1.2),
                     ),
                     icon: const Icon(Icons.inventory_2_outlined),
-                    label: const Text('غير متوفر', maxLines: 1, overflow: TextOverflow.ellipsis),
+                    label: const Text('غير متوفر',
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
                 ),
               ],
             ),
-            TextButton(
-              onPressed: () =>
-                  _setStatus(o, 'rejected', rejectReason: 'other'),
-              style: TextButton.styleFrom(foregroundColor: kRed),
-              child: const Text('رفض الطلب لسبب آخر',
-                  maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
+            if (o.status == 'pending')
+              const Padding(
+                padding: EdgeInsets.only(top: 9),
+                child: Text(
+                  'جهز الحاجة، الطلب ظاهر للدليفري وأول واحد يقبله هييجي يستلم.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: kMuted, height: 1.5),
+                ),
+              ),
           ],
           if (_saveErrors[o.id] != null) ...[
             const SizedBox(height: 10),
@@ -1034,12 +1170,9 @@ return const SkeletonList(message: 'بنجيب طلبات التوصيل الل�
               '${rejectReasonLabels[o.rejectReason] ?? 'تم الرفض'} • أُغلق ولا عمولة عليه',
               style: const TextStyle(color: kRed, fontWeight: FontWeight.w700),
             ),
-          if (o.delivery && o.status == 'accepted')
-            _statusButton(o, 'preparing', Icons.inventory_2_outlined, 'بدء تجهيز الطلب'),
-          if (o.delivery && o.status == 'preparing')
-            _statusButton(o, 'out_for_delivery', Icons.delivery_dining_outlined, 'خرج للتوصيل'),
           if (o.delivery && o.status == 'out_for_delivery')
-            _statusButton(o, 'delivered', Icons.check_circle_outlined, 'تم التسليم للعميل'),
+            const Text('الدليفري استلم الطلب وطالع للعميل',
+                style: TextStyle(color: kGreenDark, fontWeight: FontWeight.w800)),
           if (o.status == 'delivered')
             const Text('تم تسليم الطلب ده للعميل',
                 style: TextStyle(color: kGreen, fontWeight: FontWeight.w800)),
