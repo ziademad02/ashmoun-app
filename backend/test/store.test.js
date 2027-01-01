@@ -1,0 +1,10 @@
+const test=require('node:test'); const assert=require('node:assert');
+const store=require('../src/store'); const {commissionFor}=require('../src/commission');
+test('commission',()=>assert.equal(commissionFor(200,10),20));
+test('order flow + commission',()=>{ const o=store.createOrder({shopId:1,customerName:'زياد',customerPhone:'0100',text:'سكر وشاي'},10);
+  assert.equal(o.status,'pending');
+  store.setOrderStatus(o.id,'accepted',200,10);
+  assert.equal(o.commission,20);
+  store.setOrderStatus(o.id,'out_for_delivery'); assert.equal(o.status,'out_for_delivery'); });
+test('highest rated filter',()=>{ const list=store.listShops({sort:'rating'}); assert.ok(list[0].rating>=list[1].rating); });
+test('reject bad status',()=>assert.throws(()=>store.setOrderStatus(1,'nope')));
