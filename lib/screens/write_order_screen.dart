@@ -230,7 +230,7 @@ class _State extends State<WriteOrderScreen> {
     }
     return Scaffold(
       appBar: AppBar(
-        title: const Text('مراجعة طلبك'),
+        title: const Text('آخر خطوة'),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 34),
@@ -338,12 +338,12 @@ class _State extends State<WriteOrderScreen> {
                         strokeWidth: 2.5, color: Colors.white),
                   )
                 : const Icon(Icons.send_outlined),
-            label: Text(busy ? 'جاري الإرسال...' : 'تأكيد الطلب الآن ←',
+            label: Text(busy ? 'جاري الإرسال...' : 'ابعت الطلب دلوقتي',
                     maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
           const SizedBox(height: 12),
           Text(
-            'بعد إرسال الطلب سيظهر زر الاتصال بالمحل لتأكيد التفاصيل، ثم يمكنك متابعة التوصيل.',
+            'بعد ما تبعت، كلم المحل من الزرار اللي هيظهر، وتابع طلبك وهو جاي.',
             textAlign: TextAlign.center,
             style: const TextStyle(color: kMuted, fontSize: 13.5, height: 1.6),
           ),

@@ -81,7 +81,7 @@ class _CartScreenState extends State<CartScreen> {
   Widget build(BuildContext context) {
     final fee = widget.shop.deliveryFee ?? 0;
     return Scaffold(
-      appBar: AppBar(title: const Text('تأكيد الطلب')),
+      appBar: AppBar(title: const Text('طلبك جاهز؟')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 34),
         children: [
@@ -137,7 +137,7 @@ class _CartScreenState extends State<CartScreen> {
           FilledButton.icon(
             onPressed: _confirm,
             icon: const Icon(Icons.receipt_long_outlined),
-            label: const Text('تأكيد الطلب ←',
+            label: const Text('أيوه، اطلب دلوقتي',
                 maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
         ],

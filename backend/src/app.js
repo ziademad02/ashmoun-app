@@ -3,6 +3,7 @@ const cors = require('cors');
 const store = require('./store');
 const auth = require('./auth');
 const db = require('./db');
+const { searchAll } = require('./search');
 const app = express();
 app.use(cors());
 app.use('/api/orders', (req,res,next)=>{ res.set('Cache-Control','no-store, no-cache, must-revalidate'); next(); }); app.use(express.json({limit:'2mb'})); app.use(db.middleware); app.use(auth.attachUser);
@@ -15,6 +16,8 @@ app.post('/api/auth/register', wrap(req=>auth.register(req.body||{})));
 app.get('/api/auth/me', auth.requireRole('user','owner','admin'), wrap(req=>({user:auth.publicUser(req.user)})));
 app.get('/api/categories', wrap(()=>store.categories));
 app.get('/api/shops', wrap(req=>store.listShops(req.query)));
+// بحث فوري: منتجات من كل المحلات + المحلات، بتطبيع عربي ذكي.
+app.get('/api/search', wrap(req=>searchAll(store, req.query.q || '')));
 app.get('/api/shops/:id/products', wrap(req=>store.products.filter(p=>p.shopId===Number(req.params.id))));
 app.post('/api/shops/:id/products', auth.requireRole('owner','admin'), wrap(req=>{
   if (req.user.role==='owner' && Number(req.user.shopId)!==Number(req.params.id)) { const e=new Error('تقدر تدير منتجات محلك بس'); e.status=403; throw e; }

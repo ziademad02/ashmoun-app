@@ -12,10 +12,13 @@ import 'cart_screen.dart';
 class ShopScreen extends StatefulWidget {
   final Shop shop;
   final String categoryIconKey;
+  // منتج جاي من البحث: يظهر أول واحد مميز، ولو توصيل يتحط في الطلب على طول.
+  final int? highlightProductId;
   const ShopScreen({
     super.key,
     required this.shop,
     this.categoryIconKey = 'shop',
+    this.highlightProductId,
   });
 
   @override
@@ -36,6 +39,10 @@ class _ShopScreenState extends State<ShopScreen> {
     super.initState();
     _products = Api.products(widget.shop.id);
     _reviewsFuture = Api.reviews(widget.shop.id);
+    // جاي من البحث على منتج توصيل: ضيفه للطلب فورًا، العميل يكمل بس.
+    if (_delivery && widget.highlightProductId != null) {
+      quantities[widget.highlightProductId!] = 1;
+    }
   }
 
   int get _count => quantities.values.fold(0, (a, b) => a + b);
@@ -88,9 +95,9 @@ class _ShopScreenState extends State<ShopScreen> {
           _header(shop),
           const SizedBox(height: 28),
           SectionTitle(
-            title: _delivery ? 'المنتجات' : 'الخدمات والأسعار',
+            title: _delivery ? 'عايز إيه؟ دوس عليه' : 'الخدمات والأسعار',
             subtitle: _delivery
-                ? 'اختر ما تريده بالضغط، دون كتابة كل طلبك'
+                ? 'دوس على الحاجة وهتتحط في طلبك على طول'
                 : 'للعرض فقط، تواصل مكالمة أو واتساب',
           ),
           if (_delivery) ...[
@@ -131,7 +138,7 @@ class _ShopScreenState extends State<ShopScreen> {
                 child: FilledButton.icon(
                   onPressed: _checkout,
                   icon: const Icon(Icons.shopping_bag_outlined),
-                  label: const Text('اكتب طلبك',
+                  label: const Text('اطلب اللي عايزه',
                           maxLines: 1, overflow: TextOverflow.ellipsis),
                 ),
               ),
@@ -195,7 +202,7 @@ class _ShopScreenState extends State<ShopScreen> {
                 minimumSize: const Size(126, 54),
                 padding: const EdgeInsets.symmetric(horizontal: 12),
               ),
-              child: const Text('عرض الطلب',
+              child: const Text('كمّل الطلب ←',
                   maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
           ],
@@ -328,6 +335,11 @@ class _ShopScreenState extends State<ShopScreen> {
           );
         }
         _loaded = [...snap.data!];
+        // منتج البحث أول واحد عشان عين العميل توصله من غير ما يدور.
+        if (widget.highlightProductId != null) {
+          _loaded.sort((a, b) => (b.id == widget.highlightProductId ? 1 : 0)
+              .compareTo(a.id == widget.highlightProductId ? 1 : 0));
+        }
         if (_sort == 'cheap') {
           _loaded.sort((a, b) => a.price.compareTo(b.price));
         } else if (_sort == 'expensive') {
@@ -367,12 +379,18 @@ class _ShopScreenState extends State<ShopScreen> {
   Widget _productCard(Product p) {
     final qty = quantities[p.id] ?? 0;
     final selected = qty > 0;
+    final highlighted = p.id == widget.highlightProductId;
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: highlighted ? kGoldSoft : Colors.white,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-            color: selected ? kGreen : kLine, width: selected ? 1.6 : 1),
+            color: highlighted
+                ? kGold
+                : selected
+                    ? kGreen
+                    : kLine,
+            width: highlighted || selected ? 2 : 1),
         boxShadow: kShadow,
       ),
       clipBehavior: Clip.antiAlias,
@@ -393,6 +411,24 @@ class _ShopScreenState extends State<ShopScreen> {
                     )
                   else
                     _thumbFallback(),
+                  if (highlighted)
+                    Positioned(
+                      top: 9,
+                      left: 9,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 9, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: kGold,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: const Text('اللي بتدور عليه',
+                            style: TextStyle(
+                                color: kInk,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 11.5)),
+                      ),
+                    ),
                   if (selected)
                     Positioned(
                       top: 9,
@@ -444,14 +480,25 @@ class _ShopScreenState extends State<ShopScreen> {
                         const SizedBox.shrink()
                       else if (qty == 0)
                         Container(
-                          width: 38,
-                          height: 38,
-                          decoration: const BoxDecoration(
+                          height: 44,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          decoration: BoxDecoration(
                             color: kGreen,
-                            shape: BoxShape.circle,
+                            borderRadius: BorderRadius.circular(999),
                           ),
-                          child: const Icon(Icons.add_rounded,
-                              color: Colors.white, size: 22),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.add_rounded,
+                                  color: Colors.white, size: 20),
+                              SizedBox(width: 2),
+                              Text('ضيف',
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 14)),
+                            ],
+                          ),
                         )
                       else
                         QtyStepper(

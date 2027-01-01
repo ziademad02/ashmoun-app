@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../api_service.dart';
 import '../models.dart';
 import '../theme.dart';
+import '../search_util.dart';
 import '../widgets.dart';
 import 'shop_screen.dart';
 
@@ -17,6 +18,11 @@ class _HomeScreenState extends State<HomeScreen> {
   int? categoryId;
   bool topRated = false;
   String query = '';
+  final _searchController = TextEditingController();
+  SearchResults? _results;
+  bool _searching = false;
+  int _searchSeq = 0;
+  static const _popular = ['سكر', 'زيت', 'بيتزا', 'شاورما', 'فيتامين', 'برجر'];
   late Future<List<ShopCategory>> _categories;
   late Future<List<Shop>> _shops;
 
@@ -31,11 +37,43 @@ class _HomeScreenState extends State<HomeScreen> {
     _shops = Api.shops(categoryId: categoryId, topRated: topRated);
   }
 
-  void _openShop(Shop shop, String iconKey) => Navigator.push(
+  void _openShop(Shop shop, String iconKey, {int? productId}) =>
+      Navigator.push(
         context,
         MaterialPageRoute(
-            builder: (_) => ShopScreen(shop: shop, categoryIconKey: iconKey)),
+            builder: (_) => ShopScreen(
+                shop: shop,
+                categoryIconKey: iconKey,
+                highlightProductId: productId)),
       );
+
+  // بحث فوري مع كل حرف، وآخر بحث بس هو اللي يتعرض.
+  Future<void> _runSearch(String value) async {
+    final seq = ++_searchSeq;
+    setState(() {
+      query = value.trim();
+      _searching = query.isNotEmpty;
+      if (query.isEmpty) _results = null;
+    });
+    if (query.isEmpty) return;
+    final results = await Api.search(query);
+    if (!mounted || seq != _searchSeq) return;
+    setState(() {
+      _results = results;
+      _searching = false;
+    });
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    _runSearch('');
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -50,8 +88,17 @@ class _HomeScreenState extends State<HomeScreen> {
           _header(),
           const SizedBox(height: 18),
           _search(),
-          const SizedBox(height: 18),
-          _offerBanner(),
+          if (query.isEmpty) ...[
+            const SizedBox(height: 12),
+            _popularChips(),
+            const SizedBox(height: 18),
+            _offerBanner(),
+          ] else ...[
+            const SizedBox(height: 16),
+            _searchResults(),
+          ],
+          // وقت البحث النتائج بس، عشان العميل ميتوهش في الصفحة.
+          if (query.isEmpty) ...[
           const SizedBox(height: 26),
           SectionTitle(
             title: 'التصنيفات',
@@ -68,7 +115,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 28),
           SectionTitle(
             title: categoryId == null ? 'الأعلى تقييمًا في أشمون' : 'المتاجر والخدمات',
-            subtitle: 'اختر مكانًا لعرض منتجاته أو خدماته',
+            subtitle: 'دوس على المحل وشوف اللي عنده',
             trailing: FilterChip(
               label: const Text('الأعلى تقييمًا',
                   maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -81,6 +128,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           _shopList(),
+          ],
         ],
       ),
     );
@@ -153,24 +201,201 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _search() {
     return TextField(
-      onChanged: (v) => setState(() => query = v.trim()),
+      controller: _searchController,
+      onChanged: _runSearch,
       textDirection: TextDirection.rtl,
       textAlign: TextAlign.right,
       keyboardType: TextInputType.text,
       textInputAction: TextInputAction.search,
+      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
       decoration: InputDecoration(
-        hintText: 'ابحث عن متجر، منتج، خدمة...',
-        prefixIcon: const Icon(Icons.search_rounded, color: kGreen),
-        suffixIcon: const Icon(Icons.tune_rounded, color: kMuted),
+        hintText: 'بتدور على إيه؟ اكتب اسم الحاجة...',
+        hintStyle: const TextStyle(fontSize: 16),
+        prefixIcon: const Icon(Icons.search_rounded, color: kGreen, size: 28),
+        suffixIcon: query.isEmpty
+            ? null
+            : IconButton(
+                icon: const Icon(Icons.close_rounded, size: 26),
+                tooltip: 'امسح البحث',
+                onPressed: _clearSearch,
+              ),
         filled: true,
         fillColor: Colors.white,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(20),
           borderSide: const BorderSide(color: kLine),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(18),
-          borderSide: const BorderSide(color: kLine),
+          borderRadius: BorderRadius.circular(20),
+          borderSide: const BorderSide(color: kGreen, width: 1.4),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(20),
+          borderSide: const BorderSide(color: kGreen, width: 2.2),
+        ),
+      ),
+    );
+  }
+
+  // أكتر حاجات الناس بتدور عليها: ضغطة واحدة من غير كتابة.
+  Widget _popularChips() {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(children: [
+        const Text('الناس بتدور على: ',
+            style: TextStyle(color: kMuted, fontWeight: FontWeight.w700)),
+        for (final word in _popular)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 8),
+            child: ActionChip(
+              label: Text(word,
+                  style: const TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.w700)),
+              backgroundColor: Colors.white,
+              side: const BorderSide(color: kLine),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+              onPressed: () {
+                _searchController.text = word;
+                _runSearch(word);
+              },
+            ),
+          ),
+      ]),
+    );
+  }
+
+  // نتائج البحث: منتجات الأول (ضغطة تفتح المحل والمنتج جاهز)، وبعدها المحلات.
+  Widget _searchResults() {
+    if (_searching && _results == null) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 28),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    final results = _results;
+    if (results == null || results.isEmpty) {
+      return EmptyState(
+        icon: Icons.search_off_rounded,
+        title: 'ملقيناش «$query»',
+        subtitle: 'جرّب كلمة أقصر، أو دوس على قسم تحت وشوف اللي فيه',
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (results.products.isNotEmpty) ...[
+          const SectionTitle(
+              title: 'لقينا اللي بتدور عليه',
+              subtitle: 'دوس على الحاجة وهتروح لمحلها على طول'),
+          for (final hit in results.products) ...[
+            _productHitCard(hit),
+            const SizedBox(height: 12),
+          ],
+        ],
+        if (results.shops.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          const SectionTitle(title: 'محلات وأماكن'),
+          for (final shop in results.shops) ...[
+            ShopListCard(
+              shop: shop,
+              categoryIconKey: 'shop',
+              onTap: () => _openShop(shop, 'shop'),
+            ),
+            const SizedBox(height: 14),
+          ],
+        ],
+        Center(
+          child: TextButton.icon(
+            onPressed: _clearSearch,
+            icon: const Icon(Icons.arrow_back_rounded),
+            label: const Text('رجوع لكل المحلات',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _productHitCard(ProductHit hit) {
+    final p = hit.product;
+    final shop = hit.shop;
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => _openShop(shop, 'shop', productId: p.id),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: kLine),
+            boxShadow: kShadow,
+          ),
+          padding: const EdgeInsets.all(12),
+          child: Row(children: [
+            ShopThumb(
+                imageUrl: p.imageUrl,
+                icon: Icons.shopping_bag_outlined,
+                size: 64,
+                radius: 16),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(p.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 17, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 3),
+                  Text(
+                      '${shop.name}${shop.area.isEmpty ? '' : ' • ${shop.area}'}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: kMuted, fontSize: 13.5)),
+                  const SizedBox(height: 3),
+                  Text(
+                      shop.delivery
+                          ? (shop.isOpen ? 'توصيل لباب البيت' : 'المحل مقفول دلوقتي')
+                          : 'دليل: مكالمة أو واتساب',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          color: shop.delivery && shop.isOpen
+                              ? kEmerald
+                              : kGold,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Column(children: [
+              Text(money(p.price),
+                  style: const TextStyle(
+                      color: kGreen,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800)),
+              const SizedBox(height: 6),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                decoration: BoxDecoration(
+                  color: kGreen,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(shop.delivery ? 'اطلبها' : 'شوفها',
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14)),
+              ),
+            ]),
+          ]),
         ),
       ),
     );
@@ -231,12 +456,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     style: FilledButton.styleFrom(
                       backgroundColor: Colors.white,
                       foregroundColor: kGreenDeep,
-                      minimumSize: const Size(0, 44),
+                      minimumSize: const Size(0, 52),
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       textStyle: const TextStyle(
                           fontSize: 14.5, fontWeight: FontWeight.w800),
                     ),
-                    child: const Text('اطلب دلوقتي ←',
+                    child: const Text('اطلب دلوقتي',
                         maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
                 ],
@@ -397,9 +622,9 @@ class _HomeScreenState extends State<HomeScreen> {
             final shops = snap.data!
                 .where((s) =>
                     query.isEmpty ||
-                    s.name.contains(query) ||
-                    s.description.contains(query) ||
-                    s.area.contains(query))
+                    matchesQuery(query, s.name) ||
+                    matchesQuery(query, s.description) ||
+                    matchesQuery(query, s.area))
                 .toList();
             if (shops.isEmpty) {
               return const Padding(

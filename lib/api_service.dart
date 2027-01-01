@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'demo_data.dart';
 import 'models.dart';
+import 'search_util.dart';
 
 // الباك إند المنشور مجانيًا على Vercel. كل نداءات التطبيق بتروح له.
 // للتجربة المحلية: --dart-define=API_BASE=http://10.0.2.2:3000/api
@@ -186,6 +187,39 @@ class Api {
         list.sort((a, b) => b.rating.compareTo(a.rating));
       }
       return list;
+    }
+  }
+
+  // بحث فوري في كل المنتجات والمحلات. الباك إند الأول،
+  // ولو وقع أو لسه نسخة قديمة من غير /search نبحث محليًا على طول.
+  static Future<SearchResults> search(String query) async {
+    final q = query.trim();
+    if (q.isEmpty) return const SearchResults([], []);
+    try {
+      final data = await _get('/search?q=${Uri.encodeQueryComponent(q)}')
+          as Map<String, dynamic>;
+      final shops = ((data['shops'] ?? []) as List)
+          .map((e) => Shop.fromJson((e as Map).cast<String, dynamic>()))
+          .toList();
+      final shopById = {for (final s in shops) s.id: s};
+      final allShops = await Api.shops();
+      for (final s in allShops) {
+        shopById.putIfAbsent(s.id, () => s);
+      }
+      final hits = <ProductHit>[];
+      for (final raw in ((data['products'] ?? []) as List)) {
+        final j = (raw as Map).cast<String, dynamic>();
+        final product = Product.fromJson(j);
+        final shop = shopById[product.shopId];
+        if (shop != null) hits.add(ProductHit(product, shop));
+      }
+      return SearchResults(hits, shops);
+    } catch (_) {
+      demoMode.value = true;
+      return searchLocally(q, shops: demoShops, products: [
+        ...demoProducts,
+        ..._demoAddedProducts,
+      ]);
     }
   }
 
