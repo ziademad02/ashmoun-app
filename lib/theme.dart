@@ -3,19 +3,23 @@ import 'package:flutter/material.dart';
 // هوية «أشمون في جيبك»: أخضر غابات عميق + كريمي دافئ + ذهبي هادئ.
 // تصميم راقٍ للكبار: مساحات سخية، حدود رفيعة، ظلال خفيفة، من غير إيموجي
 // ولا ألوان صاخبة.
-const kGreen = Color(0xFF17624A); // الأساسي
-const kGreenDeep = Color(0xFF0C3B2E); // الهيرو والعناوين الكبيرة
-const kGreenDark = Color(0xFF0E4A38);
-const kGreenSoft = Color(0xFFE7F0EA);
-const kCream = Color(0xFFF7F2E7); // خلفية الصفحات
-const kSand = Color(0xFFEEE3CF);
+const kGreen = Color(0xFF0B6B45); // الأساسي
+const kGreenDeep = Color(0xFF06402B); // الهيرو والعناوين الكبيرة
+const kGreenDark = Color(0xFF075236);
+const kGreenSoft = Color(0xFFDFF0E4);
+const kCream = Color(0xFFFBF6EA); // خلفية الصفحات
+const kSand = Color(0xFFF1E7D2);
 const kCard = Color(0xFFFFFFFF);
-const kInk = Color(0xFF1C2A23);
+const kInk = Color(0xFF1A2E25);
 const kMuted = Color(0xFF6E7A70);
 const kGold = Color(0xFFC79A3B);
 const kGoldSoft = Color(0xFFF4E8CC);
 const kRed = Color(0xFFB3261E);
-const kLine = Color(0xFFE4DCC8);
+const kLine = Color(0xFFE7DFC9);
+
+const kEmerald = Color(0xFF12805C);
+const kMint = Color(0xFFCDE8D6);
+const kMintSoft = Color(0xFFEAF5EC);
 
 const kShadow = [
   BoxShadow(color: Color(0x140C3B2E), blurRadius: 18, offset: Offset(0, 6)),
@@ -23,7 +27,8 @@ const kShadow = [
 
 ThemeData appTheme() => ThemeData(
       useMaterial3: true,
-      fontFamilyFallback: const ['Noto Sans Arabic', 'Roboto', 'sans-serif'],
+      fontFamily: 'Cairo',
+      fontFamilyFallback: const ['Tajawal', 'Noto Sans Arabic', 'Roboto', 'sans-serif'],
       scaffoldBackgroundColor: kCream,
       colorScheme: ColorScheme.fromSeed(
         seedColor: kGreen,

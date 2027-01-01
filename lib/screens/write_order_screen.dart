@@ -116,7 +116,7 @@ class _State extends State<WriteOrderScreen> {
     final shop = widget.shop;
     return Scaffold(
       appBar: AppBar(
-        title: Text(_delivery ? 'طلب من ${shop.name}' : 'حجز في ${shop.name}'),
+        title: Text(_delivery ? 'تأكيد الطلب' : 'تأكيد الحجز'),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 34),
@@ -196,7 +196,7 @@ class _State extends State<WriteOrderScreen> {
                     : Icons.event_available_outlined),
             label: Text(busy
                 ? 'جاري الإرسال...'
-                : (_delivery ? 'إرسال الطلب' : 'إرسال الحجز')),
+                : (_delivery ? 'تأكيد الطلب الآن ←' : 'تأكيد الحجز')),
           ),
           const SizedBox(height: 12),
           Text(
@@ -263,6 +263,7 @@ class _State extends State<WriteOrderScreen> {
   }
 
   Widget _selectedCard() {
+    final fee = _delivery ? (widget.shop.deliveryFee ?? 0) : 0.0;
     return Container(
       padding: const EdgeInsets.all(19),
       decoration: BoxDecoration(
@@ -275,20 +276,43 @@ class _State extends State<WriteOrderScreen> {
         children: [
           for (final e in widget.selected)
             Padding(
-              padding: const EdgeInsets.only(bottom: 13),
+              padding: const EdgeInsets.only(bottom: 14),
               child: Row(
                 children: [
+                  ShopThumb(
+                    imageUrl: e.product.imageUrl,
+                    icon: Icons.shopping_bag_outlined,
+                    size: 54,
+                    radius: 14,
+                  ),
+                  const SizedBox(width: 13),
                   Expanded(
-                    child: Text('${e.product.name} ×${e.quantity}',
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(e.product.name,
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 3),
+                        Text('${money(e.product.price)} × ${e.quantity}',
+                            style: const TextStyle(
+                                color: kMuted, fontSize: 13)),
+                      ],
+                    ),
                   ),
                   Text(money(e.product.price * e.quantity),
-                      style: const TextStyle(color: kMuted)),
+                      style: const TextStyle(fontWeight: FontWeight.w700)),
                 ],
               ),
             ),
           const Divider(),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
+          _totalRow('المجموع الفرعي', money(_total)),
+          if (_delivery) ...[
+            const SizedBox(height: 8),
+            _totalRow('رسوم التوصيل', fee == 0 ? 'حسب المحل' : money(fee)),
+          ],
+          const SizedBox(height: 12),
           Row(
             children: [
               const Expanded(
@@ -296,25 +320,49 @@ class _State extends State<WriteOrderScreen> {
                     style:
                         TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
               ),
-              Text(money(_total),
+              Text(money(_total + fee),
                   style: const TextStyle(
-                      fontSize: 21,
+                      fontSize: 22,
                       fontWeight: FontWeight.w800,
                       color: kGreen)),
             ],
           ),
-          const SizedBox(height: 7),
-          Align(
-            alignment: Alignment.centerRight,
-            child: Text(
-              _delivery
-                  ? 'الدفع نقدًا عند الاستلام، ورسوم التوصيل حسب المحل'
-                  : 'السعر النهائي يُؤكد مع مقدم الخدمة بالمكالمة',
-              style: const TextStyle(color: kMuted, fontSize: 13),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: kMintSoft,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: kMint),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.payments_outlined, color: kGreen, size: 22),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    _delivery
+                        ? 'طريقة الدفع: نقدًا عند الاستلام'
+                        : 'السعر النهائي يُؤكد مع مقدم الخدمة بالمكالمة',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                const Icon(Icons.check_circle_rounded,
+                    color: kEmerald, size: 21),
+              ],
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _totalRow(String label, String value) {
+    return Row(
+      children: [
+        Expanded(child: Text(label, style: const TextStyle(color: kMuted))),
+        Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
+      ],
     );
   }
 }

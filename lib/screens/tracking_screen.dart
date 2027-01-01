@@ -23,6 +23,9 @@ class _State extends State<TrackingScreen> {
   LatLng? point;
   Order? order;
   final _map = MapController();
+  int _stars = 5;
+  bool _rated = false;
+  final _comment = TextEditingController();
 
   static const _deliverySteps = [
     ('pending', 'وصل للمحل', Icons.receipt_long_outlined),
@@ -51,6 +54,7 @@ class _State extends State<TrackingScreen> {
   @override
   void dispose() {
     timer?.cancel();
+    _comment.dispose();
     super.dispose();
   }
 
@@ -121,8 +125,11 @@ class _State extends State<TrackingScreen> {
                         ? 'أُغلق الطلب، جرّب محلًا آخر من نفس القسم'
                         : 'أُغلق الحجز، جرّب مقدم خدمة آخر من نفس القسم',
                   )
-                else
+                else ...[
+                  _stateHero(status, shopName),
+                  const SizedBox(height: 18),
                   _timeline(),
+                ],
                 if (canCall && shopPhone.isNotEmpty) ...[
                   const SizedBox(height: 18),
                   CallButton(label: 'الاتصال بـ$shopName', phone: shopPhone),
@@ -143,9 +150,9 @@ class _State extends State<TrackingScreen> {
               ],
             ),
           ),
-          if (_delivery)
+          if (_delivery && status == 'out_for_delivery')
             SizedBox(
-              height: 300,
+              height: 320,
               child: ClipRRect(
                 borderRadius:
                     const BorderRadius.vertical(top: Radius.circular(28)),
@@ -185,6 +192,309 @@ class _State extends State<TrackingScreen> {
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+
+
+  // واجهة الحالة زي المرجع: قبول / تجهيز / في الطريق / تم التسليم والتقييم.
+  Widget _stateHero(String status, String shopName) {
+    if (status == 'delivered' || status == 'completed') {
+      return _deliveredHero(shopName);
+    }
+    if (status == 'accepted') {
+      return Container(
+        padding: const EdgeInsets.fromLTRB(24, 30, 24, 26),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: kLine),
+          boxShadow: kShadow,
+        ),
+        child: Column(
+          children: [
+            Stack(
+              alignment: Alignment.center,
+              children: [
+                Container(
+                  width: 150,
+                  height: 150,
+                  decoration: const BoxDecoration(
+                      color: kMintSoft, shape: BoxShape.circle),
+                ),
+                Container(
+                  width: 112,
+                  height: 112,
+                  decoration: const BoxDecoration(
+                      color: kMint, shape: BoxShape.circle),
+                ),
+                Container(
+                  width: 78,
+                  height: 78,
+                  decoration: const BoxDecoration(
+                      color: kEmerald, shape: BoxShape.circle),
+                  child: const Icon(Icons.check_rounded,
+                      color: Colors.white, size: 46),
+                ),
+              ],
+            ),
+            const SizedBox(height: 22),
+            Text(_delivery ? 'تم استلام طلبك!' : 'تم تأكيد حجزك!',
+                style: const TextStyle(
+                    fontSize: 26, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            Text(
+              _delivery
+                  ? 'تم قبول طلبك من $shopName بنجاح'
+                  : 'تم تأكيد حجزك عند $shopName بنجاح',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: kMuted, height: 1.6),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: _infoBox('رقم ${_delivery ? 'الطلب' : 'الحجز'}',
+                      '#AS-${widget.orderId}'),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _infoBox(
+                    _delivery ? 'الوقت المتوقع' : 'الميعاد',
+                    _delivery
+                        ? '${widget.shop?.etaMinutes ?? 30} دقيقة تقريبًا'
+                        : (order?.preferredTime.isNotEmpty ?? false)
+                            ? order!.preferredTime
+                            : 'يُؤكد بالمكالمة',
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+    if (status == 'preparing' || status == 'out_for_delivery') {
+      final onWay = status == 'out_for_delivery';
+      return Container(
+        padding: const EdgeInsets.fromLTRB(24, 26, 24, 24),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: kLine),
+          boxShadow: kShadow,
+        ),
+        child: Column(
+          children: [
+            Container(
+              width: 104,
+              height: 104,
+              decoration: const BoxDecoration(
+                  color: kMintSoft, shape: BoxShape.circle),
+              child: Icon(
+                onWay
+                    ? Icons.delivery_dining_rounded
+                    : Icons.soup_kitchen_outlined,
+                size: 54,
+                color: kGreen,
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              onWay ? 'طلبك في الطريق إليك' : 'المحل يجهز طلبك الآن',
+              textAlign: TextAlign.center,
+              style:
+                  const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              onWay
+                  ? 'تابع موقع التوصيل على الخريطة تحت'
+                  : 'طلبك في التجهيز وسيخرج للتوصيل قريبًا',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: kMuted, height: 1.6),
+            ),
+            if (onWay) ...[
+              const SizedBox(height: 18),
+              Container(
+                padding: const EdgeInsets.all(15),
+                decoration: BoxDecoration(
+                  color: kMintSoft,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: kMint),
+                ),
+                child: const Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 24,
+                      backgroundColor: kGreen,
+                      child: Icon(Icons.person_rounded,
+                          color: Colors.white, size: 27),
+                    ),
+                    SizedBox(width: 13),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('سائق التوصيل',
+                              style: TextStyle(fontWeight: FontWeight.w800)),
+                          SizedBox(height: 3),
+                          Text('في الطريق إلى عنوانك في أشمون',
+                              style: TextStyle(color: kMuted, fontSize: 13)),
+                        ],
+                      ),
+                    ),
+                    Pill(text: '5 دقائق', icon: Icons.schedule_rounded),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+    // pending
+    return Container(
+      padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+      decoration: BoxDecoration(
+        color: kGreenDeep,
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: kShadow,
+      ),
+      child: Column(
+        children: [
+          const AppLogo(size: 72),
+          const SizedBox(height: 16),
+          Text(_delivery ? 'طلبك وصل للمحل' : 'طلب الحجز وصل',
+              style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          Text(
+            _delivery
+                ? 'في انتظار قبول $shopName، اتصل بيه لتأكيد التفاصيل'
+                : 'في انتظار تأكيد $shopName، اتصل بيه لتأكيد الميعاد',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white70, height: 1.6),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _infoBox(String label, String value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+      decoration: BoxDecoration(
+        color: kCream,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: kLine),
+      ),
+      child: Column(
+        children: [
+          Text(label, style: const TextStyle(color: kMuted, fontSize: 12.5)),
+          const SizedBox(height: 5),
+          Text(value,
+              textAlign: TextAlign.center,
+              style:
+                  const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        ],
+      ),
+    );
+  }
+
+  Widget _deliveredHero(String shopName) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: kLine),
+        boxShadow: kShadow,
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 84,
+            height: 84,
+            decoration: const BoxDecoration(
+                color: kEmerald, shape: BoxShape.circle),
+            child: const Icon(Icons.check_rounded,
+                color: Colors.white, size: 48),
+          ),
+          const SizedBox(height: 18),
+          Text(_delivery ? 'تم التوصيل بنجاح!' : 'اكتمل الحجز بنجاح!',
+              style:
+                  const TextStyle(fontSize: 25, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          Text('بالهنا والشفا، نتمنى تعجبك تجربتك مع $shopName',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: kMuted, height: 1.6)),
+          const SizedBox(height: 22),
+          const Divider(),
+          const SizedBox(height: 18),
+          const Text('قيّم تجربتك',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (var i = 1; i <= 5; i++)
+                IconButton(
+                  onPressed:
+                      _rated ? null : () => setState(() => _stars = i),
+                  icon: Icon(
+                    i <= _stars
+                        ? Icons.star_rounded
+                        : Icons.star_border_rounded,
+                    size: 38,
+                    color: kGold,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.center,
+            children: const [
+              Pill(text: 'طعم رائع'),
+              Pill(text: 'توصيل سريع'),
+              Pill(text: 'تعامل محترم'),
+            ],
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _comment,
+            enabled: !_rated,
+            textDirection: TextDirection.rtl,
+            textAlign: TextAlign.right,
+            maxLines: 2,
+            decoration: const InputDecoration(
+              hintText: 'اكتب تعليقك عن التجربة (اختياري)',
+            ),
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: _rated
+                ? null
+                : () async {
+                    final shopId = order?.shopId ?? widget.shop?.id;
+                    if (shopId != null) {
+                      await Api.addReview(
+                        shopId,
+                        order?.customerName ?? 'عميل أشمون',
+                        _stars,
+                        _comment.text.trim(),
+                      );
+                    }
+                    if (mounted) setState(() => _rated = true);
+                  },
+            child: Text(_rated ? 'تم إرسال التقييم، شكرًا ليك' : 'إرسال التقييم'),
+          ),
         ],
       ),
     );

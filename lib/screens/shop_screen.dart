@@ -179,7 +179,7 @@ class _ShopScreenState extends State<ShopScreen> {
                 foregroundColor: kInk,
                 minimumSize: const Size(148, 54),
               ),
-              child: Text(_delivery ? 'إتمام الطلب' : 'إتمام الحجز'),
+              child: Text(_delivery ? 'عرض الطلب' : 'إتمام الحجز'),
             ),
           ],
         ),
@@ -316,18 +316,23 @@ class _ShopScreenState extends State<ShopScreen> {
                 : 'يمكنك إرسال حجز أو استفسار مباشرة',
           );
         }
-        return Column(
-          children: [
-            for (final p in _loaded) ...[
-              _productCard(p),
-              const SizedBox(height: 12),
-            ],
-          ],
+        return GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: _loaded.length,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            mainAxisSpacing: 14,
+            crossAxisSpacing: 14,
+            childAspectRatio: 0.78,
+          ),
+          itemBuilder: (context, i) => _productCard(_loaded[i]),
         );
       },
     );
   }
 
+  // كارت منتج في شبكة عمودين زي المرجع: صورة كبيرة واسم وسعر وزرار +.
   Widget _productCard(Product p) {
     final qty = quantities[p.id] ?? 0;
     final selected = qty > 0;
@@ -342,47 +347,104 @@ class _ShopScreenState extends State<ShopScreen> {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => _change(p, 1),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              ShopThumb(
-                imageUrl: p.imageUrl,
-                icon: _delivery
-                    ? Icons.shopping_bag_outlined
-                    : Icons.event_available_outlined,
-                size: 66,
-              ),
-              const SizedBox(width: 15),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(p.name,
-                        style: Theme.of(context).textTheme.titleMedium),
-                    const SizedBox(height: 5),
-                    Text(
-                      qty > 0
-                          ? '${money(p.price)} × $qty = ${money(p.price * qty)}'
-                          : money(p.price),
-                      style: const TextStyle(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (p.imageUrl != null && p.imageUrl!.startsWith('http'))
+                    Image.network(
+                      p.imageUrl!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => _thumbFallback(),
+                    )
+                  else
+                    _thumbFallback(),
+                  if (selected)
+                    Positioned(
+                      top: 9,
+                      right: 9,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 9, vertical: 4),
+                        decoration: BoxDecoration(
                           color: kGreen,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 16),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text('×$qty',
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12.5)),
+                      ),
                     ),
-                  ],
-                ),
+                ],
               ),
-              QtyStepper(
-                quantity: qty,
-                addLabel: _delivery ? 'إضافة' : 'اختيار',
-                onAdd: () => _change(p, 1),
-                onRemove: () => _change(p, -1),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(13, 11, 13, 13),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(p.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800, fontSize: 15)),
+                  const SizedBox(height: 7),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          qty > 0
+                              ? money(p.price * qty)
+                              : money(p.price),
+                          style: const TextStyle(
+                              color: kGreen,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 16),
+                        ),
+                      ),
+                      if (qty == 0)
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: const BoxDecoration(
+                            color: kGreen,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.add_rounded,
+                              color: Colors.white, size: 22),
+                        )
+                      else
+                        QtyStepper(
+                          quantity: qty,
+                          onAdd: () => _change(p, 1),
+                          onRemove: () => _change(p, -1),
+                        ),
+                    ],
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
+    );
+  }
+
+  Widget _thumbFallback() {
+    return const DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [kMintSoft, kMint],
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+        ),
+      ),
+      child: Icon(Icons.shopping_bag_outlined, size: 44, color: kGreen),
     );
   }
 

@@ -637,3 +637,205 @@ class OfflineBanner extends StatelessWidget {
     );
   }
 }
+
+// شعار التطبيق: دبوس موقع أبيض جواه بيت، زي الصورة المرجعية.
+class AppLogo extends StatelessWidget {
+  final double size;
+  final bool onGreen;
+  const AppLogo({super.key, this.size = 84, this.onGreen = true});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Icon(Icons.location_on_rounded,
+              size: size, color: onGreen ? Colors.white : kGreen),
+          Padding(
+            padding: EdgeInsets.only(bottom: size * 0.22),
+            child: Icon(Icons.home_rounded,
+                size: size * 0.38, color: onGreen ? kGreen : Colors.white),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// علامة جوجل الملوّنة (حرف G بألوان جوجل) لزرار تسجيل الدخول.
+class GoogleMark extends StatelessWidget {
+  final double size;
+  const GoogleMark({super.key, this.size = 22});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(painter: _GooglePainter()),
+    );
+  }
+}
+
+class _GooglePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = size.width * 0.22;
+    final rect = Offset(stroke / 2, stroke / 2) &
+        Size(size.width - stroke, size.height - stroke);
+    void arc(Color color, double start, double sweep) {
+      canvas.drawArc(
+        rect,
+        start,
+        sweep,
+        false,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke,
+      );
+    }
+
+    arc(const Color(0xFFEA4335), -2.35, 1.55); // أحمر فوق
+    arc(const Color(0xFFFBBC05), 2.45, 1.15); // أصفر شمال
+    arc(const Color(0xFF34A853), 1.15, 1.35); // أخضر تحت
+    arc(const Color(0xFF4285F4), -0.55, 1.15); // أزرق يمين
+    // شريط الـ G الأفقي
+    canvas.drawRect(
+      Rect.fromLTWH(size.width * 0.48, size.height * 0.43,
+          size.width * 0.52, stroke * 0.92),
+      Paint()..color = const Color(0xFF4285F4),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+// أفق مدينة أشمون: مباني ومآذن ونخيل وكوبري، مرسومة بالكود
+// عشان تشتغل من غير صور خارجية، زي شاشة البداية في المرجع.
+class CitySkyline extends StatelessWidget {
+  final double height;
+  final Color color;
+  final Color accent;
+  const CitySkyline({
+    super.key,
+    this.height = 150,
+    this.color = Colors.white,
+    this.accent = kGoldSoft,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: height,
+      width: double.infinity,
+      child: CustomPaint(
+        painter: _SkylinePainter(color: color, accent: accent),
+      ),
+    );
+  }
+}
+
+class _SkylinePainter extends CustomPainter {
+  final Color color;
+  final Color accent;
+  const _SkylinePainter({required this.color, required this.accent});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final base = h * 0.98;
+    final fill = Paint()..color = color.withValues(alpha: 0.92);
+    final soft = Paint()..color = color.withValues(alpha: 0.45);
+    final gold = Paint()..color = accent;
+
+    void building(double x, double bw, double bh, Paint p) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x, base - bh, bw, bh),
+          const Radius.circular(3),
+        ),
+        p,
+      );
+    }
+
+    void dome(double cx, double bw, double bh) {
+      building(cx - bw / 2, bw, bh, fill);
+      final path = Path()
+        ..moveTo(cx - bw * 0.42, base - bh)
+        ..quadraticBezierTo(cx, base - bh - bw * 0.85, cx + bw * 0.42, base - bh)
+        ..close();
+      canvas.drawPath(path, fill);
+      canvas.drawCircle(Offset(cx, base - bh - bw * 0.52), 3, gold);
+      canvas.drawRect(
+          Rect.fromLTWH(cx - 1, base - bh - bw * 0.52, 2, bw * 0.3), gold);
+    }
+
+    void minaret(double cx, double bh) {
+      building(cx - 4, 8, bh, fill);
+      canvas.drawRect(Rect.fromLTWH(cx - 8, base - bh * 0.72, 16, 5), fill);
+      final spire = Path()
+        ..moveTo(cx - 7, base - bh)
+        ..lineTo(cx, base - bh - 26)
+        ..lineTo(cx + 7, base - bh)
+        ..close();
+      canvas.drawPath(spire, fill);
+      canvas.drawCircle(Offset(cx, base - bh - 30), 3, gold);
+    }
+
+    void palm(double cx, double bh) {
+      final trunk = Paint()
+        ..color = color.withValues(alpha: 0.92)
+        ..strokeWidth = 4
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(Offset(cx, base), Offset(cx + 6, base - bh), trunk);
+      final leaf = Paint()
+        ..color = color.withValues(alpha: 0.92)
+        ..strokeWidth = 3.4
+        ..strokeCap = StrokeCap.round
+        ..style = PaintingStyle.stroke;
+      for (final dx in [-30.0, -18.0, 0.0, 18.0, 30.0]) {
+        final path = Path()
+          ..moveTo(cx + 6, base - bh)
+          ..quadraticBezierTo(
+              cx + 6 + dx * 0.7, base - bh - 18, cx + 6 + dx, base - bh + 8);
+        canvas.drawPath(path, leaf);
+      }
+    }
+
+    // صف خلفي خفيف
+    building(w * 0.02, w * 0.09, h * 0.42, soft);
+    building(w * 0.14, w * 0.07, h * 0.55, soft);
+    building(w * 0.72, w * 0.08, h * 0.5, soft);
+    building(w * 0.88, w * 0.1, h * 0.38, soft);
+
+    // الصف الرئيسي
+    palm(w * 0.06, h * 0.52);
+    building(w * 0.12, w * 0.1, h * 0.4, fill);
+    minaret(w * 0.27, h * 0.72);
+    dome(w * 0.42, w * 0.2, h * 0.34);
+    building(w * 0.55, w * 0.09, h * 0.48, fill);
+    building(w * 0.66, w * 0.07, h * 0.36, fill);
+    minaret(w * 0.78, h * 0.62);
+    building(w * 0.84, w * 0.1, h * 0.42, fill);
+    palm(w * 0.96, h * 0.5);
+
+    // كوبري/أرضية
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(0, base - 4, w, 5),
+        const Radius.circular(3),
+      ),
+      gold,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _SkylinePainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.accent != accent;
+}

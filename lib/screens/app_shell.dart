@@ -20,6 +20,7 @@ class _State extends State<AppShell> {
   Widget build(BuildContext context) {
     final pages = [
       const HomeScreen(),
+      const HomeScreen(),
       const OrdersScreen(),
       const MoreScreen(),
     ];
@@ -40,14 +41,19 @@ class _State extends State<AppShell> {
               label: 'الرئيسية',
             ),
             NavigationDestination(
-              icon: Icon(Icons.receipt_long_outlined),
-              selectedIcon: Icon(Icons.receipt_long_rounded),
-              label: 'طلباتي وحجوزاتي',
+              icon: Icon(Icons.storefront_outlined),
+              selectedIcon: Icon(Icons.storefront_rounded),
+              label: 'المتاجر',
             ),
             NavigationDestination(
-              icon: Icon(Icons.grid_view_outlined),
-              selectedIcon: Icon(Icons.grid_view_rounded),
-              label: 'المزيد',
+              icon: Icon(Icons.receipt_long_outlined),
+              selectedIcon: Icon(Icons.receipt_long_rounded),
+              label: 'طلباتي',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.person_outline_rounded),
+              selectedIcon: Icon(Icons.person_rounded),
+              label: 'حسابي',
             ),
           ],
         ),
