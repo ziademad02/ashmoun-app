@@ -74,10 +74,10 @@ ThemeData appTheme() => ThemeData(
           backgroundColor: kGreen,
           foregroundColor: Colors.white,
           elevation: 0,
-          minimumSize: const Size.fromHeight(62),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          minimumSize: const Size.fromHeight(56),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
           textStyle:
-              const TextStyle(fontSize: 17.5, fontWeight: FontWeight.w800),
+              const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         ),
@@ -86,8 +86,8 @@ ThemeData appTheme() => ThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: kGreenDark,
           backgroundColor: Colors.white,
-          minimumSize: const Size.fromHeight(62),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          minimumSize: const Size.fromHeight(56),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
           side: const BorderSide(color: kLine, width: 1.2),
           textStyle:
               const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
@@ -125,7 +125,7 @@ ThemeData appTheme() => ThemeData(
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: Colors.white,
         elevation: 0,
-        height: 74,
+        height: 68,
         indicatorColor: kGreenSoft,
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => TextStyle(

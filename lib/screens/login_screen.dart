@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../api_service.dart';
 import '../demo_data.dart';
@@ -77,35 +77,72 @@ class _LoginScreenState extends State<LoginScreen> {
     await _submit();
   }
 
+  // دخول جوجل: google_sign_in يجيب idToken، وExpress يتحقق منه
+  // ويرجع JWT بتاعنا. serverClientId هو Web OAuth Client ID نفسه
+  // اللي في GOOGLE_CLIENT_ID على السيرفر:
+  // flutter run --dart-define=GOOGLE_SERVER_CLIENT_ID=xxxx.apps.googleusercontent.com
   Future<void> google() async {
     setState(() {
       busy = true;
       error = null;
     });
     try {
-      final account = await GoogleSignIn().signIn();
+      const serverClientId =
+          String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID');
+      final account = await GoogleSignIn(
+        scopes: const ['email', 'profile'],
+        serverClientId: serverClientId.isEmpty ? null : serverClientId,
+      ).signIn();
       if (account == null) {
         if (mounted) setState(() => busy = false);
         return;
       }
       final auth = await account.authentication;
-      final cred = GoogleAuthProvider.credential(
-          accessToken: auth.accessToken, idToken: auth.idToken);
-      final result = await FirebaseAuth.instance.signInWithCredential(cred);
-      final user = AppUser(
-        id: 0,
-        name: result.user?.displayName ?? account.displayName ?? 'عميل أشمون',
-        phone: result.user?.phoneNumber ?? '',
-        email: account.email,
-        role: 'user',
-      );
-      Api.currentUser.value = user;
+      final idToken = auth.idToken;
+      if (idToken == null || idToken.isEmpty) {
+        throw Exception(
+            'جوجل مرجعش idToken، اتأكد من GOOGLE_SERVER_CLIENT_ID');
+      }
+      final user = await Api.googleLogin(idToken);
       if (mounted) _enter(user);
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
         setState(() {
           busy = false;
-          error = 'الدخول بجوجل لسه مش متربط، استخدم رقم الموبايل أو حساب تجربة تحت.';
+          error = e.toString().replaceFirst('Exception: ', '');
+        });
+      }
+    }
+  }
+
+  // دخول فيسبوك: flutter_facebook_auth يجيب accessToken، وExpress
+  // يتحقق منه عند Graph API ويرجع JWT بتاعنا.
+  Future<void> facebook() async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final result = await FacebookAuth.instance
+          .login(permissions: const ['public_profile', 'email']);
+      if (result.status == LoginStatus.cancelled) {
+        if (mounted) setState(() => busy = false);
+        return;
+      }
+      final token = result.accessToken?.tokenString;
+      if (result.status != LoginStatus.success ||
+          token == null ||
+          token.isEmpty) {
+        throw Exception(result.message ??
+            'الدخول بفيسبوك لسه مش متربط، استخدم جوجل أو رقم الموبايل.');
+      }
+      final user = await Api.facebookLogin(token);
+      if (mounted) _enter(user);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          error = e.toString().replaceFirst('Exception: ', '');
         });
       }
     }
@@ -117,7 +154,7 @@ class _LoginScreenState extends State<LoginScreen> {
       backgroundColor: kCream,
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 14, 24, 28),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           children: [
             const Align(
               alignment: Alignment.centerLeft,
@@ -132,11 +169,11 @@ class _LoginScreenState extends State<LoginScreen> {
                 children: [
                   Image.network(
                     'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1000&q=70',
-                    height: 150,
+                    height: 128,
                     width: double.infinity,
                     fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => Container(
-                      height: 150,
+                      height: 128,
                       decoration: const BoxDecoration(
                         gradient: LinearGradient(
                             colors: [kMintSoft, kMint],
@@ -168,7 +205,7 @@ class _LoginScreenState extends State<LoginScreen> {
               'أشمون في جيبك',
               textAlign: TextAlign.center,
               style: TextStyle(
-                  fontSize: 32,
+                  fontSize: 28,
                   fontWeight: FontWeight.w800,
                   color: kGreenDeep,
                   height: 1.25),
@@ -179,7 +216,7 @@ class _LoginScreenState extends State<LoginScreen> {
               textAlign: TextAlign.center,
               style: TextStyle(color: kMuted, height: 1.6, fontSize: 14.5),
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 16),
             OutlinedButton.icon(
               onPressed: busy ? null : google,
               icon: const GoogleMark(size: 23),
@@ -189,6 +226,20 @@ class _LoginScreenState extends State<LoginScreen> {
                 minimumSize: const Size.fromHeight(56),
                 textStyle: const TextStyle(
                     fontSize: 15.5, fontWeight: FontWeight.w700, color: kInk),
+              ),
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: busy ? null : facebook,
+              icon: const Icon(Icons.facebook_rounded, size: 24),
+              label: const Text('المتابعة باستخدام Facebook (عميل)',
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF1877F2),
+                foregroundColor: Colors.white,
+                minimumSize: const Size.fromHeight(56),
+                textStyle: const TextStyle(
+                    fontSize: 15.5, fontWeight: FontWeight.w700),
               ),
             ),
             const SizedBox(height: 18),
@@ -310,7 +361,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   style: const TextStyle(
                       fontWeight: FontWeight.w700, color: kGreenDark)),
             ),
-            const SizedBox(height: 26),
+            const SizedBox(height: 18),
             const SectionTitle(
               title: 'حسابات للتجربة',
               subtitle: 'دوس على أي حساب وهيدخلك على طول. كلمة السر للكل: 123456',

@@ -157,7 +157,7 @@ class AccountScreen extends StatelessWidget {
       _ => Icons.person_outline_rounded,
     };
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
       children: [
         Text('حسابي', style: Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height: 18),
@@ -193,12 +193,12 @@ class AccountScreen extends StatelessWidget {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.all(16),
                 child: Row(
                   children: [
                     Container(
-                      width: 62,
-                      height: 62,
+                      width: 54,
+                      height: 54,
                       decoration: BoxDecoration(
                         color: Colors.white.withValues(alpha: 0.16),
                         shape: BoxShape.circle,
@@ -207,7 +207,7 @@ class AccountScreen extends StatelessWidget {
                       ),
                       child: Icon(roleIcon, color: Colors.white, size: 31),
                     ),
-                    const SizedBox(width: 15),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -303,12 +303,12 @@ class AccountScreen extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(14),
           child: Row(
             children: [
               Container(
-                width: 54,
-                height: 54,
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
                   color: danger ? const Color(0xFFF7E3E1) : kGreenSoft,
                   borderRadius: BorderRadius.circular(16),
@@ -316,7 +316,7 @@ class AccountScreen extends StatelessWidget {
                 child: Icon(icon,
                     size: 27, color: danger ? kRed : kGreenDark),
               ),
-              const SizedBox(width: 15),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

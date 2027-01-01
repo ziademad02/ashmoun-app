@@ -71,6 +71,7 @@ class _SplashScreenState extends State<SplashScreen>
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final compact = size.height < 680;
+    final narrow = size.width < 360;
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(
@@ -95,7 +96,7 @@ class _SplashScreenState extends State<SplashScreen>
                     child: ScaleTransition(
                       scale: Tween<double>(begin: 0.72, end: 1).animate(
                           _part(0, 0.55, Curves.easeOutBack)),
-                      child: const AppLogo(size: 112),
+                      child: AppLogo(size: narrow ? 96 : 112),
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -108,22 +109,26 @@ class _SplashScreenState extends State<SplashScreen>
                       ).animate(_part(0.18, 0.7)),
                       child: Column(
                         children: [
-                          const Text(
+                          Text(
                             'أشمون',
                             textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: Colors.white,
-                              fontSize: 54,
+                              fontSize: narrow ? 46 : 54,
                               fontWeight: FontWeight.w900,
                               height: 1.05,
                             ),
                           ),
-                          const Text(
+                          Text(
                             'في جيبك',
                             textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: Color(0xFFF3E3B3),
-                              fontSize: 42,
+                              color: const Color(0xFFF3E3B3),
+                              fontSize: narrow ? 36 : 42,
                               fontWeight: FontWeight.w900,
                               height: 1.12,
                             ),

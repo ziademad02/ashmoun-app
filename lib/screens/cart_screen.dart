@@ -83,7 +83,7 @@ class _CartScreenState extends State<CartScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('طلبك جاهز؟')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 34),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 34),
         children: [
           if (_items.isEmpty)
             const EmptyState(
@@ -93,7 +93,7 @@ class _CartScreenState extends State<CartScreen> {
             )
           else
             _itemsCard(),
-          const SizedBox(height: 24),
+          const SizedBox(height: 18),
           const SectionTitle(title: 'ملحوظات للطلب (اختياري)'),
           TextField(
             controller: _note,
@@ -107,7 +107,7 @@ class _CartScreenState extends State<CartScreen> {
               prefixIcon: Icon(Icons.edit_note_outlined, color: kGreen),
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 18),
           const SectionTitle(title: 'عنوان التوصيل'),
           TextField(
             controller: _address,
@@ -120,7 +120,7 @@ class _CartScreenState extends State<CartScreen> {
               prefixIcon: Icon(Icons.location_on_outlined, color: kGreen),
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 18),
           const SectionTitle(title: 'طريقة الدفع'),
           Row(
             children: [
@@ -131,9 +131,9 @@ class _CartScreenState extends State<CartScreen> {
                       Icons.account_balance_wallet_outlined, 'محفظة إلكترونية', false)),
             ],
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 18),
           _totalsCard(fee),
-          const SizedBox(height: 26),
+          const SizedBox(height: 18),
           FilledButton.icon(
             onPressed: _confirm,
             icon: const Icon(Icons.receipt_long_outlined),
@@ -147,7 +147,7 @@ class _CartScreenState extends State<CartScreen> {
 
   Widget _itemsCard() {
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(22),
@@ -164,10 +164,10 @@ class _CartScreenState extends State<CartScreen> {
                 ShopThumb(
                   imageUrl: _items[i].product.imageUrl,
                   icon: Icons.shopping_bag_outlined,
-                  size: 54,
-                  radius: 16,
+                  size: 48,
+                  radius: 12,
                 ),
-                const SizedBox(width: 13),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -251,7 +251,7 @@ class _CartScreenState extends State<CartScreen> {
 
   Widget _totalsCard(double fee) {
     return Container(
-      padding: const EdgeInsets.all(19),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(22),

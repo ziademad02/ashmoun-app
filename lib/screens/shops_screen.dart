@@ -36,7 +36,7 @@ class _ShopsScreenState extends State<ShopsScreen> {
     return RefreshIndicator(
       onRefresh: _refresh,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
           Text('المتاجر في أشمون',
               maxLines: 2,
@@ -47,7 +47,7 @@ class _ShopsScreenState extends State<ShopsScreen> {
             'توصيل من الصيدليات والمطاعم والسوبر ماركت، وباقي الخدمات دليل للتواصل',
             style: TextStyle(color: kMuted, height: 1.55),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
           TextField(
             onChanged: (v) => setState(() => query = v.trim()),
             textDirection: TextDirection.rtl,
@@ -69,7 +69,7 @@ class _ShopsScreenState extends State<ShopsScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -81,7 +81,7 @@ class _ShopsScreenState extends State<ShopsScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 14),
           _list(),
         ],
       ),

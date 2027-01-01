@@ -13,6 +13,10 @@ app.get('/api/health', (req,res)=>res.json({ok:true,app:'أشمون في جيب�
 // حسابات بأدوار: user / owner / admin (حسابات تجربة في auth.js).
 app.post('/api/auth/login', wrap(req=>auth.login(req.body||{})));
 app.post('/api/auth/register', wrap(req=>auth.register(req.body||{})));
+// دخول جوجل: Flutter يبعت idToken وExpress يتحقق ويرجع JWT بتاعنا.
+app.post('/api/auth/google', async (req,res)=>{ try { res.json(await auth.googleLogin(req.body||{})); } catch(e){ res.status(e.status||400).json({error:e.message}); } });
+// دخول فيسبوك: Flutter يبعت accessToken وExpress يتحقق عند Graph API.
+app.post('/api/auth/facebook', async (req,res)=>{ try { res.json(await auth.facebookLogin(req.body||{})); } catch(e){ res.status(e.status||400).json({error:e.message}); } });
 app.get('/api/auth/me', auth.requireRole('user','owner','admin'), wrap(req=>({user:auth.publicUser(req.user)})));
 app.get('/api/categories', wrap(()=>store.categories));
 app.get('/api/shops', wrap(req=>store.listShops(req.query)));
@@ -49,6 +53,10 @@ app.post('/api/orders/:id/location', wrap(req=>store.setOrderLocation(req.params
 app.get('/api/orders/:id/location', wrap(req=>store.locations[req.params.id]||null));
 app.get('/api/admin/summary', auth.requireRole('admin'), wrap(()=>store.adminSummary()));
 app.get('/api/admin/shops', auth.requireRole('admin'), wrap(()=>store.listShops({})));
+// لوحة الإدارة كاملة: ملخص وحالات ولكل محل/صاحب محل وطلبات ومنتجات ومستخدمين.
+app.get('/api/admin/overview', auth.requireRole('admin'), wrap(()=>store.adminOverview(auth.users, percent())));
+app.get('/api/admin/users', auth.requireRole('admin'), wrap(()=>auth.listUsers()));
+app.get('/api/admin/products', auth.requireRole('admin'), wrap(()=>store.adminOverview(auth.users, percent()).products));
 // رفع صورة مضغوطة على Cloudinary المجاني (يحتاج مفاتيحك في .env)
 app.post('/api/upload', async (req,res)=>{
   if(!process.env.CLOUDINARY_CLOUD_NAME) return res.status(501).json({error:'Cloudinary لسه مش متربط'});

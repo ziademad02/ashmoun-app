@@ -62,7 +62,7 @@ test('sync: refresh picks owner status change from MySQL, dedupes items, persist
         { id: 1, order_id: 1, product_id: 1, product_name: 'سكر 1 كيلو', price: 35, quantity: 2, line_total: 70 },
         { id: 2, order_id: 1, product_id: 1, product_name: 'سكر 1 كيلو', price: 35, quantity: 2, line_total: 70 },
       ]];
-      if (/FROM orders/.test(q)) return [[{ id: 1, shop_id: 1, shop_name: 'سوبر ماركت النور', shop_phone: '01000000000', type: 'order', delivery: 1, customer_name: 'أحمد محمد', customer_phone: '01011111111', address: 'أشمون', customer_lat: 30.3075, customer_lng: 30.9905, shop_lat: 30.3042, shop_lng: 30.9845, order_text: 'سكر 1 كيلو ×2', note: '', status: dbStatus, reject_reason: null, total: 160, commission: 16, created_at: new Date() }]];
+      if (/FROM orders/.test(q)) return [[{ id: 1, shop_id: 1, shop_name: 'سوبر ماركت النور', shop_phone: '01000000000', type: 'order', delivery: 1, customer_name: 'أحمد محمد', customer_phone: '01011111111', address: 'أشمون', location_name: 'شارع الجمهورية، أشمون', customer_lat: 30.3075, customer_lng: 30.9905, shop_lat: 30.3042, shop_lng: 30.9845, order_text: 'سكر 1 كيلو ×2', note: '', status: dbStatus, reject_reason: null, total: 160, commission: 16, created_at: new Date() }]];
       if (/FROM order_locations/.test(q)) return [[]];
       return [{ affectedRows: 1 }];
     },
@@ -95,6 +95,7 @@ test('sync: refresh picks owner status change from MySQL, dedupes items, persist
   assert.deepEqual(sent, { ok: true });
   const orderInsert = queries.find((q) => q.sql.includes('INSERT INTO orders'));
   assert.ok(orderInsert, 'persist ran');
-  assert.equal(orderInsert.params[15], 'delivered');
+  assert.equal(orderInsert.params[16], 'delivered');
+  assert.equal(store.orders.find((o) => o.id === 1).locationName, 'شارع الجمهورية، أشمون');
   db._resetForTests();
 });

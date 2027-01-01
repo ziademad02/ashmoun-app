@@ -106,14 +106,14 @@ class _State extends State<TrackingScreen> {
               color: kGreen,
               child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
               children: [
                 // الخريطة فوق خالص زي ما العميل طلب.
                 if (order != null && status != 'rejected') ...[
                   _animatedIn(
                     Stack(
                       children: [
-                        OrderMap(order: order!, driverPoint: point, height: 260),
+                        OrderMap(order: order!, driverPoint: point, height: 220),
                         Positioned(
                           top: 12,
                           right: 12,
@@ -223,7 +223,7 @@ class _State extends State<TrackingScreen> {
     }
     if (status == 'accepted') {
       return Container(
-        padding: const EdgeInsets.fromLTRB(24, 30, 24, 26),
+        padding: const EdgeInsets.fromLTRB(18, 22, 18, 20),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(28),
@@ -301,7 +301,7 @@ class _State extends State<TrackingScreen> {
     if (status == 'preparing' || status == 'out_for_delivery') {
       final onWay = status == 'out_for_delivery';
       return Container(
-        padding: const EdgeInsets.fromLTRB(24, 26, 24, 24),
+        padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(28),
@@ -383,7 +383,7 @@ class _State extends State<TrackingScreen> {
     }
     // pending
     return Container(
-      padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+      padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
       decoration: BoxDecoration(
         color: kGreenDeep,
         borderRadius: BorderRadius.circular(28),
@@ -456,7 +456,7 @@ class _State extends State<TrackingScreen> {
 
   Widget _deliveredHero(String shopName) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+      padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(28),
@@ -563,7 +563,7 @@ class _State extends State<TrackingScreen> {
 
   Widget _timeline() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 20),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
@@ -580,8 +580,8 @@ class _State extends State<TrackingScreen> {
                   AnimatedContainer(
                     duration: const Duration(milliseconds: 500),
                     curve: Curves.easeOutBack,
-                    width: i == _stepIndex ? 48 : 42,
-                    height: i == _stepIndex ? 48 : 42,
+                    width: i == _stepIndex ? 44 : 38,
+                    height: i == _stepIndex ? 44 : 38,
                     decoration: BoxDecoration(
                       color: i <= _stepIndex ? kGreen : kGreenSoft,
                       shape: BoxShape.circle,
@@ -598,7 +598,7 @@ class _State extends State<TrackingScreen> {
                     child: Icon(
                       _steps[i].$3,
                       color: i <= _stepIndex ? Colors.white : kMuted,
-                      size: i == _stepIndex ? 24 : 21,
+                      size: i == _stepIndex ? 22 : 19,
                     ),
                   ),
                   const SizedBox(height: 9),
@@ -621,9 +621,9 @@ class _State extends State<TrackingScreen> {
             if (i < _steps.length - 1)
               AnimatedContainer(
                 duration: const Duration(milliseconds: 500),
-                width: 8,
+                width: 6,
                 height: 3,
-                margin: const EdgeInsets.only(top: 20),
+                margin: const EdgeInsets.only(top: 18),
                 decoration: BoxDecoration(
                   color: i < _stepIndex ? kGreen : kLine,
                   borderRadius: BorderRadius.circular(999),
@@ -637,7 +637,7 @@ class _State extends State<TrackingScreen> {
 
   Widget _summary(Order o) {
     return Container(
-      padding: const EdgeInsets.all(19),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
@@ -665,14 +665,14 @@ class _State extends State<TrackingScreen> {
             Text(o.note,
                 style: const TextStyle(color: kMuted, height: 1.6)),
           ],
-          if (o.delivery && o.address.isNotEmpty) ...[
+          if (o.delivery && o.displayAddress.isNotEmpty) ...[
             const SizedBox(height: 12),
             Row(
               children: [
                 const Icon(Icons.location_on_outlined,
                     size: 18, color: kGreen),
                 const SizedBox(width: 7),
-                Expanded(child: Text(o.address)),
+                Expanded(child: Text(o.displayAddress)),
               ],
             ),
           ],

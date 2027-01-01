@@ -72,6 +72,7 @@ const orders = [{
   delivery: true, type: 'order',
   customerName: 'أحمد محمد', customerPhone: '01011111111',
   address: 'شارع الجمهورية، بجوار صيدلية الشفاء، أشمون',
+  locationName: 'شارع الجمهورية، أشمون، المنوفية',
   customerLat: 30.3075, customerLng: 30.9905,
   items: [
     { productId: 1, name: 'سكر 1 كيلو', price: 35, quantity: 2, lineTotal: 70 },
@@ -189,6 +190,8 @@ function createOrder(body, commissionPercent = 10) {
     customerName: body.customerName,
     customerPhone: body.customerPhone,
     address: body.address || '',
+    // اسم المكان من GPS (Nominatim) أو إحداثيات لو معرفناش الاسم.
+    locationName: String(body.locationName || '').trim().slice(0, 300),
     shopLat: shop.lat ?? null,
     shopLng: shop.lng ?? null,
     // موقع العميل لو التطبيق بعته، وإلا نقطة قريبة من المحل في أشمون للخريطة.
@@ -281,6 +284,115 @@ function adminSummary() {
   };
 }
 
+// لوحة الإدارة كاملة في رد واحد: ملخص + حالات + لكل محل + لكل راجل
+// (صاحب محل) + طلبات ومنتجات ومستخدمين. users بتتبعت من auth عشان
+// store مايعرفش كلمات السر ولا يلمسها.
+function adminOverview(users = [], commissionPercent = 10) {
+  const round2 = (n) => Math.round(n * 100) / 100;
+  const active = orders.filter((o) => o.status !== 'rejected');
+  const delivered = orders.filter((o) => o.status === 'delivered');
+  const statusCounts = {};
+  for (const st of DELIVERY_STATUSES) {
+    statusCounts[st] = orders.filter((o) => o.status === st).length;
+  }
+  const ownerOf = (shop) =>
+    users.find((u) => u.role === 'owner' && Number(u.shopId) === Number(shop.id)) ||
+    users.find((u) => Number(u.id) === Number(shop.ownerId)) || null;
+  const shopStats = (shop) => {
+    const mine = orders.filter((o) => o.shopId === shop.id);
+    const mineActive = mine.filter((o) => o.status !== 'rejected');
+    return {
+      orders: mine.length,
+      activeOrders: mine.filter((o) => !['delivered', 'rejected'].includes(o.status)).length,
+      delivered: mine.filter((o) => o.status === 'delivered').length,
+      rejected: mine.filter((o) => o.status === 'rejected').length,
+      sales: round2(mineActive.reduce((a, o) => a + (o.total || 0), 0)),
+      commission: round2(mineActive.reduce((a, o) => a + (o.commission || 0), 0)),
+      products: products.filter((p) => p.shopId === shop.id).length,
+    };
+  };
+  const perShop = shops.map((shop) => {
+    const owner = ownerOf(shop);
+    return {
+      ...shopWithRating(shop),
+      categoryName: (categoryOf(shop) || {}).name || '',
+      owner: owner ? { id: owner.id, name: owner.name, phone: owner.phone } : null,
+      ...shopStats(shop),
+    };
+  }).sort((a, b) => b.sales - a.sales || b.orders - a.orders);
+  // كل راجل صاحب محل: محله وطلباته ومبيعاته وعمولته المستحقة عليه.
+  const perOwner = users.filter((u) => u.role === 'owner').map((u) => {
+    const shop = shops.find((s) => s.id === Number(u.shopId)) || null;
+    const stats = shop ? shopStats(shop) : { orders: 0, activeOrders: 0, delivered: 0, rejected: 0, sales: 0, commission: 0, products: 0 };
+    return {
+      id: u.id, name: u.name, phone: u.phone, email: u.email || null,
+      shopId: shop ? shop.id : u.shopId, shopName: shop ? shop.name : '',
+      ...stats,
+    };
+  }).sort((a, b) => b.sales - a.sales);
+  const enrichedOrders = listOrders({}).map((o) => {
+    const shop = shops.find((s) => s.id === o.shopId);
+    const owner = shop ? ownerOf(shop) : null;
+    return {
+      ...o,
+      categoryName: shop ? ((categoryOf(shop) || {}).name || '') : '',
+      ownerName: owner ? owner.name : '',
+      ownerPhone: owner ? owner.phone : '',
+      locationName: o.locationName || o.address || '',
+    };
+  });
+  const enrichedProducts = products.map((p) => {
+    const shop = shops.find((s) => s.id === p.shopId);
+    return {
+      ...p,
+      shopName: shop ? shop.name : '',
+      categoryName: shop ? ((categoryOf(shop) || {}).name || '') : '',
+      delivery: shop ? shopDelivery(shop) : false,
+    };
+  });
+  const publicUsers = users.map((u) => {
+    const shop = shops.find((s) => s.id === Number(u.shopId));
+    const mine = orders.filter((o) => o.customerPhone === u.phone && o.status !== 'rejected');
+    return {
+      id: u.id, name: u.name, phone: u.phone, email: u.email || null,
+      role: u.role, shopId: u.shopId ?? null, shopName: shop ? shop.name : '',
+      orders: mine.length,
+      sales: round2(mine.reduce((a, o) => a + (o.total || 0), 0)),
+    };
+  });
+  const sales = round2(active.reduce((a, o) => a + (o.total || 0), 0));
+  return {
+    summary: {
+      ...adminSummary(),
+      activeOrders: orders.filter((o) => !['delivered', 'rejected'].includes(o.status)).length,
+      deliveredOrders: delivered.length,
+      products: products.length,
+      users: users.length,
+      customers: users.filter((u) => u.role === 'user').length,
+      owners: users.filter((u) => u.role === 'owner').length,
+      admins: users.filter((u) => u.role === 'admin').length,
+      revenue: sales,
+      deliveredRevenue: round2(delivered.reduce((a, o) => a + (o.total || 0), 0)),
+      averageOrder: active.length ? round2(sales / active.length) : 0,
+      commissionPercent,
+    },
+    statusCounts,
+    perShop,
+    perOwner,
+    orders: enrichedOrders,
+    products: enrichedProducts,
+    users: publicUsers,
+    categories: categories.map((c) => ({
+      ...c,
+      shops: shops.filter((s) => s.categoryId === c.id).length,
+      orders: orders.filter((o) => {
+        const shop = shops.find((s) => s.id === o.shopId);
+        return shop && shop.categoryId === c.id;
+      }).length,
+    })),
+  };
+}
+
 function addProduct(shopId, b) {
   if (!b.name || !String(b.name).trim()) throw new Error('اكتب الاسم');
   const p = {
@@ -327,6 +439,7 @@ module.exports = {
   setOrderStatus,
   setOrderLocation,
   adminSummary,
+  adminOverview,
   addProduct,
   addReview,
   setNextIds({ order, product, review } = {}) {

@@ -6,8 +6,8 @@ import '../search_util.dart';
 import '../widgets.dart';
 import 'shop_screen.dart';
 
-// الرئيسية زي المرجع: موقع + جرس، أهلاً، بحث، بانر عرض،
-// تصنيفات، الأعلى تقييمًا، وقائمة متاجر بكروت أفقية وتقييمات.
+// الرئيسية عملية زي تطبيقات التوصيل: موقع + بحث، بانر عرض صغير،
+// تصنيفات بتتحرك بالعرض، والمحلات على طول تحتها من غير فراغات.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
   @override
@@ -17,6 +17,8 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int? categoryId;
   bool topRated = false;
+  bool onlyDelivery = false;
+  bool onlyOpen = false;
   String query = '';
   final _searchController = TextEditingController();
   SearchResults? _results;
@@ -83,58 +85,69 @@ class _HomeScreenState extends State<HomeScreen> {
         _reloadShops();
       }),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
         children: [
           _header(),
-          const SizedBox(height: 18),
+          const SizedBox(height: 12),
           _search(),
           if (query.isEmpty) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             _popularChips(),
-            const SizedBox(height: 18),
+            const SizedBox(height: 14),
             _offerBanner(),
+            const SizedBox(height: 18),
+            _sectionRow('التصنيفات',
+                actionLabel: categoryId == null ? null : 'عرض الكل',
+                onAction: () => setState(() {
+                      categoryId = null;
+                      _reloadShops();
+                    })),
+            const SizedBox(height: 10),
+            _categoryStrip(),
+            const SizedBox(height: 18),
+            _sectionRow(
+                categoryId == null ? 'محلات أشمون' : 'المتاجر والخدمات'),
+            const SizedBox(height: 10),
+            _filterChips(),
+            const SizedBox(height: 12),
+            _shopList(),
           ] else ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             _searchResults(),
-          ],
-          // وقت البحث النتائج بس، عشان العميل ميتوهش في الصفحة.
-          if (query.isEmpty) ...[
-          const SizedBox(height: 26),
-          SectionTitle(
-            title: 'التصنيفات',
-            subtitle: 'توصيل من الصيدليات والمطاعم والسوبر ماركت، ودليل باقي خدمات أشمون',
-            trailing: TextButton(
-              onPressed: () => setState(() {
-                categoryId = null;
-                _reloadShops();
-              }),
-              child: const Text('عرض الكل'),
-            ),
-          ),
-          _categoryGrid(),
-          const SizedBox(height: 28),
-          SectionTitle(
-            title: categoryId == null ? 'الأعلى تقييمًا في أشمون' : 'المتاجر والخدمات',
-            subtitle: 'دوس على المحل وشوف اللي عنده',
-            trailing: FilterChip(
-              label: const Text('الأعلى تقييمًا',
-                  maxLines: 1, overflow: TextOverflow.ellipsis),
-              avatar: const Icon(Icons.star_rounded, size: 17, color: kGold),
-              selected: topRated,
-              onSelected: (v) => setState(() {
-                topRated = v;
-                _reloadShops();
-              }),
-            ),
-          ),
-          _shopList(),
           ],
         ],
       ),
     );
   }
 
+  Widget _sectionRow(String title,
+      {String? actionLabel, VoidCallback? onAction}) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                  fontSize: 18, fontWeight: FontWeight.w800, color: kInk)),
+        ),
+        if (actionLabel != null)
+          TextButton(
+            onPressed: onAction,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, 36),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(actionLabel,
+                style: const TextStyle(fontWeight: FontWeight.w800)),
+          ),
+      ],
+    );
+  }
+
   Widget _header() {
+    final name = (Api.currentUser.value?.name ?? '').split(' ').first;
     return Row(
       children: [
         Expanded(
@@ -143,52 +156,51 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               const Row(
                 children: [
-                  Icon(Icons.location_on_rounded, size: 18, color: kGreen),
-                  SizedBox(width: 4),
+                  Icon(Icons.location_on_rounded, size: 17, color: kGreen),
+                  SizedBox(width: 3),
                   Flexible(
-                      child: Text('أشمون، المنوفية',
+                      child: Text('التوصيل إلى أشمون، المنوفية',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                              fontWeight: FontWeight.w700, color: kMuted))),
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: kMuted))),
                   Icon(Icons.keyboard_arrow_down_rounded,
-                      size: 18, color: kMuted),
+                      size: 17, color: kMuted),
                 ],
               ),
-              const SizedBox(height: 6),
-              Text(
-                  'أهلاً، ${(Api.currentUser.value?.name ?? 'بيك').split(' ').first} 👋',
+              const SizedBox(height: 3),
+              Text(name.isEmpty ? 'محتاج إيه النهاردة؟' : 'أهلاً $name، محتاج إيه؟',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                      fontSize: 23,
+                      fontSize: 19,
                       fontWeight: FontWeight.w800,
                       color: kInk)),
-              const SizedBox(height: 2),
-              const Text('محتاج إيه النهاردة؟',
-                  style: TextStyle(color: kMuted, fontSize: 14)),
             ],
           ),
         ),
+        const SizedBox(width: 10),
         Stack(
           children: [
             Container(
-              width: 50,
-              height: 50,
+              width: 42,
+              height: 42,
               decoration: BoxDecoration(
                 color: Colors.white,
                 shape: BoxShape.circle,
                 border: Border.all(color: kLine),
               ),
               child: const Icon(Icons.notifications_none_rounded,
-                  color: kGreenDark, size: 25),
+                  color: kGreenDark, size: 22),
             ),
             Positioned(
-              top: 10,
-              left: 12,
+              top: 8,
+              left: 10,
               child: Container(
-                width: 9,
-                height: 9,
+                width: 8,
+                height: 8,
                 decoration: const BoxDecoration(
                     color: kRed, shape: BoxShape.circle),
               ),
@@ -207,33 +219,34 @@ class _HomeScreenState extends State<HomeScreen> {
       textAlign: TextAlign.right,
       keyboardType: TextInputType.text,
       textInputAction: TextInputAction.search,
-      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
       decoration: InputDecoration(
+        isDense: true,
         hintText: 'بتدور على إيه؟ اكتب اسم الحاجة...',
-        hintStyle: const TextStyle(fontSize: 16),
-        prefixIcon: const Icon(Icons.search_rounded, color: kGreen, size: 28),
+        hintStyle: const TextStyle(fontSize: 15),
+        prefixIcon: const Icon(Icons.search_rounded, color: kGreen, size: 25),
         suffixIcon: query.isEmpty
             ? null
             : IconButton(
-                icon: const Icon(Icons.close_rounded, size: 26),
+                icon: const Icon(Icons.close_rounded, size: 24),
                 tooltip: 'امسح البحث',
                 onPressed: _clearSearch,
               ),
         filled: true,
         fillColor: Colors.white,
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(color: kLine),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(20),
-          borderSide: const BorderSide(color: kGreen, width: 1.4),
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: kLine),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(20),
-          borderSide: const BorderSide(color: kGreen, width: 2.2),
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: kGreen, width: 1.8),
         ),
       ),
     );
@@ -241,29 +254,78 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // أكتر حاجات الناس بتدور عليها: ضغطة واحدة من غير كتابة.
   Widget _popularChips() {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(children: [
-        const Text('الناس بتدور على: ',
-            style: TextStyle(color: kMuted, fontWeight: FontWeight.w700)),
-        for (final word in _popular)
-          Padding(
-            padding: const EdgeInsetsDirectional.only(start: 8),
-            child: ActionChip(
-              label: Text(word,
-                  style: const TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.w700)),
-              backgroundColor: Colors.white,
-              side: const BorderSide(color: kLine),
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              onPressed: () {
-                _searchController.text = word;
-                _runSearch(word);
-              },
-            ),
+    return SizedBox(
+      height: 36,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          const Center(
+            child: Text('الناس بتدور على: ',
+                style: TextStyle(
+                    color: kMuted, fontSize: 13, fontWeight: FontWeight.w700)),
           ),
-      ]),
+          for (final word in _popular)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 7),
+              child: ActionChip(
+                label: Text(word,
+                    style: const TextStyle(
+                        fontSize: 13.5, fontWeight: FontWeight.w700)),
+                backgroundColor: Colors.white,
+                side: const BorderSide(color: kLine),
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                onPressed: () {
+                  _searchController.text = word;
+                  _runSearch(word);
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // فلاتر سريعة فوق المحلات على طول.
+  Widget _filterChips() {
+    Widget chip(String label, IconData icon, bool selected,
+        ValueChanged<bool> onSelected) {
+      return FilterChip(
+        label: Text(label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+        avatar: Icon(icon, size: 16, color: selected ? kGreenDark : kGold),
+        selected: selected,
+        showCheckmark: false,
+        visualDensity: VisualDensity.compact,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        onSelected: onSelected,
+      );
+    }
+
+    return SizedBox(
+      height: 38,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          chip('الأعلى تقييمًا', Icons.star_rounded, topRated, (v) {
+            setState(() {
+              topRated = v;
+              _reloadShops();
+            });
+          }),
+          const SizedBox(width: 8),
+          chip('توصيل فقط', Icons.delivery_dining_outlined, onlyDelivery,
+              (v) => setState(() => onlyDelivery = v)),
+          const SizedBox(width: 8),
+          chip('مفتوح دلوقتي', Icons.circle, onlyOpen,
+              (v) => setState(() => onlyOpen = v)),
+        ],
+      ),
     );
   }
 
@@ -280,31 +342,27 @@ class _HomeScreenState extends State<HomeScreen> {
       return EmptyState(
         icon: Icons.search_off_rounded,
         title: 'ملقيناش «$query»',
-        subtitle: 'جرّب كلمة أقصر، أو دوس على قسم تحت وشوف اللي فيه',
+        subtitle: 'جرّب كلمة أقصر، أو امسح البحث وشوف التصنيفات',
       );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (results.products.isNotEmpty) ...[
-          const SectionTitle(
-              title: 'لقينا اللي بتدور عليه',
-              subtitle: 'دوس على الحاجة وهتروح لمحلها على طول'),
+          _sectionRow('لقينا اللي بتدور عليه'),
+          const SizedBox(height: 10),
           for (final hit in results.products) ...[
             _productHitCard(hit),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
           ],
         ],
         if (results.shops.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          const SectionTitle(title: 'محلات وأماكن'),
+          const SizedBox(height: 6),
+          _sectionRow('محلات وأماكن'),
+          const SizedBox(height: 10),
           for (final shop in results.shops) ...[
-            ShopListCard(
-              shop: shop,
-              categoryIconKey: 'shop',
-              onTap: () => _openShop(shop, 'shop'),
-            ),
-            const SizedBox(height: 14),
+            _compactShopCard(shop, 'shop'),
+            const SizedBox(height: 10),
           ],
         ],
         Center(
@@ -312,7 +370,7 @@ class _HomeScreenState extends State<HomeScreen> {
             onPressed: _clearSearch,
             icon: const Icon(Icons.arrow_back_rounded),
             label: const Text('رجوع لكل المحلات',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
           ),
         ),
       ],
@@ -324,24 +382,23 @@ class _HomeScreenState extends State<HomeScreen> {
     final shop = hit.shop;
     return Material(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(16),
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         onTap: () => _openShop(shop, 'shop', productId: p.id),
         child: Container(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(color: kLine),
-            boxShadow: kShadow,
           ),
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(10),
           child: Row(children: [
             ShopThumb(
                 imageUrl: p.imageUrl,
                 icon: Icons.shopping_bag_outlined,
-                size: 64,
-                radius: 16),
-            const SizedBox(width: 14),
+                size: 56,
+                radius: 12),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -350,14 +407,14 @@ class _HomeScreenState extends State<HomeScreen> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                          fontSize: 17, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 3),
+                          fontSize: 15.5, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 2),
                   Text(
                       '${shop.name}${shop.area.isEmpty ? '' : ' • ${shop.area}'}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: kMuted, fontSize: 13.5)),
-                  const SizedBox(height: 3),
+                      style: const TextStyle(color: kMuted, fontSize: 12.5)),
+                  const SizedBox(height: 2),
                   Text(
                       shop.delivery
                           ? (shop.isOpen ? 'توصيل لباب البيت' : 'المحل مقفول دلوقتي')
@@ -368,22 +425,23 @@ class _HomeScreenState extends State<HomeScreen> {
                           color: shop.delivery && shop.isOpen
                               ? kEmerald
                               : kGold,
-                          fontSize: 12.5,
+                          fontSize: 12,
                           fontWeight: FontWeight.w700)),
                 ],
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Column(children: [
               Text(money(p.price),
+                  maxLines: 1,
                   style: const TextStyle(
                       color: kGreen,
-                      fontSize: 16,
+                      fontSize: 15,
                       fontWeight: FontWeight.w800)),
-              const SizedBox(height: 6),
+              const SizedBox(height: 5),
               Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                 decoration: BoxDecoration(
                   color: kGreen,
                   borderRadius: BorderRadius.circular(999),
@@ -392,7 +450,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w800,
-                        fontSize: 14)),
+                        fontSize: 13)),
               ),
             ]),
           ]),
@@ -401,98 +459,107 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  // بانر عرض صغير: سطرين وزرار، مش واخد نص الشاشة.
   Widget _offerBanner() {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [kGreenDeep, kGreen, kEmerald],
-          begin: Alignment.centerRight,
-          end: Alignment.centerLeft,
-        ),
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: kShadow,
-      ),
+    return Material(
+      color: kGreenDeep,
+      borderRadius: BorderRadius.circular(16),
       clipBehavior: Clip.antiAlias,
-      child: Row(
-        children: [
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: kGold,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: const Text('عرض اليوم',
-                        style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w800,
-                            color: kInk)),
-                  ),
-                  const SizedBox(height: 10),
-                  const Text('خصم 25% على أول طلب',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
+      child: InkWell(
+        onTap: () => setState(() {
+          categoryId = 3;
+          _reloadShops();
+        }),
+        child: SizedBox(
+          height: 98,
+          child: Row(
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 8, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: kGold,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: const Text('عرض اليوم',
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: kInk)),
+                          ),
+                          const SizedBox(width: 8),
+                          const Flexible(
+                            child: Text('خصم 25% على أول طلب',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 5),
+                      const Text('من محلات التوصيل المشاركة في أشمون',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              TextStyle(color: Colors.white70, fontSize: 12.5)),
+                      const SizedBox(height: 7),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 5),
+                        decoration: BoxDecoration(
                           color: Colors.white,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 5),
-                  const Text('من محلات التوصيل المشاركة في أشمون',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: Colors.white70, fontSize: 13)),
-                  const SizedBox(height: 14),
-                  FilledButton(
-                    onPressed: () => setState(() {
-                      categoryId = 3;
-                      _reloadShops();
-                    }),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: kGreenDeep,
-                      minimumSize: const Size(0, 52),
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      textStyle: const TextStyle(
-                          fontSize: 14.5, fontWeight: FontWeight.w800),
-                    ),
-                    child: const Text('اطلب دلوقتي',
-                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: const Text('اطلب دلوقتي',
+                            style: TextStyle(
+                                color: kGreenDeep,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800)),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
-          ),
-          SizedBox(
-            width: MediaQuery.sizeOf(context).width < 360 ? 72 : 110,
-            height: 148,
-            child: Image.network(
-              'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=500&q=70',
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => const ColoredBox(
-                color: kGreenDark,
-                child: Icon(Icons.fastfood_outlined,
-                    color: Colors.white, size: 48),
+              SizedBox(
+                width: MediaQuery.sizeOf(context).width < 360 ? 76 : 96,
+                height: 98,
+                child: Image.network(
+                  'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=500&q=70',
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const ColoredBox(
+                    color: kGreenDark,
+                    child: Icon(Icons.fastfood_outlined,
+                        color: Colors.white, size: 36),
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _categoryGrid() {
+  // تصنيفات بتتحرك بالعرض: كروت صغيرة في صف واحد، والمحلات بعدها على طول.
+  Widget _categoryStrip() {
     return FutureBuilder<List<ShopCategory>>(
       future: _categories,
       builder: (context, snap) {
         if (!snap.hasData) {
           return const SizedBox(
-              height: 110, child: Center(child: CircularProgressIndicator()));
+              height: 112, child: Center(child: CircularProgressIndicator()));
         }
         final items = <({int? id, String name, String icon, bool? delivery, String? image})>[
           (id: null, name: 'الكل', icon: 'shop', delivery: null, image: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=700&q=70'),
@@ -504,102 +571,193 @@ class _HomeScreenState extends State<HomeScreen> {
                 image: c.imageUrl
               )),
         ];
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: items.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: MediaQuery.sizeOf(context).width < 340 ? 3 : 4,
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 12,
-            childAspectRatio: 0.56,
-          ),
-          itemBuilder: (context, i) {
-            final item = items[i];
-            final selected = categoryId == item.id;
-            return Material(
-              color: selected ? kGreen : kMintSoft,
-              borderRadius: BorderRadius.circular(20),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(20),
-                onTap: () => setState(() {
-                  categoryId = item.id;
-                  _reloadShops();
-                }),
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: selected ? kGreen : kMint),
-                  ),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Stack(
+        return SizedBox(
+          height: 112,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: items.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 10),
+            itemBuilder: (context, i) {
+              final item = items[i];
+              final selected = categoryId == item.id;
+              return SizedBox(
+                width: 74,
+                child: Material(
+                  color: selected ? kGreen : Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => setState(() {
+                      categoryId = item.id;
+                      _reloadShops();
+                    }),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        border:
+                            Border.all(color: selected ? kGreen : kLine),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 4, vertical: 6),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           ShopThumb(
                             imageUrl: item.image,
                             icon: item.id == null
                                 ? Icons.grid_view_rounded
                                 : categoryIcon(item.icon),
-                            size: 46,
-                            radius: 16,
+                            size: 42,
+                            radius: 13,
                           ),
-                          Positioned(
-                            bottom: -1,
-                            left: -1,
-                            child: Container(
-                              width: 22,
-                              height: 22,
-                              decoration: BoxDecoration(
-                                color: selected ? Colors.white : kGreen,
-                                shape: BoxShape.circle,
-                                border: Border.all(color: Colors.white, width: 1.5),
-                              ),
-                              child: Icon(
-                                item.id == null
-                                    ? Icons.grid_view_rounded
-                                    : categoryIcon(item.icon),
-                                size: 13,
-                                color: selected ? kGreen : Colors.white,
-                              ),
+                          const SizedBox(height: 5),
+                          Text(
+                            item.name,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              height: 1.2,
+                              fontWeight: FontWeight.w700,
+                              color: selected ? Colors.white : kInk,
                             ),
                           ),
+                          if (item.delivery != null)
+                            Text(
+                              item.delivery! ? 'توصيل' : 'دليل',
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: selected
+                                    ? kMint
+                                    : (item.delivery! ? kEmerald : kGold),
+                              ),
+                            ),
                         ],
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        item.name,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          height: 1.25,
-                          fontWeight: FontWeight.w700,
-                          color: selected ? Colors.white : kInk,
-                        ),
-                      ),
-                      if (item.delivery != null)
-                        Text(
-                          item.delivery! ? 'توصيل' : 'دليل',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            color: selected
-                                ? kMint
-                                : (item.delivery! ? kEmerald : kGold),
-                          ),
-                        ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         );
       },
+    );
+  }
+
+  // كارت محل مضغوط: صورة صغيرة وكل المعلومات في سطرين.
+  Widget _compactShopCard(Shop shop, String iconKey) {
+    final meta = <String>[
+      if (shop.area.isNotEmpty) shop.area,
+      if (shop.delivery && shop.etaMinutes != null) '${shop.etaMinutes} دقيقة',
+      if (shop.delivery && shop.deliveryFee != null)
+        'توصيل ${money(shop.deliveryFee!)}',
+      if (!shop.delivery) 'مكالمة / واتساب',
+    ].join(' • ');
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => _openShop(shop, iconKey),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: kLine),
+          ),
+          padding: const EdgeInsets.all(10),
+          child: Row(
+            children: [
+              Stack(
+                children: [
+                  ShopThumb(
+                    imageUrl: shop.imageUrl,
+                    icon: categoryIcon(iconKey),
+                    size: 68,
+                    radius: 13,
+                  ),
+                  if (!shop.isOpen)
+                    Positioned.fill(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: Colors.black45,
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                        alignment: Alignment.center,
+                        child: const Text('مغلق',
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800)),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(shop.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: kInk)),
+                        ),
+                        const SizedBox(width: 6),
+                        ServiceTypePill(delivery: shop.delivery),
+                      ],
+                    ),
+                    if (shop.description.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(shop.description,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              color: kMuted, fontSize: 12.5)),
+                    ],
+                    const SizedBox(height: 5),
+                    Row(
+                      children: [
+                        const Icon(Icons.star_rounded,
+                            size: 15, color: kGold),
+                        const SizedBox(width: 2),
+                        Text(
+                            shop.rating == 0
+                                ? 'جديد'
+                                : '${shop.rating.toStringAsFixed(1)} (${shop.ratingCount})',
+                            maxLines: 1,
+                            style: const TextStyle(
+                                fontSize: 12.5, fontWeight: FontWeight.w800)),
+                        if (meta.isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(meta,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    color: kMuted,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600)),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -615,32 +773,31 @@ class _HomeScreenState extends State<HomeScreen> {
           builder: (context, snap) {
             if (!snap.hasData) {
               return const Padding(
-                padding: EdgeInsets.only(top: 40),
+                padding: EdgeInsets.only(top: 32),
                 child: Center(child: CircularProgressIndicator()),
               );
             }
             final shops = snap.data!
                 .where((s) =>
-                    query.isEmpty ||
-                    matchesQuery(query, s.name) ||
-                    matchesQuery(query, s.description) ||
-                    matchesQuery(query, s.area))
+                    (!onlyDelivery || s.delivery) &&
+                    (!onlyOpen || s.isOpen))
                 .toList();
             if (shops.isEmpty) {
               return const Padding(
-                padding: EdgeInsets.only(top: 24),
+                padding: EdgeInsets.only(top: 16),
                 child: EmptyState(
                   icon: Icons.storefront_outlined,
                   title: 'لا توجد نتائج هنا بعد',
-                  subtitle: 'جرّب قسمًا آخر أو غيّر كلمة البحث',
+                  subtitle: 'جرّب قسمًا آخر أو شيل الفلاتر',
                 ),
               );
             }
             return Column(
               children: [
                 for (final shop in shops) ...[
-                  ShopListCard(shop: shop, categoryIconKey: iconKeys[shop.categoryId] ?? 'shop', onTap: () => _openShop(shop, iconKeys[shop.categoryId] ?? 'shop')),
-                  const SizedBox(height: 14),
+                  _compactShopCard(
+                      shop, iconKeys[shop.categoryId] ?? 'shop'),
+                  const SizedBox(height: 10),
                 ],
               ],
             );
@@ -649,5 +806,4 @@ class _HomeScreenState extends State<HomeScreen> {
       },
     );
   }
-
 }

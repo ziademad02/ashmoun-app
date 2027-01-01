@@ -90,10 +90,10 @@ class _ShopScreenState extends State<ShopScreen> {
       bottomNavigationBar:
           !_delivery || _count == 0 ? _actionBar() : _summaryBar(),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
           _header(shop),
-          const SizedBox(height: 28),
+          const SizedBox(height: 20),
           SectionTitle(
             title: _delivery ? 'عايز إيه؟ دوس عليه' : 'الخدمات والأسعار',
             subtitle: _delivery
@@ -112,7 +112,7 @@ class _ShopScreenState extends State<ShopScreen> {
             const SizedBox(height: 16),
           ],
           _productList(),
-          const SizedBox(height: 28),
+          const SizedBox(height: 20),
           const SectionTitle(title: 'آراء العملاء'),
           _reviews(),
         ],
@@ -163,7 +163,7 @@ class _ShopScreenState extends State<ShopScreen> {
     return SafeArea(
       child: Container(
         margin: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-        padding: const EdgeInsets.fromLTRB(20, 14, 14, 14),
+        padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
         decoration: BoxDecoration(
           color: kGreenDeep,
           borderRadius: BorderRadius.circular(24),
@@ -226,10 +226,10 @@ class _ShopScreenState extends State<ShopScreen> {
           ShopCover(
             shop: shop,
             categoryIconKey: widget.categoryIconKey,
-            height: 168,
+            height: 132,
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -366,7 +366,7 @@ class _ShopScreenState extends State<ShopScreen> {
               crossAxisCount: 2,
               mainAxisSpacing: 12,
               crossAxisSpacing: 12,
-              childAspectRatio: narrow ? 0.60 : 0.70,
+              childAspectRatio: narrow ? 0.58 : 0.68,
             ),
             itemBuilder: (context, i) => _productCard(_loaded[i]),
           );
@@ -451,7 +451,7 @@ class _ShopScreenState extends State<ShopScreen> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(13, 11, 13, 13),
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -460,54 +460,50 @@ class _ShopScreenState extends State<ShopScreen> {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                           fontWeight: FontWeight.w800, fontSize: 15)),
-                  const SizedBox(height: 7),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          qty > 0
-                              ? money(p.price * qty)
-                              : money(p.price),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              color: kGreen,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 15.5),
+                  const SizedBox(height: 4),
+                  Text(
+                    qty > 0 ? money(p.price * qty) : money(p.price),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        color: kGreen,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15.5),
+                  ),
+                  if (_delivery) ...[
+                    const SizedBox(height: 8),
+                    if (qty == 0)
+                      Container(
+                        height: 42,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: kGreen,
+                          borderRadius: BorderRadius.circular(999),
                         ),
-                      ),
-                      if (!_delivery)
-                        const SizedBox.shrink()
-                      else if (qty == 0)
-                        Container(
-                          height: 44,
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          decoration: BoxDecoration(
-                            color: kGreen,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.add_rounded,
-                                  color: Colors.white, size: 20),
-                              SizedBox(width: 2),
-                              Text('ضيف',
-                                  style: TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 14)),
-                            ],
-                          ),
-                        )
-                      else
-                        QtyStepper(
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.add_rounded,
+                                color: Colors.white, size: 20),
+                            SizedBox(width: 2),
+                            Text('ضيف',
+                                style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 14)),
+                          ],
+                        ),
+                      )
+                    else
+                      Align(
+                        alignment: Alignment.center,
+                        child: QtyStepper(
                           quantity: qty,
                           onAdd: () => _change(p, 1),
                           onRemove: () => _change(p, -1),
                         ),
-                    ],
-                  ),
+                      ),
+                  ]
                 ],
               ),
             ),

@@ -92,7 +92,7 @@ class OrderMap extends StatelessWidget {
                   _legend(Icons.storefront_rounded, kGreenDeep,
                       order.shopName.isEmpty ? 'المحل' : order.shopName),
                   _legend(Icons.home_rounded, kGold,
-                      order.address.isEmpty ? 'عنوان العميل' : order.address),
+                      order.displayAddress.isEmpty ? 'عنوان العميل' : order.displayAddress),
                   if (driverPoint != null)
                     _legend(Icons.delivery_dining_rounded, kEmerald,
                         'موقع الدليفري دلوقتي'),

@@ -272,7 +272,7 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.only(bottom: 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -323,7 +323,7 @@ class EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 40),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -407,7 +407,7 @@ class ShopCover extends StatelessWidget {
     super.key,
     required this.shop,
     this.categoryIconKey = 'shop',
-    this.height = 128,
+    this.height = 112,
   });
 
   @override
@@ -879,15 +879,14 @@ class ShopListCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: kLine),
-        boxShadow: kShadow,
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(13),
+          padding: const EdgeInsets.all(11),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -896,8 +895,8 @@ class ShopListCard extends StatelessWidget {
                   ShopThumb(
                     imageUrl: shop.imageUrl,
                     icon: categoryIcon(categoryIconKey),
-                    size: narrow ? 76 : 96,
-                    radius: 18,
+                    size: narrow ? 72 : 84,
+                    radius: 13,
                   ),
                   Positioned(
                     bottom: 7,
@@ -930,7 +929,7 @@ class ShopListCard extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(width: 15),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -949,13 +948,13 @@ class ShopListCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(shop.description,
-                        maxLines: 2,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 7),
                     Wrap(
-                      spacing: 14,
-                      runSpacing: 6,
+                      spacing: 10,
+                      runSpacing: 5,
                       children: [
                         if (shop.area.isNotEmpty)
                           _meta(Icons.location_on_outlined, shop.area),

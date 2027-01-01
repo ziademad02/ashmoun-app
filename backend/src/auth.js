@@ -16,9 +16,9 @@ const verifyPassword = (password, salt, hash) => {
 
 let nextUserId = 100;
 const users = [];
-function seedUser({ id, name, phone, email, password, role, shopId = null }) {
+function seedUser({ id, name, phone, email, password, role, shopId = null, googleId = null, facebookId = null }) {
   const { salt, hash } = hashPassword(password);
-  const user = { id, name, phone, email, role, shopId, salt, passwordHash: hash };
+  const user = { id, name, phone, email, role, shopId, googleId, facebookId, salt, passwordHash: hash };
   users.push(user);
   return user;
 }
@@ -28,7 +28,7 @@ seedUser({ id: 2, name: 'صاحب سوبر ماركت النور', phone: '01022
 seedUser({ id: 3, name: 'إدارة أشمون في جيبك', phone: '01033333333', email: 'admin@ashmoun.app', password: '123456', role: 'admin' });
 
 const publicUser = (u) => ({
-  id: u.id, name: u.name, phone: u.phone, email: u.email, role: u.role, shopId: u.shopId,
+  id: u.id, name: u.name, phone: u.phone || '', email: u.email, role: u.role, shopId: u.shopId,
 });
 
 // توكن موقّع HMAC (JWT بسيط من غير مكتبات خارجية).
@@ -94,6 +94,137 @@ function register({ name, phone, email, password } = {}) {
   return { token: signToken(user), user: publicUser(user) };
 }
 
+
+// دخول جوجل من غير Firebase: التطبيق يبعت Google ID token، وExpress
+// يتحقق منه بـ google-auth-library مقابل GOOGLE_CLIENT_ID (Web client ID
+// من Google Cloud المجاني). ممكن أكتر من client id مفصولين بفاصلة
+// (Android/iOS/Web). بعد التحقق بنعمل/نلاقي حساب العميل ونرجع JWT بتاعنا.
+async function verifyGoogleIdToken(idToken, verifyFn) {
+  const clientIds = String(process.env.GOOGLE_CLIENT_ID || '')
+    .split(',').map((v) => v.trim()).filter(Boolean);
+  if (!verifyFn && !clientIds.length) {
+    const err = new Error('الدخول بجوجل لسه مش متربط على السيرفر (GOOGLE_CLIENT_ID)');
+    err.status = 501;
+    throw err;
+  }
+  if (!idToken || typeof idToken !== 'string') {
+    const err = new Error('ابعت Google ID token');
+    err.status = 400;
+    throw err;
+  }
+  try {
+    if (verifyFn) return await verifyFn(idToken, clientIds);
+    const { OAuth2Client } = require('google-auth-library');
+    const client = new OAuth2Client(clientIds[0]);
+    const ticket = await client.verifyIdToken({
+      idToken,
+      audience: clientIds,
+    });
+    return ticket.getPayload();
+  } catch (e) {
+    if (e.status) throw e;
+    const err = new Error('توكن جوجل مش صحيح أو منتهي، جرّب تسجل دخول تاني');
+    err.status = 401;
+    throw err;
+  }
+}
+
+async function googleLogin({ idToken } = {}, verifyFn) {
+  const payload = await verifyGoogleIdToken(idToken, verifyFn);
+  const email = String(payload && payload.email || '').trim().toLowerCase();
+  const googleId = String(payload && payload.sub || '').trim();
+  const emailVerified = payload && (payload.email_verified === true || payload.email_verified === 'true');
+  if (!googleId || !email || !emailVerified) {
+    const err = new Error('حساب جوجل ده مش موثق بالإيميل');
+    err.status = 401;
+    throw err;
+  }
+  let user = users.find((u) => u.googleId === googleId) ||
+    users.find((u) => String(u.email || '').toLowerCase() === email);
+  if (!user) {
+    user = seedUser({
+      id: nextUserId++,
+      name: String(payload.name || '').trim() || 'عميل أشمون',
+      phone: null,
+      email,
+      password: crypto.randomBytes(32).toString('hex'),
+      role: 'user',
+      googleId,
+    });
+  } else if (!user.googleId) {
+    user.googleId = googleId;
+  }
+  return { token: signToken(user), user: publicUser(user) };
+}
+
+
+// دخول فيسبوك مجانًا من Express: التطبيق يبعت Facebook access token،
+// وExpress يتحقق منه عند Graph API (debug_token ببيانات التطبيق
+// FACEBOOK_APP_ID/SECRET) ثم يجيب بيانات المستخدم من /me، ويعمل/يلاقي
+// حساب العميل ويرجع JWT بتاعنا. fetchFn للحقن في الاختبارات.
+async function facebookLogin({ accessToken } = {}, fetchFn) {
+  const appId = process.env.FACEBOOK_APP_ID || '';
+  const appSecret = process.env.FACEBOOK_APP_SECRET || '';
+  if (!fetchFn && (!appId || !appSecret)) {
+    const err = new Error('الدخول بفيسبوك لسه مش متربط على السيرفر (FACEBOOK_APP_ID/SECRET)');
+    err.status = 501;
+    throw err;
+  }
+  if (!accessToken || typeof accessToken !== 'string') {
+    const err = new Error('ابعت Facebook access token');
+    err.status = 400;
+    throw err;
+  }
+  const getJson = fetchFn || (async (url) => {
+    const r = await fetch(url);
+    return r.json();
+  });
+  let profile;
+  try {
+    const debug = await getJson(
+      'https://graph.facebook.com/debug_token?input_token=' +
+      encodeURIComponent(accessToken) +
+      '&access_token=' + encodeURIComponent(`${appId}|${appSecret}`));
+    const data = debug && debug.data;
+    if (!data || data.is_valid !== true || String(data.app_id) !== String(appId)) {
+      const err = new Error('توكن فيسبوك مش صحيح أو مش للتطبيق ده');
+      err.status = 401;
+      throw err;
+    }
+    profile = await getJson(
+      'https://graph.facebook.com/me?fields=id,name,email&access_token=' +
+      encodeURIComponent(accessToken));
+  } catch (e) {
+    if (e.status) throw e;
+    const err = new Error('مش قادرين نتحقق من حساب فيسبوك دلوقتي');
+    err.status = 401;
+    throw err;
+  }
+  const facebookId = String(profile && profile.id || '').trim();
+  const email = String(profile && profile.email || '').trim().toLowerCase() || null;
+  if (!facebookId) {
+    const err = new Error('حساب فيسبوك ده مش واضح');
+    err.status = 401;
+    throw err;
+  }
+  let user = users.find((u) => u.facebookId === facebookId) ||
+    (email && users.find((u) => String(u.email || '').toLowerCase() === email));
+  if (!user) {
+    user = seedUser({
+      id: nextUserId++,
+      name: String(profile.name || '').trim() || 'عميل أشمون',
+      phone: null,
+      email,
+      password: crypto.randomBytes(32).toString('hex'),
+      role: 'user',
+      facebookId,
+    });
+  } else if (!user.facebookId) {
+    user.facebookId = facebookId;
+  }
+  return { token: signToken(user), user: publicUser(user) };
+}
+
 // Middleware: يقرأ التوكن لو موجود ويحط المستخدم في req.user (من غير ما يرفض).
 function attachUser(req, res, next) {
   const header = req.headers.authorization || '';
@@ -108,7 +239,8 @@ function requireRole(...roles) {
   };
 }
 
+const listUsers = () => users.map(publicUser);
 module.exports = {
-  ROLES, users, publicUser, login, register, verifyToken, attachUser, requireRole,
+  ROLES, users, publicUser, listUsers, login, register, googleLogin, verifyGoogleIdToken, facebookLogin, verifyToken, attachUser, requireRole,
   setNextUserId(n) { nextUserId = Math.max(nextUserId, n); },
 };

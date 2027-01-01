@@ -36,6 +36,8 @@ class _State extends State<WriteOrderScreen> {
   double? customerLat;
   double? customerLng;
   bool locating = false;
+  String? locationName;
+  bool resolvingPlace = false;
 
   bool get _delivery => widget.shop.delivery;
 
@@ -78,7 +80,10 @@ class _State extends State<WriteOrderScreen> {
         'shopId': widget.shop.id,
         'customerName': name.text.trim(),
         'customerPhone': phone.text.trim(),
-        'address': address.text.trim(),
+        'address': address.text.trim().isEmpty
+            ? (locationName ?? '')
+            : address.text.trim(),
+        if (locationName != null) 'locationName': locationName,
         if (customerLat != null) 'customerLat': customerLat,
         if (customerLng != null) 'customerLng': customerLng,
         'items': widget.selected
@@ -104,10 +109,27 @@ class _State extends State<WriteOrderScreen> {
   void _msg(String m) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
 
-  void _setPoint(LatLng point) {
+  void _setPoint(LatLng point, {String? placeName}) {
     setState(() {
       customerLat = point.latitude;
       customerLng = point.longitude;
+      if (placeName != null) locationName = placeName;
+    });
+    if (placeName == null) _resolvePlace(point);
+  }
+
+  // اسم المكان من OpenStreetMap، ويتحط في خانة العنوان لو فاضية.
+  Future<void> _resolvePlace(LatLng point) async {
+    setState(() => resolvingPlace = true);
+    final name = await LocationService.resolvePlaceName(point);
+    if (!mounted) return;
+    setState(() {
+      resolvingPlace = false;
+      // لو العميل حرّك النقطة تاني ما نكتبش اسم النقطة القديمة.
+      if (customerLat == point.latitude && customerLng == point.longitude) {
+        locationName = name;
+        if (address.text.trim().isEmpty) address.text = name;
+      }
     });
   }
 
@@ -118,8 +140,11 @@ class _State extends State<WriteOrderScreen> {
     if (!mounted) return;
     setState(() => locating = false);
     if (result.ok) {
-      _setPoint(result.point!);
-      _msg('تم تحديد موقعك، هيتحفظ مع الطلب');
+      _setPoint(result.point!, placeName: result.placeName);
+      if (address.text.trim().isEmpty && result.placeName != null) {
+        address.text = result.placeName!;
+      }
+      _msg('تم تحديد موقعك: ${result.placeName ?? ''}');
       return;
     }
     await showDialog<void>(
@@ -170,7 +195,7 @@ class _State extends State<WriteOrderScreen> {
     );
     if (picked != null && mounted) {
       _setPoint(picked);
-      _msg('تم اختيار موقعك من الخريطة، هيتحفظ مع الطلب');
+      _msg('تم اختيار موقعك من الخريطة، بنجيب اسم المكان...');
     }
   }
 
@@ -211,7 +236,7 @@ class _State extends State<WriteOrderScreen> {
             title: Text(shop.name,
                 maxLines: 1, overflow: TextOverflow.ellipsis)),
         body: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+          padding: const EdgeInsets.fromLTRB(16, 24, 16, 32),
           children: [
             const EmptyState(
               icon: Icons.storefront_outlined,
@@ -233,14 +258,14 @@ class _State extends State<WriteOrderScreen> {
         title: const Text('آخر خطوة'),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 34),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 34),
         children: [
           _shopSummary(shop),
-          const SizedBox(height: 26),
+          const SizedBox(height: 18),
           if (widget.selected.isNotEmpty) ...[
             const SectionTitle(title: 'مراجعة طلبك'),
             _selectedCard(),
-            const SizedBox(height: 26),
+            const SizedBox(height: 18),
           ],
           const SectionTitle(title: 'بيانات التواصل'),
           _field(
@@ -301,8 +326,10 @@ class _State extends State<WriteOrderScreen> {
             child: Text(
               customerLat == null
                   ? 'تحديد الموقع اختياري، بس بيساعد الدليفري يوصلك أسرع. لو رفضت الصلاحية اختر مكانك من الخريطة أو اكتب العنوان.'
-                  : 'تم تحديد موقعك (${customerLat!.toStringAsFixed(5)}, ${customerLng!.toStringAsFixed(5)}) وهيتحفظ مع الطلب.',
-              key: ValueKey(customerLat == null),
+                  : resolvingPlace
+                      ? 'بنجيب اسم مكانك من الخريطة...'
+                      : 'موقعك: ${locationName ?? '${customerLat!.toStringAsFixed(5)}, ${customerLng!.toStringAsFixed(5)}'} وهيتحفظ مع الطلب.',
+              key: ValueKey('$customerLat-$locationName-$resolvingPlace'),
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: customerLat == null ? kMuted : kGreenDark,
@@ -313,7 +340,7 @@ class _State extends State<WriteOrderScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 26),
+          const SizedBox(height: 18),
           SectionTitle(
             title: widget.selected.isEmpty ? 'اكتب طلبك' : 'إضافة أخرى؟ (اختياري)',
             subtitle: widget.selected.isEmpty
@@ -327,7 +354,7 @@ class _State extends State<WriteOrderScreen> {
             icon: Icons.edit_note_outlined,
             maxLines: 3,
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 18),
           FilledButton.icon(
             onPressed: busy ? null : send,
             icon: busy

@@ -36,7 +36,7 @@
 ## التقنية
 - **Flutter** للتطبيق (أندرويد وآيفون من كود واحد)
 - **Express** باك إند + قاعدة بياناتنا **MySQL** (بياناتك بتاعتك)
-- **Firebase Auth فقط** لتسجيل جوجل (المجاني)
+- **دخول جوجل وفيسبوك من Express** (من غير Firebase): التطبيق يبعت التوكن وExpress يتحقق ويرجع JWT بتاعنا
 - **Cloudinary المجاني** للصور المضغوطة
 - **OpenStreetMap** للخريطة والتتبع (مجاني)
 - **url_launcher** لزرار «اتصل بالمحل» (`tel:` بيفتح الاتصال من موبايل العميل)
@@ -53,7 +53,7 @@ npm test
 (رابط MySQL) بيستخدم **mysql2**: بينشئ الجداول تلقائيًا أول مرة ويبذر
 الأقسام والمحلات والمنتجات والحسابات، ويحمّل البيانات عند أول طلب، ويحفظ
 كل تعديل (طلبات/منتجات/تقييمات/حسابات/مواقع) راجع للقاعدة. على Vercel حط
-`DATABASE_URL` و`JWT_SECRET` في Environment Variables، و`DATABASE_SSL=true`
+`DATABASE_URL` و`JWT_SECRET` و`GOOGLE_CLIENT_ID` و`FACEBOOK_APP_ID/SECRET` في Environment Variables، و`DATABASE_SSL=true`
 لو القاعدة بتطلب SSL. مخطط الجداول موجود كمان في `backend/database/schema.sql`.
 
 ## تشغيل التطبيق
@@ -78,10 +78,28 @@ flutter run
 صاحب المحل والإدارة بتتعمل بعد الاتفاق مع المحل. غيّر كلمات السر دي قبل الإطلاق.
 
 ## اللي محتاج حساباتك عشان يطلع للناس
-1. **Firebase**: اعمل مشروع مجاني، فعّل Google Sign-In، نزّل `google-services.json` وحطه في `android/app/`، وحط مفاتيح الأدمن في `backend/.env`.
-2. **Cloudinary**: حساب مجاني وحط المفاتيح الثلاثة في `backend/.env`.
-3. **استضافة الباك إند وقاعدة البيانات**: أي استضافة Node + MySQL (ابدأ بالمجاني، ورقّي من المكسب).
-4. **Google Play** (اختياري للنشر): حساب مطور 25 دولار مرة واحدة.
+1. **دخول جوجل مجانًا من غير Firebase** (Google Cloud Console):
+   - اعمل مشروع مجاني، وفعّل OAuth consent screen (External، اسم التطبيق وإيميلك).
+   - من Credentials اعمل **OAuth Client ID نوع Web**، وحط قيمته في السيرفر
+     `GOOGLE_CLIENT_ID` (على Vercel Environment Variables)، وشغّل التطبيق بـ
+     `flutter run --dart-define=GOOGLE_SERVER_CLIENT_ID=<نفس الـ Web Client ID>`.
+   - اعمل كمان OAuth Client ID نوع **Android** باسم الحزمة `com.ashmoun.app`
+     وبصمة SHA-1 من `keytool` (debug: `~/.android/debug.keystore`)، ولآيفون
+     نوع iOS بالـ Bundle ID. ممكن تحط أكتر من Client ID في `GOOGLE_CLIENT_ID`
+     مفصولين بفاصلة.
+   - التطبيق بيبعت Google ID token لـ `POST /api/auth/google` وExpress بيتحقق
+     منه بـ `google-auth-library` ويرجع JWT بتاعنا وحساب عميل.
+2. **دخول فيسبوك مجانًا** (developers.facebook.com):
+   - اعمل تطبيق، ضيف منتج **Facebook Login**، وحط `FACEBOOK_APP_ID` و
+     `FACEBOOK_APP_SECRET` في السيرفر (Vercel Environment Variables).
+   - في `android/app/src/main/res/values/strings.xml` بدّل `FACEBOOK_APP_ID`
+     و`FACEBOOK_CLIENT_TOKEN` (من إعدادات التطبيق) بقيمك، وضيف اسم الحزمة
+     `com.ashmoun.app` وبصمة المفتاح (Key Hash) في إعدادات Android.
+   - التطبيق بيبعت access token لـ `POST /api/auth/facebook` وExpress بيتحقق
+     منه عند Graph API (`debug_token` + `/me`) ويرجع JWT بتاعنا وحساب عميل.
+3. **Cloudinary**: حساب مجاني وحط المفاتيح الثلاثة في `backend/.env`.
+4. **استضافة الباك إند وقاعدة البيانات**: أي استضافة Node + MySQL (ابدأ بالمجاني، ورقّي من المكسب).
+5. **Google Play** (اختياري للنشر): حساب مطور 25 دولار مرة واحدة.
 
 ## ملحوظة
 المحلات والمنتجات اللي في الكود بيانات بداية، تتبدل بمحلات أشمون الحقيقية المتفق معاها.

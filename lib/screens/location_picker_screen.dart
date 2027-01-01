@@ -24,6 +24,29 @@ class _State extends State<LocationPickerScreen> {
   late LatLng _picked = widget.initial;
   final _map = MapController();
   bool _locating = false;
+  String? _placeName;
+  bool _resolving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolve(_picked);
+  }
+
+  Future<void> _resolve(LatLng point) async {
+    setState(() => _resolving = true);
+    final name = await LocationService.resolvePlaceName(point);
+    if (!mounted) return;
+    setState(() {
+      _resolving = false;
+      if (_picked == point) _placeName = name;
+    });
+  }
+
+  void _pick(LatLng point) {
+    setState(() => _picked = point);
+    _resolve(point);
+  }
 
   Future<void> _gps() async {
     setState(() => _locating = true);
@@ -31,7 +54,7 @@ class _State extends State<LocationPickerScreen> {
     if (!mounted) return;
     setState(() => _locating = false);
     if (result.ok) {
-      setState(() => _picked = result.point!);
+      _pick(result.point!);
       _map.move(result.point!, 16);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -57,7 +80,7 @@ class _State extends State<LocationPickerScreen> {
                   options: MapOptions(
                     initialCenter: _picked,
                     initialZoom: 15,
-                    onTap: (_, point) => setState(() => _picked = point),
+                    onTap: (_, point) => _pick(point),
                     interactionOptions: const InteractionOptions(
                       flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
                     ),
@@ -142,12 +165,14 @@ class _State extends State<LocationPickerScreen> {
           SafeArea(
             top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'الموقع المختار: ${_picked.latitude.toStringAsFixed(5)}, ${_picked.longitude.toStringAsFixed(5)}',
+                    _resolving
+                        ? 'بنجيب اسم المكان من الخريطة...'
+                        : 'الموقع المختار: ${_placeName ?? '${_picked.latitude.toStringAsFixed(5)}, ${_picked.longitude.toStringAsFixed(5)}'}',
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,

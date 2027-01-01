@@ -256,3 +256,77 @@ test('new order carries shop/customer coords and full delivery flow to delivered
   }
   assert.throws(() => store.setOrderStatus(o.id, 'pending'), /اتسلم/);
 });
+
+test('admin overview: summary, per shop/owner, orders, products, users, statuses', () => {
+  const o = store.createOrder({
+    shopId: 5, customerName: 'عميل إدارة', customerPhone: '01011111111',
+    address: 'شارع السوق', locationName: 'شارع السوق، أشمون، المنوفية',
+    customerLat: 30.302, customerLng: 30.985,
+    items: [{ productId: 9, quantity: 2 }],
+  }, 10);
+  assert.equal(o.locationName, 'شارع السوق، أشمون، المنوفية');
+  const ov = store.adminOverview(auth.users, 10);
+  assert.ok(ov.summary.orders >= 2 && ov.summary.products >= 22);
+  assert.ok(ov.summary.users >= 3 && ov.summary.owners >= 1);
+  assert.ok(ov.summary.revenue >= o.total && ov.summary.commission >= o.commission);
+  assert.equal(ov.summary.commissionPercent, 10);
+  assert.ok(ov.statusCounts.pending >= 1);
+  const shop5 = ov.perShop.find((s) => s.id === 5);
+  assert.ok(shop5.orders >= 1 && shop5.sales >= o.total && shop5.products >= 1);
+  assert.equal(shop5.categoryName, 'مطاعم');
+  const owner = ov.perOwner.find((u) => u.shopId === 1);
+  assert.ok(owner && owner.shopName && owner.orders >= 1);
+  const enriched = ov.orders.find((x) => x.id === o.id);
+  assert.equal(enriched.locationName, 'شارع السوق، أشمون، المنوفية');
+  assert.equal(enriched.categoryName, 'مطاعم');
+  assert.ok(ov.products.every((p) => p.shopName && p.categoryName));
+  assert.ok(ov.users.every((u) => !u.passwordHash && !u.salt));
+});
+
+test('google login via Express: mock verifier creates customer and returns our JWT', async () => {
+  const verify = async (idToken, clientIds) => {
+    assert.equal(idToken, 'mock-id-token');
+    return { sub: 'google-sub-1', email: 'ziad.google@example.com', email_verified: true, name: 'زياد جوجل' };
+  };
+  const first = await auth.googleLogin({ idToken: 'mock-id-token' }, verify);
+  assert.equal(first.user.role, 'user');
+  assert.equal(first.user.email, 'ziad.google@example.com');
+  assert.equal(first.user.name, 'زياد جوجل');
+  assert.ok(first.token.split('.').length === 3);
+  assert.equal(auth.verifyToken(first.token).id, first.user.id);
+  // تاني مرة نفس الحساب مش حساب جديد
+  const second = await auth.googleLogin({ idToken: 'mock-id-token' }, verify);
+  assert.equal(second.user.id, first.user.id);
+  // إيميل مش موثق يترفض
+  await assert.rejects(
+    auth.googleLogin({ idToken: 'x' }, async () => ({ sub: 's', email: 'a@b.com', email_verified: false })),
+    /مش موثق/);
+  // توكن غلط يترفض
+  await assert.rejects(
+    auth.googleLogin({ idToken: 'bad' }, async () => { throw new Error('bad'); }),
+    /توكن جوجل مش صحيح/);
+});
+
+test('facebook login via Express: mock Graph API creates customer and returns JWT', async () => {
+  process.env.FACEBOOK_APP_ID = 'fb-app-1';
+  process.env.FACEBOOK_APP_SECRET = 'fb-secret';
+  const fetchFn = async (url) => {
+    if (url.includes('debug_token')) {
+      assert.match(url, /input_token=fb-token/);
+      return { data: { is_valid: true, app_id: 'fb-app-1', user_id: 'fb-9' } };
+    }
+    assert.match(url, /graph\.facebook\.com\/me/);
+    return { id: 'fb-9', name: 'زياد فيسبوك', email: 'ziad.fb@example.com' };
+  };
+  const first = await auth.facebookLogin({ accessToken: 'fb-token' }, fetchFn);
+  assert.equal(first.user.role, 'user');
+  assert.equal(first.user.email, 'ziad.fb@example.com');
+  assert.equal(auth.verifyToken(first.token).id, first.user.id);
+  const second = await auth.facebookLogin({ accessToken: 'fb-token' }, fetchFn);
+  assert.equal(second.user.id, first.user.id);
+  await assert.rejects(
+    auth.facebookLogin({ accessToken: 'bad' }, async () => ({ data: { is_valid: false, app_id: 'fb-app-1' } })),
+    /توكن فيسبوك مش صحيح/);
+  delete process.env.FACEBOOK_APP_ID;
+  delete process.env.FACEBOOK_APP_SECRET;
+});

@@ -100,7 +100,7 @@ class _State extends State<DeliveryScreen> {
                         .contains(o.status))
                 .toList();
             return ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 34),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 34),
               children: [
                 const SectionTitle(
                   title: 'طلبات جاهزة للتوصيل',
@@ -166,9 +166,9 @@ class _State extends State<DeliveryScreen> {
           ],
           const SizedBox(height: 16),
           _row(Icons.person_outlined, '${o.customerName} • ${o.customerPhone}'),
-          if (o.address.isNotEmpty) ...[
+          if (o.displayAddress.isNotEmpty) ...[
             const SizedBox(height: 8),
-            _row(Icons.location_on_outlined, o.address),
+            _row(Icons.location_on_outlined, o.displayAddress),
           ],
           if (o.total != null) ...[
             const SizedBox(height: 13),
@@ -194,7 +194,7 @@ class _State extends State<DeliveryScreen> {
             ),
           ],
           const SizedBox(height: 14),
-          OrderMap(order: o, height: 210),
+          OrderMap(order: o, height: 190),
           const SizedBox(height: 18),
           if (!active)
             FilledButton.icon(

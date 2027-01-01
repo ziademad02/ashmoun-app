@@ -238,10 +238,10 @@ class _State extends State<OwnerScreen> {
       body: RefreshIndicator(
         onRefresh: () async => setState(_reload),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 104),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
           children: [
             _shopPicker(),
-            const SizedBox(height: 26),
+            const SizedBox(height: 18),
             if (_delivery) ...[
               const SectionTitle(
                 title: 'طلبات التوصيل اللي جاتلك',
@@ -249,7 +249,7 @@ class _State extends State<OwnerScreen> {
                     'بتتحدث لوحدها كل 10 ثواني. اقبل بالسعر، جهّز، خرّج للتوصيل، وبعدين سلّم',
               ),
               _orderList(),
-              const SizedBox(height: 28),
+              const SizedBox(height: 18),
             ] else ...[
               const SectionTitle(
                 title: 'دليل فقط',
@@ -295,7 +295,7 @@ class _State extends State<OwnerScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ShopCover(shop: shop, height: 140),
+                ShopCover(shop: shop, height: 112),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
                   child: Column(
@@ -427,7 +427,7 @@ class _State extends State<OwnerScreen> {
 
   Widget _orderCard(Order o) {
     return Container(
-      padding: const EdgeInsets.all(19),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
@@ -500,12 +500,12 @@ class _State extends State<OwnerScreen> {
           _infoRow(Icons.person_outlined, o.customerName),
           const SizedBox(height: 6),
           _infoRow(Icons.phone_outlined, o.customerPhone),
-          if (o.address.isNotEmpty) ...[
+          if (o.displayAddress.isNotEmpty) ...[
             const SizedBox(height: 6),
-            _infoRow(Icons.location_on_outlined, o.address),
+            _infoRow(Icons.location_on_outlined, o.displayAddress),
           ],
           const SizedBox(height: 14),
-          OrderMap(order: o, height: 210),
+          OrderMap(order: o, height: 190),
           if (o.total != null) ...[
             const SizedBox(height: 11),
             Text('الإجمالي: ${money(o.total!)}',

@@ -39,6 +39,7 @@ class Api {
       'shopPhone': '01000000000', 'delivery': true,
       'customerName': 'أحمد محمد', 'customerPhone': '01011111111',
       'address': 'شارع الجمهورية، بجوار صيدلية الشفاء، أشمون',
+      'locationName': 'شارع الجمهورية، أشمون، المنوفية',
       'customerLat': 30.3075, 'customerLng': 30.9905,
       'shopLat': 30.3042, 'shopLng': 30.9845,
       'items': [
@@ -155,6 +156,27 @@ class Api {
       currentUser.value = user;
       return user;
     }
+  }
+
+  // دخول جوجل من غير Firebase: idToken بيروح Express يتحقق منه
+  // بـ GOOGLE_CLIENT_ID ويرجع JWT بتاعنا وحساب العميل.
+  static Future<AppUser> googleLogin(String idToken) async {
+    final data = await _post('/auth/google', {'idToken': idToken});
+    final user = AppUser.fromJson(
+        (data['user'] as Map).cast<String, dynamic>(),
+        token: data['token']);
+    currentUser.value = user;
+    return user;
+  }
+
+  // دخول فيسبوك: accessToken بيروح Express يتحقق منه عند Graph API.
+  static Future<AppUser> facebookLogin(String accessToken) async {
+    final data = await _post('/auth/facebook', {'accessToken': accessToken});
+    final user = AppUser.fromJson(
+        (data['user'] as Map).cast<String, dynamic>(),
+        token: data['token']);
+    currentUser.value = user;
+    return user;
   }
 
   static void logout() => currentUser.value = null;
@@ -317,6 +339,7 @@ class Api {
       'customerName': b['customerName'] ?? '',
       'customerPhone': b['customerPhone'] ?? '',
       'address': b['address'] ?? '',
+      'locationName': b['locationName'] ?? '',
       'shopLat': shop.lat, 'shopLng': shop.lng,
       'customerLat': b['customerLat'], 'customerLng': b['customerLng'],
       'items': items,
@@ -398,6 +421,7 @@ class Api {
         'customerName': o.customerName,
         'customerPhone': o.customerPhone,
         'address': o.address,
+        'locationName': o.locationName,
         'shopLat': o.shopLat, 'shopLng': o.shopLng,
         'customerLat': o.customerLat, 'customerLng': o.customerLng,
         'createdAt': o.createdAt,
@@ -474,6 +498,157 @@ class Api {
         'shops': demoShops.length,
         'sales': active.fold<double>(0, (a, o) => a + (o.total ?? 0)),
         'commission': active.fold<double>(0, (a, o) => a + o.commission),
+      };
+    }
+  }
+
+  // لوحة الإدارة كاملة من الباك إند، ولو النسخة قديمة/واقعة بنحسبها
+  // محليًا من الطلبات والمحلات والمنتجات عشان اللوحة تشتغل دايمًا.
+  static Future<Map<String, dynamic>> adminOverview() async {
+    try {
+      final data = await _get('/admin/overview');
+      return (data as Map).cast<String, dynamic>();
+    } catch (_) {
+      demoMode.value = true;
+      final allOrders = await orders();
+      final allShops = await shops();
+      final cats = await categories();
+      final catName = {for (final c in cats) c.id: c.name};
+      final allProducts = <Product>[];
+      for (final shop in allShops) {
+        allProducts.addAll(await products(shop.id));
+      }
+      double salesOf(Iterable<Order> list) =>
+          list.fold(0.0, (a, o) => a + (o.total ?? 0));
+      double commissionOf(Iterable<Order> list) =>
+          list.fold(0.0, (a, o) => a + o.commission);
+      Map<String, dynamic> statsFor(int shopId) {
+        final mine = allOrders.where((o) => o.shopId == shopId);
+        final active = mine.where((o) => o.status != 'rejected');
+        return {
+          'orders': mine.length,
+          'activeOrders': mine
+              .where((o) => o.status != 'delivered' && o.status != 'rejected')
+              .length,
+          'delivered': mine.where((o) => o.status == 'delivered').length,
+          'rejected': mine.where((o) => o.status == 'rejected').length,
+          'sales': salesOf(active),
+          'commission': commissionOf(active),
+          'products': allProducts.where((p) => p.shopId == shopId).length,
+        };
+      }
+
+      final active = allOrders.where((o) => o.status != 'rejected');
+      final delivered = allOrders.where((o) => o.status == 'delivered');
+      final shopById = {for (final s in allShops) s.id: s};
+      return {
+        'summary': {
+          'orders': allOrders.length,
+          'activeOrders': allOrders
+              .where((o) => o.status != 'delivered' && o.status != 'rejected')
+              .length,
+          'deliveredOrders': delivered.length,
+          'rejectedOrders':
+              allOrders.where((o) => o.status == 'rejected').length,
+          'shops': allShops.length,
+          'deliveryShops': allShops.where((s) => s.delivery).length,
+          'listingShops': allShops.where((s) => !s.delivery).length,
+          'products': allProducts.length,
+          'users': demoAccounts.length,
+          'customers': demoAccounts.where((a) => a.role == 'user').length,
+          'owners': demoAccounts.where((a) => a.role == 'owner').length,
+          'admins': demoAccounts.where((a) => a.role == 'admin').length,
+          'sales': salesOf(active),
+          'revenue': salesOf(active),
+          'deliveredRevenue': salesOf(delivered),
+          'commission': commissionOf(active),
+          'averageOrder': active.isEmpty ? 0 : salesOf(active) / active.length,
+          'commissionPercent': 10,
+        },
+        'statusCounts': {
+          for (final st in [
+            'pending', 'accepted', 'preparing',
+            'out_for_delivery', 'delivered', 'rejected'
+          ])
+            st: allOrders.where((o) => o.status == st).length,
+        },
+        'perShop': [
+          for (final shop in allShops)
+            {
+              'id': shop.id, 'name': shop.name, 'phone': shop.phone,
+              'area': shop.area, 'imageUrl': shop.imageUrl,
+              'delivery': shop.delivery, 'isOpen': shop.isOpen,
+              'rating': shop.rating, 'ratingCount': shop.ratingCount,
+              'categoryId': shop.categoryId,
+              'categoryName': catName[shop.categoryId] ?? '',
+              'owner': null,
+              ...statsFor(shop.id),
+            },
+        ],
+        'perOwner': [
+          for (final a in demoAccounts.where((a) => a.role == 'owner'))
+            {
+              'id': demoAccounts.indexOf(a) + 1, 'name': a.name,
+              'phone': a.phone, 'shopId': a.shopId,
+              'shopName': shopById[a.shopId]?.name ?? '',
+              ...statsFor(a.shopId ?? -1),
+            },
+        ],
+        'orders': [
+          for (final o in allOrders)
+            {
+              'id': o.id, 'shopId': o.shopId, 'shopName': o.shopName,
+              'shopPhone': o.shopPhone, 'delivery': o.delivery,
+              'customerName': o.customerName,
+              'customerPhone': o.customerPhone, 'address': o.address,
+              'locationName': o.displayAddress, 'note': o.note,
+              'text': o.text, 'status': o.status,
+              'rejectReason': o.rejectReason, 'total': o.total,
+              'commission': o.commission, 'createdAt': o.createdAt,
+              'categoryName': catName[shopById[o.shopId]?.categoryId] ?? '',
+              'ownerName': '', 'ownerPhone': '',
+              'items': o.items
+                  .map((i) => {
+                        'name': i.name, 'price': i.price,
+                        'quantity': i.quantity, 'lineTotal': i.lineTotal,
+                      })
+                  .toList(),
+            },
+        ],
+        'products': [
+          for (final p in allProducts)
+            {
+              'id': p.id, 'shopId': p.shopId, 'name': p.name,
+              'price': p.price, 'imageUrl': p.imageUrl,
+              'shopName': shopById[p.shopId]?.name ?? '',
+              'categoryName': catName[shopById[p.shopId]?.categoryId] ?? '',
+              'delivery': shopById[p.shopId]?.delivery ?? false,
+            },
+        ],
+        'users': [
+          for (final a in demoAccounts)
+            {
+              'id': demoAccounts.indexOf(a) + 1, 'name': a.name,
+              'phone': a.phone, 'role': a.role, 'shopId': a.shopId,
+              'shopName': shopById[a.shopId]?.name ?? '',
+              'orders': allOrders
+                  .where((o) =>
+                      o.customerPhone == a.phone && o.status != 'rejected')
+                  .length,
+              'sales': salesOf(allOrders.where((o) =>
+                  o.customerPhone == a.phone && o.status != 'rejected')),
+            },
+        ],
+        'categories': [
+          for (final c in cats)
+            {
+              'id': c.id, 'name': c.name, 'delivery': c.delivery,
+              'shops': allShops.where((s) => s.categoryId == c.id).length,
+              'orders': allOrders
+                  .where((o) => shopById[o.shopId]?.categoryId == c.id)
+                  .length,
+            },
+        ],
       };
     }
   }

@@ -34,7 +34,7 @@ class _State extends State<OrdersScreen> {
         builder: (context, snap) {
           if (snap.hasError) {
             return ListView(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
               children: const [
                 SectionTitle(title: 'طلباتي'),
                 EmptyState(
@@ -50,7 +50,7 @@ class _State extends State<OrdersScreen> {
           }
           final orders = snap.data!;
           return ListView(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
             children: [
               const SectionTitle(
                 title: 'طلباتي',
@@ -78,7 +78,7 @@ class _State extends State<OrdersScreen> {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: kLine),
         boxShadow: kShadow,
       ),
@@ -90,7 +90,7 @@ class _State extends State<OrdersScreen> {
               builder: (_) => TrackingScreen(orderId: order.id)),
         ),
         child: Padding(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -136,6 +136,8 @@ class _State extends State<OrdersScreen> {
               ),
               const SizedBox(height: 14),
               Text(order.summary,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(height: 1.55)),
               if (order.note.isNotEmpty) ...[
                 const SizedBox(height: 5),

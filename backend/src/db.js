@@ -13,11 +13,11 @@ let persistChain = Promise.resolve();
 
 const CREATE_TABLES = [
   `CREATE TABLE IF NOT EXISTS categories (id INT PRIMARY KEY, name VARCHAR(100), icon VARCHAR(40), image_url TEXT, delivery TINYINT DEFAULT 0)`,
-  `CREATE TABLE IF NOT EXISTS users (id INT PRIMARY KEY, name VARCHAR(150), phone VARCHAR(30) UNIQUE, email VARCHAR(190) UNIQUE, password_hash VARCHAR(255), password_salt VARCHAR(64), role VARCHAR(20) DEFAULT 'user', shop_id INT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(role), INDEX(shop_id))`,
+  `CREATE TABLE IF NOT EXISTS users (id INT PRIMARY KEY, name VARCHAR(150), phone VARCHAR(30) UNIQUE, email VARCHAR(190) UNIQUE, password_hash VARCHAR(255), password_salt VARCHAR(64), role VARCHAR(20) DEFAULT 'user', shop_id INT NULL, google_id VARCHAR(80) NULL, facebook_id VARCHAR(80) NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(role), INDEX(shop_id))`,
   `CREATE TABLE IF NOT EXISTS shops (id INT PRIMARY KEY, category_id INT, owner_id INT NULL, name VARCHAR(200), description TEXT, phone VARCHAR(30), image_url TEXT, delivery TINYINT DEFAULT 0, is_open TINYINT DEFAULT 1, area VARCHAR(150), eta_minutes INT NULL, delivery_fee DECIMAL(10,2) NULL, lat DOUBLE NULL, lng DOUBLE NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE TABLE IF NOT EXISTS products (id INT PRIMARY KEY, shop_id INT, name VARCHAR(200), price DECIMAL(10,2), image_url TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(shop_id))`,
   `CREATE TABLE IF NOT EXISTS reviews (id INT PRIMARY KEY, shop_id INT, customer_name VARCHAR(100), stars INT, comment TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(shop_id))`,
-  `CREATE TABLE IF NOT EXISTS orders (id INT PRIMARY KEY, shop_id INT, shop_name VARCHAR(200), shop_phone VARCHAR(30), type VARCHAR(20) DEFAULT 'order', delivery TINYINT DEFAULT 1, customer_name VARCHAR(100), customer_phone VARCHAR(30), address TEXT, customer_lat DOUBLE NULL, customer_lng DOUBLE NULL, shop_lat DOUBLE NULL, shop_lng DOUBLE NULL, order_text TEXT, note TEXT, status VARCHAR(30) DEFAULT 'pending', reject_reason VARCHAR(30) NULL, total DECIMAL(10,2) NULL, commission DECIMAL(10,2) DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(shop_id), INDEX(status))`,
+  `CREATE TABLE IF NOT EXISTS orders (id INT PRIMARY KEY, shop_id INT, shop_name VARCHAR(200), shop_phone VARCHAR(30), type VARCHAR(20) DEFAULT 'order', delivery TINYINT DEFAULT 1, customer_name VARCHAR(100), customer_phone VARCHAR(30), address TEXT, location_name TEXT, customer_lat DOUBLE NULL, customer_lng DOUBLE NULL, shop_lat DOUBLE NULL, shop_lng DOUBLE NULL, order_text TEXT, note TEXT, status VARCHAR(30) DEFAULT 'pending', reject_reason VARCHAR(30) NULL, total DECIMAL(10,2) NULL, commission DECIMAL(10,2) DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(shop_id), INDEX(status))`,
   `CREATE TABLE IF NOT EXISTS order_items (id INT AUTO_INCREMENT PRIMARY KEY, order_id INT, product_id INT, product_name VARCHAR(200), price DECIMAL(10,2), quantity INT, line_total DECIMAL(10,2), INDEX(order_id))`,
   `CREATE TABLE IF NOT EXISTS order_locations (order_id INT PRIMARY KEY, lat DOUBLE, lng DOUBLE, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)`,
 ];
@@ -42,8 +42,8 @@ async function upsertAll(p) {
   }
   for (const u of auth.users) {
     await p.query(
-      'INSERT INTO users (id,name,phone,email,password_hash,password_salt,role,shop_id) VALUES (?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name),phone=VALUES(phone),email=VALUES(email),password_hash=VALUES(password_hash),password_salt=VALUES(password_salt),role=VALUES(role),shop_id=VALUES(shop_id)',
-      [u.id, u.name, u.phone, u.email || null, u.passwordHash, u.salt, u.role, u.shopId || null]);
+      'INSERT INTO users (id,name,phone,email,password_hash,password_salt,role,shop_id,google_id,facebook_id) VALUES (?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name),phone=VALUES(phone),email=VALUES(email),password_hash=VALUES(password_hash),password_salt=VALUES(password_salt),role=VALUES(role),shop_id=VALUES(shop_id),google_id=VALUES(google_id),facebook_id=VALUES(facebook_id)',
+      [u.id, u.name, u.phone || null, u.email || null, u.passwordHash, u.salt, u.role, u.shopId || null, u.googleId || null, u.facebookId || null]);
   }
   for (const s of store.shops) {
     await p.query(
@@ -63,9 +63,9 @@ async function upsertAll(p) {
   }
   for (const o of store.orders) {
     await p.query(
-      'INSERT INTO orders (id,shop_id,shop_name,shop_phone,type,delivery,customer_name,customer_phone,address,customer_lat,customer_lng,shop_lat,shop_lng,order_text,note,status,reject_reason,total,commission) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status),reject_reason=VALUES(reject_reason),total=VALUES(total),commission=VALUES(commission),note=VALUES(note),order_text=VALUES(order_text),customer_lat=VALUES(customer_lat),customer_lng=VALUES(customer_lng),shop_lat=VALUES(shop_lat),shop_lng=VALUES(shop_lng)',
+      'INSERT INTO orders (id,shop_id,shop_name,shop_phone,type,delivery,customer_name,customer_phone,address,location_name,customer_lat,customer_lng,shop_lat,shop_lng,order_text,note,status,reject_reason,total,commission) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status),reject_reason=VALUES(reject_reason),total=VALUES(total),commission=VALUES(commission),note=VALUES(note),order_text=VALUES(order_text),location_name=VALUES(location_name),customer_lat=VALUES(customer_lat),customer_lng=VALUES(customer_lng),shop_lat=VALUES(shop_lat),shop_lng=VALUES(shop_lng)',
       [o.id, o.shopId, o.shopName || '', o.shopPhone || '', o.type || 'order', o.delivery ? 1 : 0,
-       o.customerName, o.customerPhone, o.address || '', o.customerLat ?? null, o.customerLng ?? null, o.shopLat ?? null, o.shopLng ?? null, o.text || '', o.note || '', o.status,
+       o.customerName, o.customerPhone, o.address || '', o.locationName || '', o.customerLat ?? null, o.customerLng ?? null, o.shopLat ?? null, o.shopLng ?? null, o.text || '', o.note || '', o.status,
        o.rejectReason || null, o.total ?? null, o.commission || 0]);
     await p.query('DELETE FROM order_items WHERE order_id=?', [o.id]);
     for (const item of o.items || []) {
@@ -94,7 +94,7 @@ async function loadAll(p) {
     auth.users.splice(0, auth.users.length, ...users.map((u) => ({
       id: u.id, name: u.name, phone: u.phone, email: u.email,
       passwordHash: u.password_hash, salt: u.password_salt,
-      role: u.role, shopId: u.shop_id,
+      role: u.role, shopId: u.shop_id, googleId: u.google_id || null, facebookId: u.facebook_id || null,
     })));
     if (auth.setNextUserId) auth.setNextUserId(Math.max(...users.map((u) => u.id)) + 1);
   }
@@ -124,7 +124,7 @@ async function loadAll(p) {
     id: o.id, shopId: o.shop_id, shopName: o.shop_name || '', shopPhone: o.shop_phone || '',
     delivery: !!o.delivery, type: o.type || 'order',
     customerName: o.customer_name, customerPhone: o.customer_phone,
-    address: o.address || '', customerLat: num(o.customer_lat), customerLng: num(o.customer_lng), shopLat: num(o.shop_lat), shopLng: num(o.shop_lng), text: o.order_text || '', note: o.note || '',
+    address: o.address || '', locationName: o.location_name || '', customerLat: num(o.customer_lat), customerLng: num(o.customer_lng), shopLat: num(o.shop_lat), shopLng: num(o.shop_lng), text: o.order_text || '', note: o.note || '',
     // إزالة أي تكرار قديم في order_items (سباق كتابة بين نسخ serverless).
     items: [...new Map(items.filter((i) => i.order_id === o.id).map((i) => [i.product_id, {
       productId: i.product_id, name: i.product_name, price: Number(i.price),
@@ -170,6 +170,9 @@ async function init(options = {}) {
         'ALTER TABLE orders ADD COLUMN customer_lng DOUBLE NULL',
         'ALTER TABLE orders ADD COLUMN shop_lat DOUBLE NULL',
         'ALTER TABLE orders ADD COLUMN shop_lng DOUBLE NULL',
+        'ALTER TABLE orders ADD COLUMN location_name TEXT',
+        'ALTER TABLE users ADD COLUMN google_id VARCHAR(80) NULL',
+        'ALTER TABLE users ADD COLUMN facebook_id VARCHAR(80) NULL',
         // حذف صفوف order_items المكررة ثم منع تكرارها مستقبلًا.
         'DELETE oi FROM order_items oi JOIN order_items keep ON oi.order_id=keep.order_id AND oi.product_id=keep.product_id AND oi.id>keep.id',
         'ALTER TABLE order_items ADD UNIQUE KEY uniq_order_product (order_id, product_id)',

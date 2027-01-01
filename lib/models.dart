@@ -137,6 +137,8 @@ class Order {
   final String customerName;
   final String customerPhone;
   final String address;
+  // اسم مكان GPS من OpenStreetMap (أو إحداثيات لو الاسم مجاش).
+  final String locationName;
   final String text;
   final String note;
   final List<OrderItem> items;
@@ -158,6 +160,7 @@ class Order {
         customerName = j['customerName'] ?? '',
         customerPhone = j['customerPhone'] ?? '',
         address = j['address'] ?? '',
+        locationName = j['locationName'] ?? '',
         text = j['text'] ?? '',
         note = j['note'] ?? '',
         // إزالة تكرار المنتجات لو وصلت مكررة من القاعدة.
@@ -187,6 +190,13 @@ class Order {
                     ashmounCenter.$2) +
                 0.006),
         createdAt = j['createdAt'] ?? '';
+
+  // العنوان اللي يظهر للعميل والمحل والإدارة: اسم مكان GPS الأول.
+  String get displayAddress => locationName.isNotEmpty
+      ? locationName
+      : address.isNotEmpty
+          ? address
+          : '${customerLat.toStringAsFixed(5)}, ${customerLng.toStringAsFixed(5)}';
 
   String get summary => items.isNotEmpty
       ? items.map((i) => '${i.name} ×${i.quantity}').join('، ')
