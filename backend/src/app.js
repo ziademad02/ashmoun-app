@@ -47,7 +47,7 @@ const registerLimiter = createRateLimiter({
   max: 5,
   message: 'محاولات إنشاء حساب كتير، استنى شوية وجرّب تاني',
 });
-const socialAuthLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 20 });
+const googleAuthLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 20 });
 const percent = () => Number(process.env.COMMISSION_PERCENT || 10);
 const wrap = fn => (req,res) => { try { res.json(fn(req)); } catch(e){ res.status(e.status||400).json({error:e.message}); } };
 app.get('/api/health', (req,res)=>res.json({ok:true,app:'أشمون في جيبك',database:db.enabled?'mysql':'memory'}));
@@ -55,13 +55,10 @@ app.get('/api/health', (req,res)=>res.json({ok:true,app:'أشمون في جيب�
 app.post('/api/auth/login', loginLimiter, wrap(req=>auth.login(req.body||{})));
 app.post('/api/auth/register', registerLimiter, wrap(req=>auth.register(req.body||{})));
 // دخول جوجل: Flutter يبعت idToken وExpress يتحقق ويرجع JWT بتاعنا.
-app.post('/api/auth/google', socialAuthLimiter, async (req,res)=>{ try { res.json(await auth.googleLogin(req.body||{})); } catch(e){ res.status(e.status||400).json({error:e.message}); } });
-// دخول فيسبوك: Flutter يبعت accessToken وExpress يتحقق عند Graph API.
-app.post('/api/auth/facebook', socialAuthLimiter, async (req,res)=>{ try { res.json(await auth.facebookLogin(req.body||{})); } catch(e){ res.status(e.status||400).json({error:e.message}); } });
+app.post('/api/auth/google', googleAuthLimiter, async (req,res)=>{ try { res.json(await auth.googleLogin(req.body||{})); } catch(e){ res.status(e.status||400).json({error:e.message}); } });
 app.get('/api/auth/me', auth.requireRole('user','owner','admin'), wrap(req=>({user:auth.publicUser(req.user)})));
 app.get('/api/auth/providers', wrap(()=>({
   google: !!String(process.env.GOOGLE_CLIENT_ID || '').trim(),
-  facebook: !!(process.env.FACEBOOK_APP_ID && process.env.FACEBOOK_APP_SECRET),
 })));
 app.get('/api/categories', wrap(()=>store.categories));
 app.get('/api/shops', wrap(req=>store.listShops(req.query)));

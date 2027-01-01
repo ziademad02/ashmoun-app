@@ -13,7 +13,7 @@ let persistChain = Promise.resolve();
 
 const CREATE_TABLES = [
   `CREATE TABLE IF NOT EXISTS categories (id INT PRIMARY KEY, name VARCHAR(100), icon VARCHAR(40), image_url TEXT, delivery TINYINT DEFAULT 0)`,
-  `CREATE TABLE IF NOT EXISTS users (id INT PRIMARY KEY, name VARCHAR(150), phone VARCHAR(30) UNIQUE, email VARCHAR(190) UNIQUE, password_hash VARCHAR(255), password_salt VARCHAR(64), role VARCHAR(20) DEFAULT 'user', shop_id INT NULL, google_id VARCHAR(80) NULL, facebook_id VARCHAR(80) NULL, is_active TINYINT DEFAULT 1, seed_key VARCHAR(30) NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(role), INDEX(shop_id))`,
+  `CREATE TABLE IF NOT EXISTS users (id INT PRIMARY KEY, name VARCHAR(150), phone VARCHAR(30) UNIQUE, email VARCHAR(190) UNIQUE, password_hash VARCHAR(255), password_salt VARCHAR(64), role VARCHAR(20) DEFAULT 'user', shop_id INT NULL, google_id VARCHAR(80) NULL, is_active TINYINT DEFAULT 1, seed_key VARCHAR(30) NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(role), INDEX(shop_id))`,
   `CREATE TABLE IF NOT EXISTS shops (id INT PRIMARY KEY, category_id INT, owner_id INT NULL, name VARCHAR(200), description TEXT, phone VARCHAR(30), image_url TEXT, delivery TINYINT DEFAULT 0, is_open TINYINT DEFAULT 1, area VARCHAR(150), eta_minutes INT NULL, delivery_fee DECIMAL(10,2) NULL, lat DOUBLE NULL, lng DOUBLE NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE TABLE IF NOT EXISTS products (id INT PRIMARY KEY, shop_id INT, name VARCHAR(200), price DECIMAL(10,2), image_url TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(shop_id))`,
   `CREATE TABLE IF NOT EXISTS reviews (id INT PRIMARY KEY, shop_id INT, customer_name VARCHAR(100), stars INT, comment TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(shop_id))`,
@@ -43,8 +43,8 @@ async function upsertAll(p) {
   }
   for (const u of auth.users) {
     await p.query(
-      'INSERT INTO users (id,name,phone,email,password_hash,password_salt,role,shop_id,google_id,facebook_id,is_active,seed_key) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name),phone=VALUES(phone),email=VALUES(email),password_hash=VALUES(password_hash),password_salt=VALUES(password_salt),role=VALUES(role),shop_id=VALUES(shop_id),google_id=VALUES(google_id),facebook_id=VALUES(facebook_id),is_active=VALUES(is_active),seed_key=VALUES(seed_key)',
-      [u.id, u.name, u.phone || null, u.email || null, u.passwordHash, u.salt, u.role, u.shopId || null, u.googleId || null, u.facebookId || null, u.isActive === false ? 0 : 1, u.seedKey || null]);
+      'INSERT INTO users (id,name,phone,email,password_hash,password_salt,role,shop_id,google_id,is_active,seed_key) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name),phone=VALUES(phone),email=VALUES(email),password_hash=VALUES(password_hash),password_salt=VALUES(password_salt),role=VALUES(role),shop_id=VALUES(shop_id),google_id=VALUES(google_id),is_active=VALUES(is_active),seed_key=VALUES(seed_key)',
+      [u.id, u.name, u.phone || null, u.email || null, u.passwordHash, u.salt, u.role, u.shopId || null, u.googleId || null, u.isActive === false ? 0 : 1, u.seedKey || null]);
   }
   for (const s of store.shops) {
     await p.query(
@@ -110,7 +110,7 @@ async function loadAll(p) {
     auth.users.splice(0, auth.users.length, ...users.map((u) => ({
       id: u.id, name: u.name, phone: u.phone, email: u.email,
       passwordHash: u.password_hash, salt: u.password_salt,
-      role: u.role, shopId: u.shop_id, googleId: u.google_id || null, facebookId: u.facebook_id || null, isActive: u.is_active == null ? true : !!u.is_active, seedKey: u.seed_key || null,
+      role: u.role, shopId: u.shop_id, googleId: u.google_id || null, isActive: u.is_active == null ? true : !!u.is_active, seedKey: u.seed_key || null,
     })));
     if (auth.setNextUserId) auth.setNextUserId(Math.max(...users.map((u) => u.id)) + 1);
   }
@@ -192,7 +192,6 @@ async function init(options = {}) {
         'ALTER TABLE orders ADD COLUMN shop_lng DOUBLE NULL',
         'ALTER TABLE orders ADD COLUMN location_name TEXT',
         'ALTER TABLE users ADD COLUMN google_id VARCHAR(80) NULL',
-        'ALTER TABLE users ADD COLUMN facebook_id VARCHAR(80) NULL',
         'ALTER TABLE users ADD COLUMN is_active TINYINT DEFAULT 1',
         'ALTER TABLE users ADD COLUMN seed_key VARCHAR(30) NULL',
         'ALTER TABLE orders ADD COLUMN customer_user_id INT NULL',

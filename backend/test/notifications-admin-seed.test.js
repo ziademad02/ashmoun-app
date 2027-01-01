@@ -164,30 +164,16 @@ test('seed accounts are disabled in production unless env passwords are strong',
   assert.ok(auth.login({ phone: '01033333333', password: '123456', role: 'admin' }).token);
 });
 
-test('facebook login rejects expired token and reports provider readiness', async () => {
-  const oldId = process.env.FACEBOOK_APP_ID;
-  const oldSecret = process.env.FACEBOOK_APP_SECRET;
-  process.env.FACEBOOK_APP_ID = 'fb-app-test';
-  process.env.FACEBOOK_APP_SECRET = 'secret-test';
-  try {
-    await assert.rejects(
-      auth.facebookLogin({ accessToken: 'expired' }, async () => ({
-        data: {
-          is_valid: true,
-          app_id: 'fb-app-test',
-          expires_at: Math.floor(Date.now() / 1000) - 10,
-        },
-      })),
-      /منتهي/,
-    );
-    await withServer(async (base) => {
-      const providers = await call(base, '/auth/providers');
-      assert.equal(providers.body.facebook, true);
+test('auth providers exposes Google only and removed social endpoint is unavailable', async () => {
+  await withServer(async (base) => {
+    const providers = await call(base, '/auth/providers');
+    assert.equal(providers.status, 200);
+    assert.deepEqual(Object.keys(providers.body), ['google']);
+    const removed = await fetch(`${base}/auth/facebook`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accessToken: 'unused' }),
     });
-  } finally {
-    if (oldId == null) delete process.env.FACEBOOK_APP_ID;
-    else process.env.FACEBOOK_APP_ID = oldId;
-    if (oldSecret == null) delete process.env.FACEBOOK_APP_SECRET;
-    else process.env.FACEBOOK_APP_SECRET = oldSecret;
-  }
+    assert.equal(removed.status, 404);
+  });
 });

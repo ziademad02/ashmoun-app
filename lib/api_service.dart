@@ -206,16 +206,6 @@ class Api {
     return user;
   }
 
-  // دخول فيسبوك: accessToken بيروح Express يتحقق منه عند Graph API.
-  static Future<AppUser> facebookLogin(String accessToken) async {
-    final data = await _authPost('/auth/facebook', {'accessToken': accessToken});
-    final user = AppUser.fromJson(
-        (data['user'] as Map).cast<String, dynamic>(),
-        token: data['token']);
-    await _setSession(user);
-    return user;
-  }
-
   static Future<void> logout() async {
     currentUser.value = null;
     unreadNotifications.value = 0;

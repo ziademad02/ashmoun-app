@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../api_service.dart';
 import '../models.dart';
@@ -124,39 +123,6 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  // دخول فيسبوك: flutter_facebook_auth يجيب accessToken، وExpress
-  // يتحقق منه عند Graph API ويرجع JWT بتاعنا.
-  Future<void> facebook() async {
-    setState(() {
-      busyAction = 'facebook';
-      error = null;
-    });
-    try {
-      final result = await FacebookAuth.instance
-          .login(permissions: const ['public_profile', 'email']);
-      if (result.status == LoginStatus.cancelled) {
-        if (mounted) setState(() => busyAction = null);
-        return;
-      }
-      final token = result.accessToken?.tokenString;
-      if (result.status != LoginStatus.success ||
-          token == null ||
-          token.isEmpty) {
-        throw Exception(result.message ??
-            'الدخول بفيسبوك لسه مش متربط، استخدم جوجل أو رقم الموبايل.');
-      }
-      final user = await Api.facebookLogin(token);
-      if (mounted) _enter(user);
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          busyAction = null;
-          error = e.toString().replaceFirst('Exception: ', '');
-        });
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -240,21 +206,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     fontSize: 15.5, fontWeight: FontWeight.w700, color: kInk),
               ),
             ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: busy ? null : facebook,
-              icon: busyAction == 'facebook'
-                  ? const InlineLoader(size: 20)
-                  : const Icon(Icons.facebook_rounded, size: 24),
-              label: const Text('المتابعة باستخدام Facebook (عميل)',
-                  maxLines: 1, overflow: TextOverflow.ellipsis),
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF1877F2),
-                foregroundColor: Colors.white,
-                minimumSize: const Size.fromHeight(56),
-                textStyle: const TextStyle(
-                    fontSize: 15.5, fontWeight: FontWeight.w700),
-              ),
             ),
             const SizedBox(height: 18),
             const Row(

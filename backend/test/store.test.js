@@ -308,26 +308,3 @@ test('google login via Express: mock verifier creates customer and returns our J
     /توكن جوجل مش صحيح/);
 });
 
-test('facebook login via Express: mock Graph API creates customer and returns JWT', async () => {
-  process.env.FACEBOOK_APP_ID = 'fb-app-1';
-  process.env.FACEBOOK_APP_SECRET = 'fb-secret';
-  const fetchFn = async (url) => {
-    if (url.includes('debug_token')) {
-      assert.match(url, /input_token=fb-token/);
-      return { data: { is_valid: true, app_id: 'fb-app-1', user_id: 'fb-9' } };
-    }
-    assert.match(url, /graph\.facebook\.com\/me/);
-    return { id: 'fb-9', name: 'زياد فيسبوك', email: 'ziad.fb@example.com' };
-  };
-  const first = await auth.facebookLogin({ accessToken: 'fb-token' }, fetchFn);
-  assert.equal(first.user.role, 'user');
-  assert.equal(first.user.email, 'ziad.fb@example.com');
-  assert.equal(auth.verifyToken(first.token).id, first.user.id);
-  const second = await auth.facebookLogin({ accessToken: 'fb-token' }, fetchFn);
-  assert.equal(second.user.id, first.user.id);
-  await assert.rejects(
-    auth.facebookLogin({ accessToken: 'bad' }, async () => ({ data: { is_valid: false, app_id: 'fb-app-1' } })),
-    /توكن فيسبوك مش صحيح/);
-  delete process.env.FACEBOOK_APP_ID;
-  delete process.env.FACEBOOK_APP_SECRET;
-});

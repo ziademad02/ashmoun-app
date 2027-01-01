@@ -21,9 +21,9 @@ const DUMMY_PASSWORD = hashPassword('not-a-real-password');
 
 let nextUserId = 100;
 const users = [];
-function seedUser({ id, name, phone, email, password, role, shopId = null, googleId = null, facebookId = null, seedKey = null, isActive = true }) {
+function seedUser({ id, name, phone, email, password, role, shopId = null, googleId = null, seedKey = null, isActive = true }) {
   const { salt, hash } = hashPassword(password);
-  const user = { id, name, phone, email, role, shopId, googleId, facebookId, seedKey, isActive, salt, passwordHash: hash };
+  const user = { id, name, phone, email, role, shopId, googleId, seedKey, isActive, salt, passwordHash: hash };
   users.push(user);
   return user;
 }
@@ -344,79 +344,6 @@ async function googleLogin({ idToken } = {}, verifyFn) {
 }
 
 
-// دخول فيسبوك مجانًا من Express: التطبيق يبعت Facebook access token،
-// وExpress يتحقق منه عند Graph API (debug_token ببيانات التطبيق
-// FACEBOOK_APP_ID/SECRET) ثم يجيب بيانات المستخدم من /me، ويعمل/يلاقي
-// حساب العميل ويرجع JWT بتاعنا. fetchFn للحقن في الاختبارات.
-async function facebookLogin({ accessToken } = {}, fetchFn) {
-  const appId = process.env.FACEBOOK_APP_ID || '';
-  const appSecret = process.env.FACEBOOK_APP_SECRET || '';
-  if (!fetchFn && (!appId || !appSecret)) {
-    const err = new Error('الدخول بفيسبوك لسه مش متربط على السيرفر (FACEBOOK_APP_ID/SECRET)');
-    err.status = 501;
-    throw err;
-  }
-  if (!accessToken || typeof accessToken !== 'string' || accessToken.length > 8192) {
-    const err = new Error('ابعت Facebook access token');
-    err.status = 400;
-    throw err;
-  }
-  const getJson = fetchFn || (async (url) => {
-    const r = await fetch(url);
-    return r.json();
-  });
-  let profile;
-  try {
-    const debug = await getJson(
-      'https://graph.facebook.com/debug_token?input_token=' +
-      encodeURIComponent(accessToken) +
-      '&access_token=' + encodeURIComponent(`${appId}|${appSecret}`));
-    const data = debug && debug.data;
-    const expiresAt = Number(data && data.expires_at || 0);
-    if (!data || data.is_valid !== true || String(data.app_id) !== String(appId) ||
-        (expiresAt > 0 && expiresAt * 1000 <= Date.now())) {
-      const err = new Error('توكن فيسبوك مش صحيح أو منتهي أو مش للتطبيق ده');
-      err.status = 401;
-      throw err;
-    }
-    profile = await getJson(
-      'https://graph.facebook.com/me?fields=id,name,email&access_token=' +
-      encodeURIComponent(accessToken));
-  } catch (e) {
-    if (e.status) throw e;
-    const err = new Error('مش قادرين نتحقق من حساب فيسبوك دلوقتي');
-    err.status = 401;
-    throw err;
-  }
-  const facebookId = String(profile && profile.id || '').trim();
-  const email = String(profile && profile.email || '').trim().toLowerCase() || null;
-  if (!facebookId) {
-    const err = new Error('حساب فيسبوك ده مش واضح');
-    err.status = 401;
-    throw err;
-  }
-  let user = users.find((u) => u.facebookId === facebookId) ||
-    (email && users.find((u) => String(u.email || '').toLowerCase() === email));
-  if (!user) {
-    user = seedUser({
-      id: nextUserId++,
-      name: String(profile.name || '').trim() || 'عميل أشمون',
-      phone: null,
-      email,
-      password: crypto.randomBytes(32).toString('hex'),
-      role: 'user',
-      facebookId,
-    });
-  } else if (user.isActive === false) {
-    const err = new Error('الحساب ده موقوف، كلم إدارة المنصة');
-    err.status = 403;
-    throw err;
-  } else if (!user.facebookId) {
-    user.facebookId = facebookId;
-  }
-  return { token: signToken(user), user: publicUser(user) };
-}
-
 // Middleware: يقرأ التوكن لو موجود ويحط المستخدم في req.user (من غير ما يرفض).
 function attachUser(req, res, next) {
   const header = req.headers.authorization || '';
@@ -433,6 +360,6 @@ function requireRole(...roles) {
 
 const listUsers = () => users.map(publicUser);
 module.exports = {
-  ROLES, users, publicUser, listUsers, applySeedAccountConfig, createOwner, normalizePhone, isEgyptianMobile, tokenLifetimeSeconds, login, register, googleLogin, verifyGoogleIdToken, facebookLogin, verifyToken, attachUser, requireRole,
+  ROLES, users, publicUser, listUsers, applySeedAccountConfig, createOwner, normalizePhone, isEgyptianMobile, tokenLifetimeSeconds, login, register, googleLogin, verifyGoogleIdToken, verifyToken, attachUser, requireRole,
   setNextUserId(n) { nextUserId = Math.max(nextUserId, n); },
 };

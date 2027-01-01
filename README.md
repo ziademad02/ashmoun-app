@@ -57,7 +57,7 @@ npm test
 (رابط MySQL) بيستخدم **mysql2**: بينشئ الجداول تلقائيًا أول مرة ويبذر
 الأقسام والمحلات والمنتجات والحسابات، ويحمّل البيانات عند أول طلب، ويحفظ
 كل تعديل (طلبات/منتجات/تقييمات/حسابات/مواقع) راجع للقاعدة. على Vercel حط
-`DATABASE_URL` و`JWT_SECRET` و`GOOGLE_CLIENT_ID` و`FACEBOOK_APP_ID/SECRET` في Environment Variables، و`DATABASE_SSL=true`
+`DATABASE_URL` و`JWT_SECRET` و`GOOGLE_CLIENT_ID` في Environment Variables، و`DATABASE_SSL=true`
 لو القاعدة بتطلب SSL. مخطط الجداول موجود كمان في `backend/database/schema.sql`.
 
 ## تشغيل التطبيق
@@ -95,20 +95,9 @@ flutter run
      مفصولين بفاصلة.
    - التطبيق بيبعت Google ID token لـ `POST /api/auth/google` وExpress بيتحقق
      منه بـ `google-auth-library` ويرجع JWT بتاعنا وحساب عميل.
-2. **دخول فيسبوك مجانًا** (developers.facebook.com):
-   - اعمل تطبيق، ضيف منتج **Facebook Login**، وحط `FACEBOOK_APP_ID` و
-     `FACEBOOK_APP_SECRET` في السيرفر (Vercel Environment Variables).
-   - في `android/app/src/main/res/values/strings.xml` بدّل `FACEBOOK_APP_ID`
-     و`FACEBOOK_CLIENT_TOKEN` (من إعدادات التطبيق) بقيمك، وضيف اسم الحزمة
-     `com.example.ashmoun_app` واسم الكلاس الرئيسي وبصمة المفتاح (Key Hash)
-     في إعدادات Android داخل Meta. لآيفون ضيف Bundle ID وURL scheme في
-     `ios/Runner/Info.plist` بعد إنشاء مجلد iOS.
-   - الكود جاهز من الطرفين؛ من غير القيم الخارجية دي زرار فيسبوك مش هيكمل.
-   - التطبيق بيبعت access token لـ `POST /api/auth/facebook` وExpress بيتحقق
-     منه عند Graph API (`debug_token` + `/me`) ويرجع JWT بتاعنا وحساب عميل.
-3. **Cloudinary**: حساب مجاني وحط المفاتيح الثلاثة في `backend/.env`.
-4. **استضافة الباك إند وقاعدة البيانات**: أي استضافة Node + MySQL (ابدأ بالمجاني، ورقّي من المكسب).
-5. **Google Play** (اختياري للنشر): حساب مطور 25 دولار مرة واحدة.
+2. **Cloudinary**: حساب مجاني وحط المفاتيح الثلاثة في `backend/.env`.
+3. **استضافة الباك إند وقاعدة البيانات**: أي استضافة Node + MySQL (ابدأ بالمجاني، ورقّي من المكسب).
+4. **Google Play** (اختياري للنشر): حساب مطور 25 دولار مرة واحدة.
 
 ## ملحوظة
 المحلات والمنتجات اللي في الكود بيانات بداية، تتبدل بمحلات أشمون الحقيقية المتفق معاها.

@@ -19,7 +19,6 @@ test('seeded test accounts still login but public user leaks no secrets', () => 
     assert.equal('passwordHash' in result.user, false);
     assert.equal('salt' in result.user, false);
     assert.equal('googleId' in result.user, false);
-    assert.equal('facebookId' in result.user, false);
   }
   assert.ok(auth.listUsers().every((u) => !u.passwordHash && !u.salt));
 });
