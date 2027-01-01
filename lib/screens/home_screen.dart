@@ -268,10 +268,15 @@ class _HomeScreenState extends State<HomeScreen> {
           return const SizedBox(
               height: 110, child: Center(child: CircularProgressIndicator()));
         }
-        final items = <({int? id, String name, String icon, bool? delivery})>[
-          (id: null, name: 'الكل', icon: 'shop', delivery: null),
-          ...snap.data!.map((c) =>
-              (id: c.id, name: c.name, icon: c.icon, delivery: c.delivery)),
+        final items = <({int? id, String name, String icon, bool? delivery, String? image})>[
+          (id: null, name: 'الكل', icon: 'shop', delivery: null, image: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=700&q=70'),
+          ...snap.data!.map((c) => (
+                id: c.id,
+                name: c.name,
+                icon: c.icon,
+                delivery: c.delivery,
+                image: c.imageUrl
+              )),
         ];
         return GridView.builder(
           shrinkWrap: true,
@@ -281,7 +286,7 @@ class _HomeScreenState extends State<HomeScreen> {
             crossAxisCount: MediaQuery.sizeOf(context).width < 340 ? 3 : 4,
             mainAxisSpacing: 12,
             crossAxisSpacing: 12,
-            childAspectRatio: 0.72,
+            childAspectRatio: 0.68,
           ),
           itemBuilder: (context, i) {
             final item = items[i];
@@ -301,16 +306,41 @@ class _HomeScreenState extends State<HomeScreen> {
                     border: Border.all(color: selected ? kGreen : kMint),
                   ),
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 5, vertical: 11),
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(
-                        item.id == null
-                            ? Icons.grid_view_rounded
-                            : categoryIcon(item.icon),
-                        size: 29,
-                        color: selected ? Colors.white : kGreen,
+                      Stack(
+                        children: [
+                          ShopThumb(
+                            imageUrl: item.image,
+                            icon: item.id == null
+                                ? Icons.grid_view_rounded
+                                : categoryIcon(item.icon),
+                            size: 52,
+                            radius: 16,
+                          ),
+                          Positioned(
+                            bottom: -1,
+                            left: -1,
+                            child: Container(
+                              width: 22,
+                              height: 22,
+                              decoration: BoxDecoration(
+                                color: selected ? Colors.white : kGreen,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: Colors.white, width: 1.5),
+                              ),
+                              child: Icon(
+                                item.id == null
+                                    ? Icons.grid_view_rounded
+                                    : categoryIcon(item.icon),
+                                size: 13,
+                                color: selected ? kGreen : Colors.white,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 8),
                       Text(

@@ -8,15 +8,43 @@ const deliveryCategoryIds = {1, 2, 3};
 bool isDeliveryCategoryName(String name) =>
     deliveryCategoryNames.contains(name.trim());
 
+
+// صور احتياطية من جهة التطبيق: لو الباك إند لسه نسخة قديمة من غير صور،
+// الواجهة تفضل بصور حقيقية بدل أيقونات فاضية.
+const _categoryImages = {
+  1: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=700&q=70',
+  2: 'https://images.unsplash.com/photo-1587854692152-cbe660dbde88?auto=format&fit=crop&w=700&q=70',
+  3: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=700&q=70',
+  4: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=700&q=70',
+  5: 'https://images.unsplash.com/photo-1503951914875-452162b0f3f1?auto=format&fit=crop&w=700&q=70',
+  6: 'https://images.unsplash.com/photo-1607472586893-edb57bdc0e39?auto=format&fit=crop&w=700&q=70',
+  7: 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=700&q=70',
+  8: 'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?auto=format&fit=crop&w=700&q=70',
+};
+const _shopImages = {
+  1: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=900&q=70',
+  2: 'https://images.unsplash.com/photo-1587854692152-cbe660dbde88?auto=format&fit=crop&w=900&q=70',
+  3: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=900&q=70',
+  4: 'https://images.unsplash.com/photo-1607472586893-edb57bdc0e39?auto=format&fit=crop&w=900&q=70',
+  5: 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=900&q=70',
+  6: 'https://images.unsplash.com/photo-1503951914875-452162b0f3f1?auto=format&fit=crop&w=900&q=70',
+  7: 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=900&q=70',
+  8: 'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?auto=format&fit=crop&w=900&q=70',
+  9: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=900&q=70',
+  10: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=900&q=70',
+};
+
 class ShopCategory {
   final int id;
   final String name;
   final String icon;
+  final String? imageUrl;
   final bool delivery; // true: توصيل، false: دليل فقط
   ShopCategory.fromJson(Map<String, dynamic> j)
       : id = j['id'],
         name = j['name'],
         icon = j['icon'] ?? 'shop',
+        imageUrl = j['imageUrl'] ?? _categoryImages[j['id']],
         delivery = isDeliveryCategoryName('${j['name'] ?? ''}');
 }
 
@@ -40,7 +68,7 @@ class Shop {
         name = j['name'],
         description = j['description'] ?? '',
         phone = j['phone'] ?? '',
-        imageUrl = j['imageUrl'],
+        imageUrl = j['imageUrl'] ?? _shopImages[j['id']] ?? _categoryImages[j['categoryId']],
         // القسم يحكم: خارج الثلاثة لا توصيل حتى لو العلامة جت غلط.
         delivery = deliveryCategoryIds.contains(j['categoryId']),
         isOpen = j['isOpen'] == null ? true : _bool(j['isOpen']),
@@ -68,7 +96,7 @@ class Product {
         shopId = j['shopId'],
         name = j['name'],
         price = _num(j['price']),
-        imageUrl = j['imageUrl'];
+        imageUrl = j['imageUrl'] ?? _shopImages[j['shopId']];
 }
 
 class OrderItem {
@@ -123,4 +151,42 @@ class Order {
   String get summary => items.isNotEmpty
       ? items.map((i) => '${i.name} ×${i.quantity}').join('، ')
       : text;
+}
+
+
+// حسابات بأدوار: user عميل عادي / owner صاحب محل / admin إدارة المنصة.
+class AppUser {
+  final int id;
+  final String name;
+  final String phone;
+  final String? email;
+  final String role; // user | owner | admin
+  final int? shopId; // لصاحب المحل: رقم محله
+  final String? token;
+  const AppUser({
+    required this.id,
+    required this.name,
+    required this.phone,
+    this.email,
+    required this.role,
+    this.shopId,
+    this.token,
+  });
+  factory AppUser.fromJson(Map<String, dynamic> j, {String? token}) => AppUser(
+        id: (j['id'] as num?)?.toInt() ?? 0,
+        name: j['name'] ?? '',
+        phone: j['phone'] ?? '',
+        email: j['email'],
+        role: j['role'] ?? 'user',
+        shopId: (j['shopId'] as num?)?.toInt(),
+        token: token ?? j['token'],
+      );
+  bool get isUser => role == 'user';
+  bool get isOwner => role == 'owner';
+  bool get isAdmin => role == 'admin';
+  String get roleLabel => switch (role) {
+        'admin' => 'إدارة المنصة',
+        'owner' => 'صاحب محل',
+        _ => 'عميل',
+      };
 }

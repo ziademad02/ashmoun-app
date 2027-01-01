@@ -1,14 +1,21 @@
 import 'package:flutter/material.dart';
+import '../api_service.dart';
+import '../models.dart';
 import '../theme.dart';
 import 'admin_screen.dart';
 import 'delivery_screen.dart';
 import 'home_screen.dart';
+import 'login_screen.dart';
 import 'orders_screen.dart';
 import 'owner_screen.dart';
 
-// الهيكل الرئيسي: شريط تنقل سفلي واضح (الرئيسية / طلباتي / المزيد).
+// التنقل حسب الدور:
+// - عميل عادي: الرئيسية / المتاجر / طلباتي / حسابي
+// - صاحب محل: لوحة محله (طلبات ومنتجات) / الرئيسية / حسابي
+// - إدارة: لوحة الإدارة (كل المحلات والطلبات والعمولة) / المتاجر / الطلبات / حسابي
 class AppShell extends StatefulWidget {
-  const AppShell({super.key});
+  final AppUser user;
+  const AppShell({super.key, required this.user});
   @override
   State<AppShell> createState() => _State();
 }
@@ -18,91 +25,259 @@ class _State extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      const HomeScreen(),
-      const HomeScreen(),
-      const OrdersScreen(),
-      const MoreScreen(),
-    ];
+    final user = widget.user;
+    final List<Widget> pages;
+    final List<NavigationDestination> destinations;
+    if (user.isOwner) {
+      pages = [
+        OwnerScreen(shopId: user.shopId ?? 1, lockShop: true),
+        const HomeScreen(),
+        AccountScreen(user: user),
+      ];
+      destinations = const [
+        NavigationDestination(
+          icon: Icon(Icons.storefront_outlined),
+          selectedIcon: Icon(Icons.storefront_rounded),
+          label: 'محلي',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.home_outlined),
+          selectedIcon: Icon(Icons.home_rounded),
+          label: 'الرئيسية',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.person_outline_rounded),
+          selectedIcon: Icon(Icons.person_rounded),
+          label: 'حسابي',
+        ),
+      ];
+    } else if (user.isAdmin) {
+      pages = [
+        const AdminScreen(),
+        const HomeScreen(),
+        const OrdersScreen(),
+        AccountScreen(user: user),
+      ];
+      destinations = const [
+        NavigationDestination(
+          icon: Icon(Icons.admin_panel_settings_outlined),
+          selectedIcon: Icon(Icons.admin_panel_settings_rounded),
+          label: 'الإدارة',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.storefront_outlined),
+          selectedIcon: Icon(Icons.storefront_rounded),
+          label: 'المتاجر',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.receipt_long_outlined),
+          selectedIcon: Icon(Icons.receipt_long_rounded),
+          label: 'الطلبات',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.person_outline_rounded),
+          selectedIcon: Icon(Icons.person_rounded),
+          label: 'حسابي',
+        ),
+      ];
+    } else {
+      pages = [
+        const HomeScreen(),
+        const HomeScreen(),
+        const OrdersScreen(),
+        AccountScreen(user: user),
+      ];
+      destinations = const [
+        NavigationDestination(
+          icon: Icon(Icons.home_outlined),
+          selectedIcon: Icon(Icons.home_rounded),
+          label: 'الرئيسية',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.storefront_outlined),
+          selectedIcon: Icon(Icons.storefront_rounded),
+          label: 'المتاجر',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.receipt_long_outlined),
+          selectedIcon: Icon(Icons.receipt_long_rounded),
+          label: 'طلباتي',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.person_outline_rounded),
+          selectedIcon: Icon(Icons.person_rounded),
+          label: 'حسابي',
+        ),
+      ];
+    }
+    final safeIndex = index.clamp(0, pages.length - 1);
     return Scaffold(
-      body: SafeArea(child: IndexedStack(index: index, children: pages)),
+      body: SafeArea(
+          child: IndexedStack(index: safeIndex, children: pages)),
       bottomNavigationBar: DecoratedBox(
         decoration: const BoxDecoration(
           color: Colors.white,
           border: Border(top: BorderSide(color: kLine)),
         ),
         child: NavigationBar(
-          selectedIndex: index,
+          selectedIndex: safeIndex,
           onDestinationSelected: (i) => setState(() => index = i),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home_rounded),
-              label: 'الرئيسية',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.storefront_outlined),
-              selectedIcon: Icon(Icons.storefront_rounded),
-              label: 'المتاجر',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.receipt_long_outlined),
-              selectedIcon: Icon(Icons.receipt_long_rounded),
-              label: 'طلباتي',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline_rounded),
-              selectedIcon: Icon(Icons.person_rounded),
-              label: 'حسابي',
-            ),
-          ],
+          destinations: destinations,
         ),
       ),
     );
   }
 }
 
-// المزيد: دخول صاحب المحل والتوصيل والإدارة، منفصلة عن تجربة العميل.
-class MoreScreen extends StatelessWidget {
-  const MoreScreen({super.key});
+// حسابي: بيانات الحساب والدور، وروابط حسب الصلاحية، وتسجيل خروج.
+class AccountScreen extends StatelessWidget {
+  final AppUser user;
+  const AccountScreen({super.key, required this.user});
 
   void _push(BuildContext context, Widget screen) => Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => screen),
       );
 
+  void _logout(BuildContext context) {
+    Api.logout();
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (_) => false,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final roleIcon = switch (user.role) {
+      'admin' => Icons.admin_panel_settings_outlined,
+      'owner' => Icons.storefront_outlined,
+      _ => Icons.person_outline_rounded,
+    };
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
       children: [
-        Text('المزيد', style: Theme.of(context).textTheme.headlineMedium),
-        const SizedBox(height: 6),
-        const Text('أقسام تشغيل المنصة لأصحاب المحلات وفريق التوصيل والإدارة',
-            style: TextStyle(color: kMuted, height: 1.55)),
-        const SizedBox(height: 26),
-        _entry(
-          context,
-          icon: Icons.storefront_outlined,
-          title: 'صفحة صاحب المحل',
-          subtitle: 'طلبات التوصيل وإدارة المنتجات وبيانات الدليل',
-          onTap: () => _push(context, const OwnerScreen()),
+        Text('حسابي', style: Theme.of(context).textTheme.headlineMedium),
+        const SizedBox(height: 18),
+        Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(26),
+            gradient: const LinearGradient(
+              colors: [kGreenDeep, kGreen],
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+            ),
+            boxShadow: kShadow,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: Image.network(
+                  'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1000&q=70',
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                ),
+              ),
+              const Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [Color(0xE606402B), Color(0x990B6B45)],
+                      begin: Alignment.centerRight,
+                      end: Alignment.centerLeft,
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 62,
+                      height: 62,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.16),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.35)),
+                      ),
+                      child: Icon(roleIcon, color: Colors.white, size: 31),
+                    ),
+                    const SizedBox(width: 15),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(user.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${user.roleLabel}${user.phone.isEmpty ? '' : ' • ${user.phone}'}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                color: Colors.white70, fontSize: 13.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 22),
+        if (user.isOwner)
+          _entry(
+            context,
+            icon: Icons.storefront_outlined,
+            title: 'لوحة محلي',
+            subtitle: 'طلبات التوصيل ومنتجات محلك',
+            onTap: () => _push(
+                context, OwnerScreen(shopId: user.shopId ?? 1, lockShop: true)),
+          ),
+        if (user.isAdmin) ...[
+          _entry(
+            context,
+            icon: Icons.admin_panel_settings_outlined,
+            title: 'لوحة الإدارة',
+            subtitle: 'كل المحلات والطلبات والمبيعات والعمولة',
+            onTap: () => _push(context, const AdminScreen()),
+          ),
+          const SizedBox(height: 13),
+          _entry(
+            context,
+            icon: Icons.delivery_dining_outlined,
+            title: 'التوصيل',
+            subtitle: 'طلبات التوصيل المقبولة ومشاركة الموقع',
+            onTap: () => _push(context, const DeliveryScreen()),
+          ),
+        ],
+        if (user.isUser)
+          _entry(
+            context,
+            icon: Icons.receipt_long_outlined,
+            title: 'طلباتي',
+            subtitle: 'طلبات التوصيل وحالتها وتتبعها',
+            onTap: () => _push(context, const OrdersScreen()),
+          ),
+        const SizedBox(height: 13),
         _entry(
           context,
-          icon: Icons.delivery_dining_outlined,
-          title: 'التوصيل',
-          subtitle: 'طلبات التوصيل المقبولة فقط ومشاركة الموقع أثناء التوصيل',
-          onTap: () => _push(context, const DeliveryScreen()),
-        ),
-        const SizedBox(height: 14),
-        _entry(
-          context,
-          icon: Icons.admin_panel_settings_outlined,
-          title: 'لوحة الإدارة',
-          subtitle: 'طلبات التوصيل والمبيعات والعمولة',
-          onTap: () => _push(context, const AdminScreen()),
+          icon: Icons.logout_rounded,
+          title: 'تسجيل الخروج',
+          subtitle: 'ارجع لشاشة الدخول واختر حسابًا آخر',
+          danger: true,
+          onTap: () => _logout(context),
         ),
       ],
     );
@@ -114,6 +289,7 @@ class MoreScreen extends StatelessWidget {
     required String title,
     required String subtitle,
     required VoidCallback onTap,
+    bool danger = false,
   }) {
     return Container(
       decoration: BoxDecoration(
@@ -133,10 +309,11 @@ class MoreScreen extends StatelessWidget {
                 width: 54,
                 height: 54,
                 decoration: BoxDecoration(
-                  color: kGreenSoft,
+                  color: danger ? const Color(0xFFF7E3E1) : kGreenSoft,
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: Icon(icon, size: 27, color: kGreenDark),
+                child: Icon(icon,
+                    size: 27, color: danger ? kRed : kGreenDark),
               ),
               const SizedBox(width: 15),
               Expanded(
@@ -144,9 +321,13 @@ class MoreScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleMedium),
                     const SizedBox(height: 4),
                     Text(subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall),
                   ],
                 ),

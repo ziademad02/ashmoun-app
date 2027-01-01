@@ -1,0 +1,207 @@
+const store = require('./store');
+const auth = require('./auth');
+
+// حفظ دائم في MySQL بـ mysql2 لما DATABASE_URL موجودة.
+// - من غير DATABASE_URL: شغل في الذاكرة زي ما هو (تجربة محلية / Vercel من غير قاعدة).
+// - مع DATABASE_URL: إنشاء الجداول تلقائيًا + بذرة أول مرة، تحميل البيانات
+//   في الذاكرة عند أول طلب، وكتابة كل تعديل راجع للقاعدة (write-through).
+// لو الاتصال فشل بنسجل الخطأ ونكمل في الذاكرة بدل ما التطبيق يقع.
+let pool = null;
+let initPromise = null;
+let enabled = false;
+
+const CREATE_TABLES = [
+  `CREATE TABLE IF NOT EXISTS categories (id INT PRIMARY KEY, name VARCHAR(100), icon VARCHAR(40), image_url TEXT, delivery TINYINT DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS users (id INT PRIMARY KEY, name VARCHAR(150), phone VARCHAR(30) UNIQUE, email VARCHAR(190) UNIQUE, password_hash VARCHAR(255), password_salt VARCHAR(64), role VARCHAR(20) DEFAULT 'user', shop_id INT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(role), INDEX(shop_id))`,
+  `CREATE TABLE IF NOT EXISTS shops (id INT PRIMARY KEY, category_id INT, owner_id INT NULL, name VARCHAR(200), description TEXT, phone VARCHAR(30), image_url TEXT, delivery TINYINT DEFAULT 0, is_open TINYINT DEFAULT 1, area VARCHAR(150), eta_minutes INT NULL, delivery_fee DECIMAL(10,2) NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`,
+  `CREATE TABLE IF NOT EXISTS products (id INT PRIMARY KEY, shop_id INT, name VARCHAR(200), price DECIMAL(10,2), image_url TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(shop_id))`,
+  `CREATE TABLE IF NOT EXISTS reviews (id INT PRIMARY KEY, shop_id INT, customer_name VARCHAR(100), stars INT, comment TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(shop_id))`,
+  `CREATE TABLE IF NOT EXISTS orders (id INT PRIMARY KEY, shop_id INT, shop_name VARCHAR(200), shop_phone VARCHAR(30), type VARCHAR(20) DEFAULT 'order', delivery TINYINT DEFAULT 1, customer_name VARCHAR(100), customer_phone VARCHAR(30), address TEXT, order_text TEXT, note TEXT, status VARCHAR(30) DEFAULT 'pending', reject_reason VARCHAR(30) NULL, total DECIMAL(10,2) NULL, commission DECIMAL(10,2) DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(shop_id), INDEX(status))`,
+  `CREATE TABLE IF NOT EXISTS order_items (id INT AUTO_INCREMENT PRIMARY KEY, order_id INT, product_id INT, product_name VARCHAR(200), price DECIMAL(10,2), quantity INT, line_total DECIMAL(10,2), INDEX(order_id))`,
+  `CREATE TABLE IF NOT EXISTS order_locations (order_id INT PRIMARY KEY, lat DOUBLE, lng DOUBLE, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)`,
+];
+
+function makePool(url) {
+  const mysql = require('mysql2/promise');
+  const needsSsl = process.env.DATABASE_SSL === 'true' ||
+    /aiven|planetscale|railway|tidb|neon|supabase/i.test(url);
+  return mysql.createPool({
+    uri: url,
+    waitForConnections: true,
+    connectionLimit: 5,
+    ...(needsSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+  });
+}
+
+async function upsertAll(p) {
+  for (const c of store.categories) {
+    await p.query(
+      'INSERT INTO categories (id,name,icon,image_url,delivery) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name),icon=VALUES(icon),image_url=VALUES(image_url),delivery=VALUES(delivery)',
+      [c.id, c.name, c.icon, c.imageUrl || null, c.delivery ? 1 : 0]);
+  }
+  for (const u of auth.users) {
+    await p.query(
+      'INSERT INTO users (id,name,phone,email,password_hash,password_salt,role,shop_id) VALUES (?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name),phone=VALUES(phone),email=VALUES(email),password_hash=VALUES(password_hash),password_salt=VALUES(password_salt),role=VALUES(role),shop_id=VALUES(shop_id)',
+      [u.id, u.name, u.phone, u.email || null, u.passwordHash, u.salt, u.role, u.shopId || null]);
+  }
+  for (const s of store.shops) {
+    await p.query(
+      'INSERT INTO shops (id,category_id,owner_id,name,description,phone,image_url,delivery,is_open,area,eta_minutes,delivery_fee) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE category_id=VALUES(category_id),owner_id=VALUES(owner_id),name=VALUES(name),description=VALUES(description),phone=VALUES(phone),image_url=VALUES(image_url),delivery=VALUES(delivery),is_open=VALUES(is_open),area=VALUES(area),eta_minutes=VALUES(eta_minutes),delivery_fee=VALUES(delivery_fee)',
+      [s.id, s.categoryId, s.ownerId || null, s.name, s.description || '', s.phone || '', s.imageUrl || null,
+       store.shopDelivery(s) ? 1 : 0, s.isOpen ? 1 : 0, s.area || '', s.etaMinutes ?? null, s.deliveryFee ?? null]);
+  }
+  for (const pr of store.products) {
+    await p.query(
+      'INSERT INTO products (id,shop_id,name,price,image_url) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE shop_id=VALUES(shop_id),name=VALUES(name),price=VALUES(price),image_url=VALUES(image_url)',
+      [pr.id, pr.shopId, pr.name, pr.price, pr.imageUrl || null]);
+  }
+  for (const r of store.reviews) {
+    await p.query(
+      'INSERT INTO reviews (id,shop_id,customer_name,stars,comment) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE shop_id=VALUES(shop_id),customer_name=VALUES(customer_name),stars=VALUES(stars),comment=VALUES(comment)',
+      [r.id, r.shopId, r.customerName, r.stars, r.comment || '']);
+  }
+  for (const o of store.orders) {
+    await p.query(
+      'INSERT INTO orders (id,shop_id,shop_name,shop_phone,type,delivery,customer_name,customer_phone,address,order_text,note,status,reject_reason,total,commission) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status),reject_reason=VALUES(reject_reason),total=VALUES(total),commission=VALUES(commission),note=VALUES(note),order_text=VALUES(order_text)',
+      [o.id, o.shopId, o.shopName || '', o.shopPhone || '', o.type || 'order', o.delivery ? 1 : 0,
+       o.customerName, o.customerPhone, o.address || '', o.text || '', o.note || '', o.status,
+       o.rejectReason || null, o.total ?? null, o.commission || 0]);
+    await p.query('DELETE FROM order_items WHERE order_id=?', [o.id]);
+    for (const item of o.items || []) {
+      await p.query(
+        'INSERT INTO order_items (order_id,product_id,product_name,price,quantity,line_total) VALUES (?,?,?,?,?,?)',
+        [o.id, item.productId, item.name, item.price, item.quantity, item.lineTotal]);
+    }
+  }
+  for (const [orderId, loc] of Object.entries(store.locations)) {
+    await p.query(
+      'INSERT INTO order_locations (order_id,lat,lng) VALUES (?,?,?) ON DUPLICATE KEY UPDATE lat=VALUES(lat),lng=VALUES(lng)',
+      [Number(orderId), loc.lat, loc.lng]);
+  }
+}
+
+const num = (v) => (v == null ? null : Number(v));
+async function loadAll(p) {
+  const [cats] = await p.query('SELECT * FROM categories ORDER BY id');
+  if (!cats.length) return false; // قاعدة فاضية: هنبذر من الذاكرة
+  store.categories.splice(0, store.categories.length, ...cats.map((c) => ({
+    id: c.id, name: c.name, icon: c.icon, imageUrl: c.image_url,
+    delivery: store.isDeliveryCategory(c),
+  })));
+  const [users] = await p.query('SELECT * FROM users ORDER BY id');
+  if (users.length) {
+    auth.users.splice(0, auth.users.length, ...users.map((u) => ({
+      id: u.id, name: u.name, phone: u.phone, email: u.email,
+      passwordHash: u.password_hash, salt: u.password_salt,
+      role: u.role, shopId: u.shop_id,
+    })));
+    if (auth.setNextUserId) auth.setNextUserId(Math.max(...users.map((u) => u.id)) + 1);
+  }
+  const [shops] = await p.query('SELECT * FROM shops ORDER BY id');
+  store.shops.splice(0, store.shops.length, ...shops.map((s) => {
+    const shop = {
+      id: s.id, categoryId: s.category_id, ownerId: s.owner_id, name: s.name,
+      description: s.description || '', phone: s.phone || '', imageUrl: s.image_url,
+      isOpen: !!s.is_open, area: s.area || '',
+      etaMinutes: s.eta_minutes, deliveryFee: num(s.delivery_fee),
+    };
+    shop.delivery = store.shopDelivery(shop);
+    if (!shop.delivery) { delete shop.etaMinutes; delete shop.deliveryFee; }
+    return shop;
+  }));
+  const [products] = await p.query('SELECT * FROM products ORDER BY id');
+  store.products.splice(0, store.products.length, ...products.map((pr) => ({
+    id: pr.id, shopId: pr.shop_id, name: pr.name, price: Number(pr.price), imageUrl: pr.image_url,
+  })));
+  const [reviews] = await p.query('SELECT * FROM reviews ORDER BY id');
+  store.reviews.splice(0, store.reviews.length, ...reviews.map((r) => ({
+    id: r.id, shopId: r.shop_id, customerName: r.customer_name, stars: r.stars, comment: r.comment || '',
+  })));
+  const [items] = await p.query('SELECT * FROM order_items ORDER BY id');
+  const [orders] = await p.query('SELECT * FROM orders ORDER BY id DESC');
+  store.orders.splice(0, store.orders.length, ...orders.map((o) => ({
+    id: o.id, shopId: o.shop_id, shopName: o.shop_name || '', shopPhone: o.shop_phone || '',
+    delivery: !!o.delivery, type: o.type || 'order',
+    customerName: o.customer_name, customerPhone: o.customer_phone,
+    address: o.address || '', text: o.order_text || '', note: o.note || '',
+    items: items.filter((i) => i.order_id === o.id).map((i) => ({
+      productId: i.product_id, name: i.product_name, price: Number(i.price),
+      quantity: i.quantity, lineTotal: Number(i.line_total),
+    })),
+    status: o.status, rejectReason: o.reject_reason,
+    total: num(o.total), commission: Number(o.commission || 0),
+    createdAt: o.created_at ? new Date(o.created_at).toISOString() : undefined,
+  })));
+  const [locs] = await p.query('SELECT * FROM order_locations');
+  for (const key of Object.keys(store.locations)) delete store.locations[key];
+  for (const l of locs) {
+    store.locations[l.order_id] = { lat: l.lat, lng: l.lng, at: l.updated_at };
+  }
+  if (store.setNextIds) {
+    store.setNextIds({
+      order: (orders.length ? Math.max(...orders.map((o) => o.id)) : 0) + 1,
+      product: Math.max(100, (products.length ? Math.max(...products.map((p) => p.id)) : 0) + 1),
+      review: Math.max(100, (reviews.length ? Math.max(...reviews.map((r) => r.id)) : 0) + 1),
+    });
+  }
+  return true;
+}
+
+// تهيئة مرة واحدة. options.pool للاختبارات بحقن pool وهمي.
+async function init(options = {}) {
+  if (initPromise && !options.pool) return initPromise;
+  const run = (async () => {
+    const url = options.url ?? process.env.DATABASE_URL;
+    if (!options.pool && !url) {
+      enabled = false;
+      return { enabled: false, reason: 'no DATABASE_URL, in-memory' };
+    }
+    try {
+      pool = options.pool || makePool(url);
+      for (const sql of CREATE_TABLES) await pool.query(sql);
+      const loaded = await loadAll(pool);
+      if (!loaded) await upsertAll(pool); // بذرة أول مرة
+      enabled = true;
+      return { enabled: true, seeded: !loaded };
+    } catch (e) {
+      console.error('MySQL init failed, falling back to in-memory:', e.message);
+      enabled = false;
+      pool = null;
+      return { enabled: false, reason: e.message };
+    }
+  })();
+  if (!options.pool) initPromise = run;
+  return run;
+}
+
+// كتابة التعديلات راجعة للقاعدة بعد أي عملية كتابة. من غير قاعدة: لا شيء.
+async function persist() {
+  if (!enabled || !pool) return false;
+  try {
+    await upsertAll(pool);
+    return true;
+  } catch (e) {
+    console.error('MySQL persist failed:', e.message);
+    return false;
+  }
+}
+
+// Middleware: أول طلب يهيئ القاعدة، وبعد أي كتابة ناجحة يحفظ.
+function middleware(req, res, next) {
+  init()
+    .then(() => {
+      if (req.method !== 'GET') {
+        res.on('finish', () => {
+          if (res.statusCode < 400) persist();
+        });
+      }
+      next();
+    })
+    .catch(() => next());
+}
+
+module.exports = {
+  init, persist, middleware, CREATE_TABLES,
+  get enabled() { return enabled; },
+  _resetForTests() { pool = null; initPromise = null; enabled = false; },
+};

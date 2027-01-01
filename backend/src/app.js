@@ -1,23 +1,37 @@
 const express = require('express');
 const cors = require('cors');
 const store = require('./store');
+const auth = require('./auth');
+const db = require('./db');
 const app = express();
-app.use(cors()); app.use(express.json({limit:'2mb'}));
+app.use(cors()); app.use(express.json({limit:'2mb'})); app.use(db.middleware); app.use(auth.attachUser);
 const percent = () => Number(process.env.COMMISSION_PERCENT || 10);
-const wrap = fn => (req,res) => { try { res.json(fn(req)); } catch(e){ res.status(400).json({error:e.message}); } };
-app.get('/api/health', (req,res)=>res.json({ok:true,app:'أشمون في جيبك'}));
+const wrap = fn => (req,res) => { try { res.json(fn(req)); } catch(e){ res.status(e.status||400).json({error:e.message}); } };
+app.get('/api/health', (req,res)=>res.json({ok:true,app:'أشمون في جيبك',database:db.enabled?'mysql':'memory'}));
+// حسابات بأدوار: user / owner / admin (حسابات تجربة في auth.js).
+app.post('/api/auth/login', wrap(req=>auth.login(req.body||{})));
+app.post('/api/auth/register', wrap(req=>auth.register(req.body||{})));
+app.get('/api/auth/me', auth.requireRole('user','owner','admin'), wrap(req=>({user:auth.publicUser(req.user)})));
 app.get('/api/categories', wrap(()=>store.categories));
 app.get('/api/shops', wrap(req=>store.listShops(req.query)));
 app.get('/api/shops/:id/products', wrap(req=>store.products.filter(p=>p.shopId===Number(req.params.id))));
-app.post('/api/shops/:id/products', wrap(req=>store.addProduct(req.params.id,req.body)));
+app.post('/api/shops/:id/products', auth.requireRole('owner','admin'), wrap(req=>{
+  if (req.user.role==='owner' && Number(req.user.shopId)!==Number(req.params.id)) { const e=new Error('تقدر تدير منتجات محلك بس'); e.status=403; throw e; }
+  return store.addProduct(req.params.id,req.body);
+}));
 app.get('/api/shops/:id/reviews', wrap(req=>store.reviews.filter(r=>r.shopId===Number(req.params.id))));
 app.post('/api/shops/:id/reviews', wrap(req=>store.addReview(req.params.id,req.body)));
 app.get('/api/orders', wrap(req=>req.query.status?store.orders.filter(o=>o.status===req.query.status):store.orders));
 app.post('/api/orders', wrap(req=>store.createOrder(req.body,percent())));
-app.patch('/api/orders/:id/status', wrap(req=>store.setOrderStatus(req.params.id,req.body.status,req.body.total,percent(),req.body.rejectReason)));
+app.patch('/api/orders/:id/status', auth.requireRole('owner','admin'), wrap(req=>{
+  const order=store.orders.find(o=>o.id===Number(req.params.id));
+  if (req.user.role==='owner' && order && Number(req.user.shopId)!==Number(order.shopId)) { const e=new Error('الطلب ده مش لمحلك'); e.status=403; throw e; }
+  return store.setOrderStatus(req.params.id,req.body.status,req.body.total,percent(),req.body.rejectReason);
+}));
 app.post('/api/orders/:id/location', wrap(req=>store.setOrderLocation(req.params.id,req.body.lat,req.body.lng)));
 app.get('/api/orders/:id/location', wrap(req=>store.locations[req.params.id]||null));
-app.get('/api/admin/summary', wrap(()=>store.adminSummary()));
+app.get('/api/admin/summary', auth.requireRole('admin'), wrap(()=>store.adminSummary()));
+app.get('/api/admin/shops', auth.requireRole('admin'), wrap(()=>store.listShops({})));
 // رفع صورة مضغوطة على Cloudinary المجاني (يحتاج مفاتيحك في .env)
 app.post('/api/upload', async (req,res)=>{
   if(!process.env.CLOUDINARY_CLOUD_NAME) return res.status(501).json({error:'Cloudinary لسه مش متربط'});

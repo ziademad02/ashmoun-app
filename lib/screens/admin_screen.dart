@@ -14,6 +14,7 @@ class AdminScreen extends StatefulWidget {
 class _State extends State<AdminScreen> {
   late Future<dynamic> _summary;
   late Future<List<Order>> _orders;
+  late Future<List<Shop>> _shops;
 
   @override
   void initState() {
@@ -24,6 +25,7 @@ class _State extends State<AdminScreen> {
   void _reload() {
     _summary = Api.adminSummary();
     _orders = Api.orders();
+    _shops = Api.shops();
   }
 
   @override
@@ -42,6 +44,12 @@ class _State extends State<AdminScreen> {
               subtitle: 'طلبات الصيدليات والمطاعم والسوبر ماركت وعمولتها',
             ),
             _orderList(),
+            const SizedBox(height: 28),
+            const SectionTitle(
+              title: 'كل المحلات والخدمات',
+              subtitle: 'التوصيل للصيدليات والمطاعم والسوبر ماركت، والباقي دليل مكالمة وواتساب',
+            ),
+            _shopList(),
           ],
         ),
       ),
@@ -119,6 +127,65 @@ class _State extends State<AdminScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _shopList() {
+    return FutureBuilder<List<Shop>>(
+      future: _shops,
+      builder: (context, snap) {
+        if (!snap.hasData) {
+          return const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+        return Column(
+          children: [
+            for (final shop in snap.data!) ...[
+              Container(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: kLine),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    children: [
+                      ShopThumb(imageUrl: shop.imageUrl, size: 62, radius: 16),
+                      const SizedBox(width: 13),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(shop.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w800)),
+                            const SizedBox(height: 3),
+                            Text(
+                                '${shop.area} • ${shop.phone}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    color: kMuted, fontSize: 12.5)),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ServiceTypePill(delivery: shop.delivery),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 11),
+            ],
+          ],
+        );
+      },
     );
   }
 

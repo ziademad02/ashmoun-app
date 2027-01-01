@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const store = require('../src/store');
 const { commissionFor } = require('../src/commission');
+const auth = require('../src/auth');
 
 test('commission', () => assert.equal(commissionFor(200, 10), 20));
 
@@ -201,4 +202,25 @@ test('delivery order carries delivery flag and rejects non-delivery status', () 
   assert.throws(() => store.setOrderStatus(o.id, 'completed'), /حالة غير صحيحة/);
   const loc = store.setOrderLocation(o.id, 30.3, 30.98);
   assert.equal(loc.lat, 30.3);
+});
+
+test('auth roles: seed user/owner/admin login, wrong password and role rejected', () => {
+  const user = auth.login({ phone: '01011111111', password: '123456', role: 'user' });
+  assert.equal(user.user.role, 'user'); assert.ok(user.token);
+  const owner = auth.login({ identifier: 'owner@ashmoun.app', password: '123456' });
+  assert.equal(owner.user.role, 'owner'); assert.equal(owner.user.shopId, 1);
+  const admin = auth.login({ phone: '01033333333', password: '123456', role: 'admin' });
+  assert.equal(admin.user.role, 'admin');
+  assert.equal(auth.verifyToken(admin.token).role, 'admin');
+  assert.throws(() => auth.login({ phone: '01011111111', password: 'wrong' }), /غلط/);
+  assert.throws(() => auth.login({ phone: '01011111111', password: '123456', role: 'admin' }), /مش من النوع/);
+  const fresh = auth.register({ name: 'عميل جديد', phone: '01099999999', password: '123456' });
+  assert.equal(fresh.user.role, 'user');
+  assert.throws(() => auth.register({ name: 'تكرار', phone: '01099999999', password: '123456' }), /مسجل/);
+});
+
+test('images: every category/shop/product has a real image URL', () => {
+  for (const c of store.categories) assert.match(c.imageUrl, /^https:\/\/images\.unsplash\.com\//, c.name);
+  for (const s of store.shops) assert.match(s.imageUrl, /^https:\/\/images\.unsplash\.com\//, s.name);
+  for (const p of store.products) assert.match(p.imageUrl, /^https:\/\/images\.unsplash\.com\//, p.name);
 });

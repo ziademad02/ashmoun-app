@@ -5,9 +5,10 @@ import 'package:http/http.dart' as http;
 import 'demo_data.dart';
 import 'models.dart';
 
-// غيّر الرابط ده لرابط السيرفر بعد النشر. للعرض على موبايل حقيقي استخدم IP الكمبيوتر.
-const String kApiBase =
-    String.fromEnvironment('API_BASE', defaultValue: 'http://10.0.2.2:3000/api');
+// الباك إند المنشور مجانيًا على Vercel. كل نداءات التطبيق بتروح له.
+// للتجربة المحلية: --dart-define=API_BASE=http://10.0.2.2:3000/api
+const String kApiBase = String.fromEnvironment('API_BASE',
+    defaultValue: 'https://ashmoun-backend.vercel.app/api');
 
 // مهلة قصيرة: لو الباك إند مش شغال التطبيق يعرض البيانات الاحتياطية فورًا
 // بدل ما يفضل في تحميل لا نهائي.
@@ -17,6 +18,16 @@ class Api {
   // true لما الباك إند مش متاح وبنعرض البيانات الاحتياطية المدمجة.
   static final ValueNotifier<bool> demoMode = ValueNotifier<bool>(false);
 
+  // المستخدم الحالي بعد الدخول (user / owner / admin) وتوكنه بيتبعت مع كل طلب.
+  static final ValueNotifier<AppUser?> currentUser =
+      ValueNotifier<AppUser?>(null);
+
+  static Map<String, String> get _headers => {
+        'Content-Type': 'application/json',
+        if (currentUser.value?.token != null)
+          'Authorization': 'Bearer ${currentUser.value!.token}',
+      };
+
   // طلبات/حجوزات اتعملت محليًا في الوضع الاحتياطي، عشان الفلو يكمل من غير سيرفر.
   static final List<Order> _demoOrders = [];
   static int _nextDemoOrderId = 1;
@@ -24,7 +35,7 @@ class Api {
   static int _nextDemoProductId = 1000;
 
   static Future<dynamic> _get(String p) async {
-    final r = await http.get(Uri.parse('$kApiBase$p')).timeout(kApiTimeout);
+    final r = await http.get(Uri.parse('$kApiBase$p'), headers: _headers).timeout(kApiTimeout);
     if (r.statusCode >= 400) throw Exception('خطأ ${r.statusCode}');
     demoMode.value = false;
     return jsonDecode(utf8.decode(r.bodyBytes));
@@ -46,13 +57,87 @@ class Api {
 
   static Future<dynamic> _post(String p, Map<String, dynamic> b) => _send(
         () => http.post(Uri.parse('$kApiBase$p'),
-            headers: {'Content-Type': 'application/json'}, body: jsonEncode(b)),
+            headers: _headers, body: jsonEncode(b)),
       );
 
   static Future<dynamic> _patch(String p, Map<String, dynamic> b) => _send(
         () => http.patch(Uri.parse('$kApiBase$p'),
-            headers: {'Content-Type': 'application/json'}, body: jsonEncode(b)),
+            headers: _headers, body: jsonEncode(b)),
       );
+
+
+  // دخول بحساب ودور: user / owner / admin.
+  // بيجرب الباك إند الأول، ولو مش متاح أو لسه النسخة القديمة من غير
+  // /auth (404) بيتحقق من حسابات التجربة محليًا عشان التجربة تكمل.
+  static Future<AppUser> login({
+    required String phone,
+    required String password,
+    required String role,
+  }) async {
+    try {
+      final data = await _post('/auth/login',
+          {'phone': phone.trim(), 'password': password, 'role': role});
+      final user = AppUser.fromJson(
+          (data['user'] as Map).cast<String, dynamic>(),
+          token: data['token'] as String?);
+      currentUser.value = user;
+      return user;
+    } catch (e) {
+      final s = e.toString();
+      final backendOldOrDown =
+          _isConnectionError(e) || s.contains('خطأ 404') || s.contains('Cannot POST');
+      if (!backendOldOrDown) rethrow;
+      demoMode.value = true;
+      final clean = phone.replaceAll(RegExp(r'[^0-9]'), '');
+      for (final account in demoAccounts) {
+        if (account.phone == clean &&
+            account.password == password &&
+            account.role == role) {
+          final user = AppUser(
+            id: demoAccounts.indexOf(account) + 1,
+            name: account.name,
+            phone: account.phone,
+            role: account.role,
+            shopId: account.shopId,
+          );
+          currentUser.value = user;
+          return user;
+        }
+      }
+      throw Exception('رقم الموبايل أو كلمة السر غلط، أو نوع الحساب مش مطابق');
+    }
+  }
+
+  // إنشاء حساب عميل عادي جديد.
+  static Future<AppUser> register({
+    required String name,
+    required String phone,
+    required String password,
+  }) async {
+    try {
+      final data = await _post('/auth/register',
+          {'name': name.trim(), 'phone': phone.trim(), 'password': password});
+      final user = AppUser.fromJson(
+          (data['user'] as Map).cast<String, dynamic>(),
+          token: data['token'] as String?);
+      currentUser.value = user;
+      return user;
+    } catch (e) {
+      final s = e.toString();
+      if (!_isConnectionError(e) &&
+          !s.contains('خطأ 404') &&
+          !s.contains('Cannot POST')) {
+        rethrow;
+      }
+      demoMode.value = true;
+      final user = AppUser(
+          id: 100, name: name.trim(), phone: phone.trim(), role: 'user');
+      currentUser.value = user;
+      return user;
+    }
+  }
+
+  static void logout() => currentUser.value = null;
 
   static Future<List<ShopCategory>> categories() async {
     try {

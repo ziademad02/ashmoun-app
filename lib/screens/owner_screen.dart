@@ -9,13 +9,15 @@ import '../widgets.dart';
 // - صيدليات/مطاعم/سوبر ماركت: قبول بالسعر ثم تجهيز ثم خروج للتوصيل.
 // - أي مكان تاني: دليل فقط، إدارة بياناته وخدماته المعروضة، بلا طلبات.
 class OwnerScreen extends StatefulWidget {
-  const OwnerScreen({super.key});
+  final int shopId;
+  final bool lockShop; // صاحب المحل يدير محله بس
+  const OwnerScreen({super.key, this.shopId = 1, this.lockShop = false});
   @override
   State<OwnerScreen> createState() => _State();
 }
 
 class _State extends State<OwnerScreen> {
-  int shopId = 1;
+  late int shopId = widget.shopId;
   Shop? currentShop;
   late Future<List<Shop>> _shops;
   late Future<List<Order>> _orders;
@@ -240,6 +242,44 @@ class _State extends State<OwnerScreen> {
         currentShop ??=
             snap.data!.where((s) => s.id == shopId).firstOrNull ??
                 snap.data!.first;
+        if (widget.lockShop) {
+          final shop = currentShop!;
+          return Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: kLine),
+              boxShadow: kShadow,
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ShopCover(shop: shop, height: 140),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(shop.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleLarge),
+                      const SizedBox(height: 4),
+                      Text(
+                          shop.delivery
+                              ? 'محلك في قسم توصيل: الطلبات والمنتجات من هنا'
+                              : 'مكانك في الدليل: التواصل مكالمة أو واتساب',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
         return SizedBox(
           height: 52,
           child: ListView.separated(

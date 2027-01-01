@@ -1,0 +1,114 @@
+const crypto = require('crypto');
+
+// حسابات بأدوار: user (عميل عادي) / owner (صاحب محل) / admin (إدارة المنصة).
+// كلمات السر متخزنة مهشّرة (scrypt + ملح لكل حساب)، مش نص صريح أبدًا.
+// الحسابات التجريبية للتجربة فقط وتتغير قبل الإطلاق الحقيقي.
+const ROLES = ['user', 'owner', 'admin'];
+const hashPassword = (password, salt = crypto.randomBytes(16).toString('hex')) => ({
+  salt,
+  hash: crypto.scryptSync(String(password), salt, 64).toString('hex'),
+});
+const verifyPassword = (password, salt, hash) => {
+  const candidate = crypto.scryptSync(String(password), salt, 64);
+  const expected = Buffer.from(hash, 'hex');
+  return candidate.length === expected.length && crypto.timingSafeEqual(candidate, expected);
+};
+
+let nextUserId = 100;
+const users = [];
+function seedUser({ id, name, phone, email, password, role, shopId = null }) {
+  const { salt, hash } = hashPassword(password);
+  const user = { id, name, phone, email, role, shopId, salt, passwordHash: hash };
+  users.push(user);
+  return user;
+}
+// حسابات التجربة (معروضة في شاشة الدخول في التطبيق):
+seedUser({ id: 1, name: 'مستخدم أشمون', phone: '01011111111', email: 'user@ashmoun.app', password: '123456', role: 'user' });
+seedUser({ id: 2, name: 'صاحب سوبر ماركت النور', phone: '01022222222', email: 'owner@ashmoun.app', password: '123456', role: 'owner', shopId: 1 });
+seedUser({ id: 3, name: 'إدارة أشمون في جيبك', phone: '01033333333', email: 'admin@ashmoun.app', password: '123456', role: 'admin' });
+
+const publicUser = (u) => ({
+  id: u.id, name: u.name, phone: u.phone, email: u.email, role: u.role, shopId: u.shopId,
+});
+
+// توكن موقّع HMAC (JWT بسيط من غير مكتبات خارجية).
+const secret = () => process.env.JWT_SECRET || 'ashmoun-dev-secret-change-in-production';
+const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
+function signToken(user) {
+  const header = b64({ alg: 'HS256', typ: 'JWT' });
+  const payload = b64({
+    sub: user.id, role: user.role, shopId: user.shopId,
+    exp: Math.floor(Date.now() / 1000) + 30 * 24 * 3600,
+  });
+  const sig = crypto.createHmac('sha256', secret()).update(`${header}.${payload}`).digest('base64url');
+  return `${header}.${payload}.${sig}`;
+}
+function verifyToken(token) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 3) return null;
+  const sig = crypto.createHmac('sha256', secret()).update(`${parts[0]}.${parts[1]}`).digest('base64url');
+  if (sig.length !== parts[2].length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(parts[2]))) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString());
+    if (!payload.exp || payload.exp < Math.floor(Date.now() / 1000)) return null;
+    return users.find((u) => u.id === payload.sub) || null;
+  } catch { return null; }
+}
+
+const normalizePhone = (v) => String(v || '').replace(/[^0-9]/g, '').replace(/^20(?=1)/, '0');
+function findByIdentifier(identifier) {
+  const raw = String(identifier || '').trim().toLowerCase();
+  const phone = normalizePhone(identifier);
+  return users.find((u) => u.email === raw || normalizePhone(u.phone) === phone) || null;
+}
+
+function login({ identifier, phone, email, password, role } = {}) {
+  const user = findByIdentifier(identifier || phone || email);
+  if (!user || !verifyPassword(password || '', user.salt, user.passwordHash)) {
+    const err = new Error('رقم الموبايل أو كلمة السر غلط');
+    err.status = 401;
+    throw err;
+  }
+  if (role && ROLES.includes(role) && user.role !== role) {
+    const err = new Error('الحساب ده مش من النوع اللي اخترته');
+    err.status = 403;
+    throw err;
+  }
+  return { token: signToken(user), user: publicUser(user) };
+}
+
+// إنشاء حساب جديد: عميل عادي فقط من التطبيق.
+// حسابات صاحب المحل والإدارة بتتعمل من الإدارة بعد الاتفاق مع المحل.
+function register({ name, phone, email, password } = {}) {
+  if (!String(name || '').trim()) throw new Error('اكتب الاسم');
+  if (normalizePhone(phone).length < 10) throw new Error('اكتب رقم موبايل صحيح');
+  if (!password || String(password).length < 6) throw new Error('كلمة السر 6 حروف أو أرقام على الأقل');
+  if (findByIdentifier(phone) || (email && findByIdentifier(email))) {
+    throw new Error('في حساب مسجل بالبيانات دي، سجّل دخول');
+  }
+  const user = seedUser({
+    id: nextUserId++, name: String(name).trim(), phone: normalizePhone(phone),
+    email: email ? String(email).trim().toLowerCase() : null,
+    password, role: 'user',
+  });
+  return { token: signToken(user), user: publicUser(user) };
+}
+
+// Middleware: يقرأ التوكن لو موجود ويحط المستخدم في req.user (من غير ما يرفض).
+function attachUser(req, res, next) {
+  const header = req.headers.authorization || '';
+  req.user = header.startsWith('Bearer ') ? verifyToken(header.slice(7)) : null;
+  next();
+}
+function requireRole(...roles) {
+  return (req, res, next) => {
+    if (!req.user) return res.status(401).json({ error: 'سجّل دخول الأول' });
+    if (!roles.includes(req.user.role)) return res.status(403).json({ error: 'الحساب ده ملوش صلاحية هنا' });
+    next();
+  };
+}
+
+module.exports = {
+  ROLES, users, publicUser, login, register, verifyToken, attachUser, requireRole,
+  setNextUserId(n) { nextUserId = Math.max(nextUserId, n); },
+};
