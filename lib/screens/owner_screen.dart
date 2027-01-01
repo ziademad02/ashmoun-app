@@ -5,9 +5,9 @@ import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
-// صفحة صاحب المحل/الخدمة: إجراءات كبيرة وواضحة.
-// - محل توصيل: قبول بالسعر ثم تجهيز ثم خروج للتوصيل.
-// - خدمة حجز: تأكيد الحجز ثم اكتماله. مفيش حالات توصيل.
+// صفحة صاحب المكان: إجراءات كبيرة وواضحة.
+// - صيدليات/مطاعم/سوبر ماركت: قبول بالسعر ثم تجهيز ثم خروج للتوصيل.
+// - أي مكان تاني: دليل فقط، إدارة بياناته وخدماته المعروضة، بلا طلبات.
 class OwnerScreen extends StatefulWidget {
   const OwnerScreen({super.key});
   @override
@@ -21,7 +21,7 @@ class _State extends State<OwnerScreen> {
   late Future<List<Order>> _orders;
   late Future<List<Product>> _products;
 
-  bool get _delivery => currentShop?.delivery ?? true;
+  bool get _delivery => currentShop?.delivery ?? false;
 
   @override
   void initState() {
@@ -66,7 +66,7 @@ class _State extends State<OwnerScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(o.delivery ? 'قبول الطلب بالسعر' : 'تأكيد الحجز بالسعر',
+            const Text('قبول الطلب بالسعر',
                 style:
                     const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
             const SizedBox(height: 7),
@@ -91,7 +91,9 @@ class _State extends State<OwnerScreen> {
                 await _setStatus(o, 'accepted', total: value);
               },
               icon: const Icon(Icons.check_rounded),
-              label: Text(o.delivery ? 'قبول الطلب' : 'تأكيد الحجز'),
+              label: const Flexible(
+                  child: Text('قبول الطلب',
+                      maxLines: 1, overflow: TextOverflow.ellipsis)),
             ),
           ],
         ),
@@ -126,7 +128,7 @@ class _State extends State<OwnerScreen> {
               Text(
                 _delivery
                     ? 'صورة واسم وسعر، وسيظهر للعميل مباشرة'
-                    : 'اسم الخدمة وسعرها، وسيظهر للعميل للحجز',
+                    : 'اسم الخدمة وسعرها، وسيظهر في الدليل للعرض فقط',
                 style: const TextStyle(color: kMuted, height: 1.55),
               ),
               const SizedBox(height: 20),
@@ -199,26 +201,27 @@ class _State extends State<OwnerScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 104),
           children: [
-            ValueListenableBuilder<bool>(
-              valueListenable: Api.demoMode,
-              builder: (_, demo, __) =>
-                  demo ? const OfflineBanner() : const SizedBox.shrink(),
-            ),
             _shopPicker(),
             const SizedBox(height: 26),
-            SectionTitle(
-              title: _delivery ? 'طلبات التوصيل' : 'الحجوزات والاستفسارات',
-              subtitle: _delivery
-                  ? 'اقبل الطلب بالسعر ثم حدّث حالة التجهيز والتوصيل'
-                  : 'أكّد الحجز بالسعر ثم علّمه كمكتمل بعد التنفيذ',
-            ),
-            _orderList(),
-            const SizedBox(height: 28),
+            if (_delivery) ...[
+              const SectionTitle(
+                title: 'طلبات التوصيل',
+                subtitle: 'اقبل الطلب بالسعر ثم حدّث حالة التجهيز والتوصيل',
+              ),
+              _orderList(),
+              const SizedBox(height: 28),
+            ] else ...[
+              const SectionTitle(
+                title: 'دليل فقط',
+                subtitle:
+                    'مكانك يظهر للعملاء بالتفاصيل والتقييمات، والتواصل مكالمة أو واتساب',
+              ),
+            ],
             SectionTitle(
               title: _delivery ? 'منتجاتك' : 'خدماتك',
               subtitle: _delivery
                   ? 'هذه المنتجات يختارها العميل بالضغط'
-                  : 'هذه الخدمات يختارها العميل للحجز',
+                  : 'هذه الخدمات تظهر في الدليل للعرض فقط',
             ),
             _productList(),
           ],
@@ -251,11 +254,14 @@ class _State extends State<OwnerScreen> {
                 avatar: Icon(
                   shop.delivery
                       ? Icons.delivery_dining_outlined
-                      : Icons.event_available_outlined,
+                      : Icons.storefront_outlined,
                   size: 18,
                   color: selected ? kGreenDark : kMuted,
                 ),
-                label: Text(shop.name),
+                label: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 150),
+                    child: Text(shop.name,
+                        maxLines: 1, overflow: TextOverflow.ellipsis)),
                 selected: selected,
                 onSelected: (_) => setState(() {
                   shopId = shop.id;
@@ -280,14 +286,14 @@ class _State extends State<OwnerScreen> {
             child: Center(child: CircularProgressIndicator()),
           );
         }
-        final mine = snap.data!.where((o) => o.shopId == shopId).toList();
+        final mine = snap.data!
+            .where((o) => o.shopId == shopId && o.delivery)
+            .toList();
         if (mine.isEmpty) {
           return EmptyState(
-            icon: _delivery
-                ? Icons.receipt_long_outlined
-                : Icons.event_note_outlined,
-            title: _delivery ? 'لا توجد طلبات بعد' : 'لا توجد حجوزات بعد',
-            subtitle: 'سيظهر هنا أول طلب أو حجز يصلك',
+            icon: Icons.receipt_long_outlined,
+            title: 'لا توجد طلبات بعد',
+            subtitle: 'سيظهر هنا أول طلب توصيل يصلك',
           );
         }
         return Column(
@@ -318,7 +324,7 @@ class _State extends State<OwnerScreen> {
             children: [
               Expanded(
                 child: Text(
-                  '${o.delivery ? 'طلب' : 'حجز'} رقم ${o.id}',
+                  'طلب رقم ${o.id}',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
@@ -334,7 +340,9 @@ class _State extends State<OwnerScreen> {
                   children: [
                     const Icon(Icons.check_rounded, size: 18, color: kGreen),
                     const SizedBox(width: 8),
-                    Expanded(child: Text('${item.name} ×${item.quantity}')),
+                    Expanded(
+                        child: Text('${item.name} ×${item.quantity}',
+                            maxLines: 2, overflow: TextOverflow.ellipsis)),
                     Text(money(item.lineTotal),
                         style: const TextStyle(color: kMuted)),
                   ],
@@ -369,11 +377,6 @@ class _State extends State<OwnerScreen> {
             const SizedBox(height: 5),
             Text(o.address, style: const TextStyle(color: kMuted)),
           ],
-          if (!o.delivery && o.preferredTime.isNotEmpty) ...[
-            const SizedBox(height: 5),
-            Text('الميعاد المطلوب: ${o.preferredTime}',
-                style: const TextStyle(color: kMuted)),
-          ],
           if (o.total != null) ...[
             const SizedBox(height: 11),
             Text('الإجمالي: ${money(o.total!)}',
@@ -394,7 +397,9 @@ class _State extends State<OwnerScreen> {
                   child: FilledButton.icon(
                     onPressed: () => _acceptWithPrice(o),
                     icon: const Icon(Icons.check_rounded),
-                    label: Text(o.delivery ? 'قبول بالسعر' : 'تأكيد بالسعر'),
+                    label: const Flexible(
+                        child: Text('قبول بالسعر',
+                            maxLines: 1, overflow: TextOverflow.ellipsis)),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -407,7 +412,7 @@ class _State extends State<OwnerScreen> {
                       side: const BorderSide(color: kRed, width: 1.2),
                     ),
                     icon: const Icon(Icons.inventory_2_outlined),
-                    label: const Text('غير متوفر'),
+                    label: const Flexible(child: Text('غير متوفر', maxLines: 1, overflow: TextOverflow.ellipsis)),
                   ),
                 ),
               ],
@@ -416,7 +421,8 @@ class _State extends State<OwnerScreen> {
               onPressed: () =>
                   _setStatus(o, 'rejected', rejectReason: 'other'),
               style: TextButton.styleFrom(foregroundColor: kRed),
-              child: Text(o.delivery ? 'رفض الطلب لسبب آخر' : 'رفض الحجز لسبب آخر'),
+              child: const Text('رفض الطلب لسبب آخر',
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
           ],
           if (o.status == 'rejected')
@@ -428,19 +434,13 @@ class _State extends State<OwnerScreen> {
             FilledButton.icon(
               onPressed: () => _setStatus(o, 'preparing'),
               icon: const Icon(Icons.inventory_2_outlined),
-              label: const Text('بدء تجهيز الطلب'),
+              label: const Flexible(child: Text('بدء تجهيز الطلب', maxLines: 1, overflow: TextOverflow.ellipsis)),
             ),
           if (o.delivery && o.status == 'preparing')
             FilledButton.icon(
               onPressed: () => _setStatus(o, 'out_for_delivery'),
               icon: const Icon(Icons.delivery_dining_outlined),
-              label: const Text('خرج للتوصيل'),
-            ),
-          if (!o.delivery && o.status == 'accepted')
-            FilledButton.icon(
-              onPressed: () => _setStatus(o, 'completed'),
-              icon: const Icon(Icons.check_circle_outlined),
-              label: const Text('اكتمل الحجز'),
+              label: const Flexible(child: Text('خرج للتوصيل', maxLines: 1, overflow: TextOverflow.ellipsis)),
             ),
         ],
       ),
@@ -481,12 +481,14 @@ class _State extends State<OwnerScreen> {
                       imageUrl: p.imageUrl,
                       icon: _delivery
                           ? Icons.shopping_bag_outlined
-                          : Icons.event_available_outlined,
+                          : Icons.storefront_outlined,
                       size: 54,
                     ),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Text(p.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w700)),
                     ),
                     Text(money(p.price),

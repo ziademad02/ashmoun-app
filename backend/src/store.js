@@ -1,12 +1,14 @@
 const { commissionFor } = require('./commission');
-// تخزين مؤقت للتجربة. في الإنتاج نفس الجداول في MySQL (database/schema.sql).
+// تخزين مؤقت للعرض. في الإنتاج نفس الجداول في MySQL (database/schema.sql).
 //
 // قاعدة أساسية في المنتج:
-// - أقسام التوصيل (سوبر ماركت / صيدلية / مطاعم): طلب + مكالمة + تتبع توصيل.
-// - أقسام الحجز (رياضة وجيم / حلاقة / سباكة / كهرباء / تدريب): حجز أو استفسار
-//   ومكالمة فقط. مفيش توصيل ومفيش تتبع ومفيش عنوان توصيل.
-// كل محل عنده delivery flag صريحة، وهي اللي بتحدد نوع الطلب (order / booking)
-// والحالات المسموحة له في الباك إند نفسه، مش الواجهة بس.
+// - التوصيل فقط لثلاثة أقسام: صيدليات / مطاعم / سوبر ماركت.
+//   دول بس اللي فيهم طلب + مكالمة + تجهيز + تتبع توصيل.
+// - أي قسم تاني (رياضة / حلاقة / سباكة / كهرباء / تدريب / أي حاجة تانية)
+//   دليل فقط: عرض التفاصيل والتقييمات والتعليقات ومكالمة/واتساب.
+//   مفيش حجز ومفيش طلب ومفيش عنوان ومفيش تتبع.
+// القاعدة مفروضة هنا في الباك إند بقائمة سماح حسب اسم القسم،
+// فحتى لو delivery flag غلط في أي محل، القسم هو اللي بيحكم.
 const categories = [
   { id: 1, name: 'سوبر ماركت', icon: 'cart', delivery: true },
   { id: 2, name: 'صيدلية', icon: 'pharmacy', delivery: true },
@@ -23,7 +25,7 @@ const shops = [
   { id: 3, categoryId: 4, name: 'جيم الأبطال', description: 'أجهزة حديثة ومدربين معتمدين واشتراكات شهرية', phone: '01000000002', imageUrl: null, delivery: false, isOpen: true, area: 'طريق أشمون الرئيسي' },
   { id: 4, categoryId: 6, name: 'سباك أشمون', description: 'صيانة وتركيب وتأسيس سباكة للمنازل', phone: '01000000003', imageUrl: null, delivery: false, isOpen: true, area: 'يغطي مدينة أشمون' },
   { id: 5, categoryId: 3, name: 'مطعم الشام', description: 'مشويات وسندويتشات ووجبات عائلية', phone: '01000000004', imageUrl: null, delivery: true, isOpen: true, area: 'ميدان المحطة', etaMinutes: 40, deliveryFee: 20 },
-  { id: 6, categoryId: 5, name: 'صالون الأناقة', description: 'حلاقة رجالي وعناية بالشعر والبشرة بالحجز', phone: '01000000005', imageUrl: null, delivery: false, isOpen: true, area: 'شارع السوق' },
+  { id: 6, categoryId: 5, name: 'صالون الأناقة', description: 'حلاقة رجالي وعناية بالشعر والبشرة', phone: '01000000005', imageUrl: null, delivery: false, isOpen: true, area: 'شارع السوق' },
   { id: 7, categoryId: 7, name: 'كهربائي المدينة', description: 'أعطال كهرباء وتركيبات وصيانة منزلية', phone: '01000000006', imageUrl: null, delivery: false, isOpen: true, area: 'يغطي مدينة أشمون' },
   { id: 8, categoryId: 8, name: 'مركز النور للتدريب', description: 'كورسات لغة وحاسب آلي وتنمية مهارات', phone: '01000000007', imageUrl: null, delivery: false, isOpen: true, area: 'بجوار الإدارة التعليمية' },
   { id: 9, categoryId: 1, name: 'ماركت البركة', description: 'خضار وفاكهة ومنتجات ألبان طازجة', phone: '01000000008', imageUrl: null, delivery: true, isOpen: false, area: 'حي الزهور', etaMinutes: 35, deliveryFee: 15 },
@@ -55,7 +57,7 @@ const reviews = [
   { id: 3, shopId: 2, customerName: 'محمود', stars: 5, comment: 'بيردوا بسرعة وبيجهزوا الطلب على طول' },
   { id: 4, shopId: 5, customerName: 'نور', stars: 5, comment: 'الأكل ممتاز والتوصيل في معاده' },
   { id: 5, shopId: 3, customerName: 'كريم', stars: 5, comment: 'مكان نضيف والمدربين متابعين كويس' },
-  { id: 6, shopId: 6, customerName: 'عمر', stars: 4, comment: 'الحجز سهل ومفيش انتظار' },
+  { id: 6, shopId: 6, customerName: 'عمر', stars: 4, comment: 'تعامل محترم ومفيش انتظار' },
   { id: 7, shopId: 4, customerName: 'حسن', stars: 5, comment: 'وصل في معاده وصلح العطل من أول مرة' },
 ];
 const orders = [];
@@ -63,17 +65,31 @@ const locations = {};
 let nextOrderId = 1;
 let nextProductId = 100;
 let nextReviewId = 100;
-// حالات التوصيل وحالات الحجز منفصلة تمامًا.
+// قائمة سماح التوصيل الوحيدة. أي قسم خارجها دليل فقط مهما كانت علامته.
+const DELIVERY_CATEGORY_NAMES = new Set(['سوبر ماركت', 'صيدلية', 'صيدليات', 'مطاعم']);
+const isDeliveryCategory = (cat) => !!cat && DELIVERY_CATEGORY_NAMES.has(String(cat.name || '').trim());
+const categoryOf = (shop) => categories.find((c) => c.id === Number(shop && shop.categoryId));
+// توصيل المحل مشتقة من قسمه دائمًا، مش من علامة ممكن تكون غلط.
+const shopDelivery = (shop) => isDeliveryCategory(categoryOf(shop));
+// تطبيع البيانات: علامات الأقسام والمحلات تتصلح من القاعدة نفسها.
+for (const c of categories) c.delivery = isDeliveryCategory(c);
+for (const s of shops) {
+  s.delivery = shopDelivery(s);
+  if (!s.delivery) { delete s.etaMinutes; delete s.deliveryFee; }
+}
+// حالات الطلب للتوصيل فقط. الدليل ملوش طلبات ولا حالات.
 const DELIVERY_STATUSES = ['pending', 'accepted', 'rejected', 'preparing', 'out_for_delivery', 'delivered'];
-const BOOKING_STATUSES = ['pending', 'accepted', 'rejected', 'completed'];
-const STATUSES = [...new Set([...DELIVERY_STATUSES, ...BOOKING_STATUSES])];
+const STATUSES = [...DELIVERY_STATUSES];
 // أسباب الرفض: not_available = المحل قال الحاجة مش متوفرة (بعد مكالمة العميل مثلًا).
 const REJECT_REASONS = ['not_available', 'closed', 'other'];
 
 function shopWithRating(shop) {
   const r = reviews.filter((x) => x.shopId === shop.id);
   const rating = r.length ? r.reduce((a, b) => a + b.stars, 0) / r.length : 0;
-  return { ...shop, rating: Math.round(rating * 10) / 10, ratingCount: r.length };
+  const delivery = shopDelivery(shop);
+  const out = { ...shop, delivery, rating: Math.round(rating * 10) / 10, ratingCount: r.length };
+  if (!delivery) { delete out.etaMinutes; delete out.deliveryFee; }
+  return out;
 }
 
 function listShops({ categoryId, sort, delivery } = {}) {
@@ -122,9 +138,13 @@ function createOrder(body, commissionPercent = 10) {
   if (!body.shopId || !body.customerName || !body.customerPhone) throw new Error('بيانات ناقصة');
   const shop = shops.find((s) => s.id === Number(body.shopId));
   if (!shop) throw new Error('المحل مش موجود');
+  // الدليل فقط: لا طلب ولا حجز. التواصل مكالمة/واتساب من صفحة المكان.
+  if (!shopDelivery(shop)) {
+    throw new Error('المكان ده دليل فقط، مفيهوش طلب ولا حجز. كلمه مكالمة أو واتساب');
+  }
   const items = buildOrderItems(shop.id, body.items);
   if (!items.length && !note && !text) {
-    throw new Error(shop.delivery ? 'اختار منتج واحد على الأقل أو اكتب طلبك' : 'اختار خدمة أو اكتب الحجز أو الاستفسار');
+    throw new Error('اختار منتج واحد على الأقل أو اكتب طلبك');
   }
   const itemsTotal = items.reduce((a, i) => a + i.lineTotal, 0);
   // لو فيه منتجات/خدمات مختارة الإجمالي منها، ولو طلب مكتوب بس صاحب المحل يحدد السعر بعدين.
@@ -137,14 +157,12 @@ function createOrder(body, commissionPercent = 10) {
     // على الرقم ده من زرار «اتصل بالمحل». بنحفظ الاسم والرقم مع الطلب نفسه.
     shopName: shop.name,
     shopPhone: shop.phone || '',
-    // نوع الطلب بييجي من المحل نفسه: توصيل ولا حجز/استفسار.
-    delivery: shop.delivery === true,
-    type: shop.delivery ? 'order' : 'booking',
+    // الطلبات موجودة لأقسام التوصيل الثلاثة فقط.
+    delivery: true,
+    type: 'order',
     customerName: body.customerName,
     customerPhone: body.customerPhone,
-    // العنوان للتوصيل بس، والميعاد المفضل للحجز بس.
-    address: shop.delivery ? body.address || '' : '',
-    preferredTime: shop.delivery ? '' : String(body.preferredTime || '').trim(),
+    address: body.address || '',
     items,
     note,
     text: text || summary,
@@ -160,22 +178,21 @@ function createOrder(body, commissionPercent = 10) {
 
 // صاحب المحل بعد مكالمة العميل: يقبل بالسعر، أو يرفض / يقول مش متوفر.
 // الطلب المرفوض بيقفل خالص وعمولته صفر، وماينفعش يتفتح تاني.
-// حالات التوصيل (preparing / out_for_delivery / delivered) ممنوعة على الحجوزات،
-// وحالة completed للحجوزات بس.
+// الحالات لطلبات التوصيل فقط. أي طلب قديم لمكان دليل لا يتحرك.
 function setOrderStatus(id, status, total, commissionPercent = 10, rejectReason) {
   if (!STATUSES.includes(status)) throw new Error('حالة غير صحيحة');
   const order = orders.find((o) => o.id === Number(id));
   if (!order) throw new Error('الطلب مش موجود');
-  const allowed = order.delivery ? DELIVERY_STATUSES : BOOKING_STATUSES;
-  if (!allowed.includes(status)) {
-    throw new Error(order.delivery ? 'الحالة دي مش لطلبات التوصيل' : 'الخدمة دي حجز فقط، مفيهاش توصيل');
+  const shop = shops.find((s) => s.id === Number(order.shopId));
+  if (!shopDelivery(shop)) {
+    throw new Error('المكان ده دليل فقط، مفيهوش طلب ولا حجز ولا توصيل');
+  }
+  if (!DELIVERY_STATUSES.includes(status)) {
+    throw new Error('الحالة دي مش لطلبات التوصيل');
   }
   if (order.status === 'rejected') throw new Error('الطلب ده مقفول (اترفض)');
   if (order.status === 'delivered' && status !== 'delivered') {
     throw new Error('الطلب ده اتسلم وخلص');
-  }
-  if (order.status === 'completed' && status !== 'completed') {
-    throw new Error('الحجز ده اكتمل وخلص');
   }
   if (status === 'rejected') {
     const reason = rejectReason || 'other';
@@ -201,11 +218,12 @@ function setOrderStatus(id, status, total, commissionPercent = 10, rejectReason)
   return order;
 }
 
-// موقع الدليفري للتوصيل بس. الحجز ملوش تتبع.
+// موقع الدليفري لطلبات التوصيل بس. الدليل ملوش تتبع.
 function setOrderLocation(id, lat, lng) {
   const order = orders.find((o) => o.id === Number(id));
   if (!order) throw new Error('الطلب مش موجود');
-  if (!order.delivery) throw new Error('الخدمة دي حجز فقط، مفيهاش تتبع توصيل');
+  const shop = shops.find((s) => s.id === Number(order.shopId));
+  if (!shopDelivery(shop)) throw new Error('المكان ده دليل فقط، مفيهوش تتبع توصيل');
   locations[order.id] = { lat, lng, at: new Date().toISOString() };
   return locations[order.id];
 }
@@ -214,12 +232,11 @@ function adminSummary() {
   const active = orders.filter((o) => o.status !== 'rejected');
   return {
     orders: orders.length,
-    deliveryOrders: orders.filter((o) => o.delivery).length,
-    bookings: orders.filter((o) => !o.delivery).length,
+    deliveryOrders: orders.length,
     rejectedOrders: orders.filter((o) => o.status === 'rejected').length,
     shops: shops.length,
-    deliveryShops: shops.filter((s) => s.delivery).length,
-    bookingShops: shops.filter((s) => !s.delivery).length,
+    deliveryShops: shops.filter((s) => shopDelivery(s)).length,
+    listingShops: shops.filter((s) => !shopDelivery(s)).length,
     sales: active.reduce((a, o) => a + (o.total || 0), 0),
     commission: Math.round(active.reduce((a, o) => a + (o.commission || 0), 0) * 100) / 100,
   };
@@ -259,7 +276,9 @@ module.exports = {
   locations,
   STATUSES,
   DELIVERY_STATUSES,
-  BOOKING_STATUSES,
+  DELIVERY_CATEGORY_NAMES,
+  isDeliveryCategory,
+  shopDelivery,
   REJECT_REASONS,
   listShops,
   shopWithRating,

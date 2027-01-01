@@ -6,7 +6,7 @@ import 'theme.dart';
 String money(double v) =>
     v == v.roundToDouble() ? '${v.toInt()} ج' : '${v.toStringAsFixed(2)} ج';
 
-// حالات التوصيل وحالات الحجز منفصلة: الحجز مفيهوش «خرج للتوصيل».
+// حالات طلبات التوصيل فقط. أماكن الدليل بلا طلبات ولا حالات.
 const deliveryStatusLabels = {
   'pending': 'في انتظار قبول المحل',
   'accepted': 'المحل قبل الطلب',
@@ -15,15 +15,8 @@ const deliveryStatusLabels = {
   'delivered': 'تم التسليم',
   'rejected': 'المحل رفض الطلب',
 };
-const bookingStatusLabels = {
-  'pending': 'في انتظار التأكيد',
-  'accepted': 'تم تأكيد الحجز',
-  'completed': 'اكتمل الحجز',
-  'rejected': 'لم يتم تأكيد الحجز',
-};
-
 String statusLabel(String status, {required bool delivery}) =>
-    (delivery ? deliveryStatusLabels : bookingStatusLabels)[status] ?? status;
+    delivery ? (deliveryStatusLabels[status] ?? status) : 'دليل فقط';
 
 const rejectReasonLabels = {
   'not_available': 'الحاجة مش متوفرة عند المحل',
@@ -55,7 +48,7 @@ IconData categoryIcon(String key) {
   }
 }
 
-// مكالمة عادية من موبايل العميل لرقم المحل (tel:)، بعد ما الطلب اتسجل عندنا.
+// مكالمة عادية من موبايل العميل لرقم المحل (tel:).
 Future<void> launchCall(BuildContext context, String phone) async {
   final clean = phone.replaceAll(RegExp(r'[^0-9+]'), '');
   final ok = clean.isNotEmpty &&
@@ -85,13 +78,47 @@ class CallButton extends StatelessWidget {
       return OutlinedButton.icon(
         onPressed: onPressed,
         icon: const Icon(Icons.call_outlined, size: 21),
-        label: Text(label),
+        label: Flexible(
+            child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
       );
     }
     return FilledButton.icon(
       onPressed: onPressed,
       icon: const Icon(Icons.call_outlined, size: 22),
-      label: Text(label),
+      label: Flexible(
+          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
+    );
+  }
+}
+
+// واتساب برقم المكان: أساسي لأماكن الدليل (مكالمة/واتساب فقط).
+Future<void> launchWhatsApp(BuildContext context, String phone) async {
+  var clean = phone.replaceAll(RegExp(r'[^0-9]'), '');
+  if (clean.startsWith('0')) clean = '20${clean.substring(1)}';
+  final ok = clean.isNotEmpty &&
+      await launchUrl(Uri.parse('https://wa.me/$clean'),
+          mode: LaunchMode.externalApplication);
+  if (!ok && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('مش قادر أفتح واتساب، الرقم: $phone')));
+  }
+}
+
+class WhatsAppButton extends StatelessWidget {
+  final String phone;
+  final String label;
+  const WhatsAppButton({super.key, required this.phone, this.label = 'واتساب'});
+  @override
+  Widget build(BuildContext context) {
+    return FilledButton.icon(
+      onPressed: phone.isEmpty ? null : () => launchWhatsApp(context, phone),
+      style: FilledButton.styleFrom(
+        backgroundColor: const Color(0xFF25D366),
+        foregroundColor: Colors.white,
+      ),
+      icon: const Icon(Icons.chat_outlined, size: 21),
+      label: Flexible(
+          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
     );
   }
 }
@@ -115,9 +142,13 @@ class RatingStars extends StatelessWidget {
       children: [
         const Icon(Icons.star_rounded, color: kGold, size: 18),
         const SizedBox(width: 3),
-        Text(
+        Flexible(
+          child: Text(
           rating == 0 ? 'جديد' : rating.toStringAsFixed(1),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(fontWeight: FontWeight.w800, color: fg, fontSize: 14),
+          ),
         ),
         if (count > 0)
           Text(' ($count)',
@@ -154,16 +185,20 @@ class Pill extends StatelessWidget {
             Icon(icon, size: 14, color: fg),
             const SizedBox(width: 4),
           ],
-          Text(text,
-              style: TextStyle(
-                  color: fg, fontSize: 12, fontWeight: FontWeight.w700)),
+          Flexible(
+            child: Text(text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    color: fg, fontSize: 12, fontWeight: FontWeight.w700)),
+          ),
         ],
       ),
     );
   }
 }
 
-// شارة نوع المكان: توصيل أو حجز فقط، واضحة في كل مكان.
+// شارة نوع المكان: توصيل (ثلاثة أقسام فقط) أو دليل فقط.
 class ServiceTypePill extends StatelessWidget {
   final bool delivery;
   const ServiceTypePill({super.key, required this.delivery});
@@ -171,10 +206,10 @@ class ServiceTypePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Pill(
-      text: delivery ? 'توصيل' : 'حجز / استفسار',
+      text: delivery ? 'توصيل' : 'دليل فقط',
       icon: delivery
           ? Icons.delivery_dining_outlined
-          : Icons.event_available_outlined,
+          : Icons.storefront_outlined,
       bg: delivery ? kGreenSoft : kGoldSoft,
       fg: delivery ? kGreenDark : const Color(0xFF7A5A12),
     );
@@ -199,12 +234,12 @@ class OpenPill extends StatelessWidget {
 class StatusPill extends StatelessWidget {
   final String status;
   final bool delivery;
-  const StatusPill({super.key, required this.status, this.delivery = true});
+  const StatusPill({super.key, required this.status, this.delivery = false});
 
   @override
   Widget build(BuildContext context) {
     final rejected = status == 'rejected';
-    final done = status == 'delivered' || status == 'completed';
+    final done = status == 'delivered';
     return Pill(
       text: statusLabel(status, delivery: delivery),
       icon: done
@@ -244,7 +279,10 @@ class SectionTitle extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: Theme.of(context).textTheme.titleLarge),
+                Text(title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleLarge),
                 if (subtitle != null) ...[
                   const SizedBox(height: 3),
                   Text(subtitle!,
@@ -253,7 +291,8 @@ class SectionTitle extends StatelessWidget {
               ],
             ),
           ),
-          if (trailing != null) trailing!,
+          if (trailing != null)
+            Flexible(child: Align(alignment: AlignmentDirectional.centerEnd, child: trailing!)),
         ],
       ),
     );
@@ -603,39 +642,11 @@ class HeroBackdrop extends StatelessWidget {
   }
 }
 
-// شريط تنبيه وضع التجربة: يظهر لما الباك إند مش متاح وبنعرض بيانات مدمجة.
+// البيانات الاحتياطية تعمل بصمت عند تعذر الاتصال، بلا أي شريط أو وصف.
 class OfflineBanner extends StatelessWidget {
   const OfflineBanner({super.key});
-
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-      decoration: BoxDecoration(
-        color: kGoldSoft,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE3CE96)),
-      ),
-      child: const Row(
-        children: [
-          Icon(Icons.cloud_off_outlined, size: 21, color: Color(0xFF7A5A12)),
-          SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'وضع التجربة: الخادم غير متاح حاليًا، والمعروض بيانات تجريبية. شغّل الباك إند واسحب للأسفل للتحديث.',
-              style: TextStyle(
-                color: Color(0xFF6B4E0E),
-                fontSize: 13,
-                height: 1.5,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
 // شعار التطبيق: دبوس موقع أبيض جواه بيت، زي الصورة المرجعية.

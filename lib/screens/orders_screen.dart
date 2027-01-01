@@ -5,7 +5,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'tracking_screen.dart';
 
-// طلبات العميل وحجوزاته في مكان واحد، مع تمييز واضح بين التوصيل والحجز.
+// طلبات توصيل العميل فقط. أماكن الدليل بلا طلبات.
 class OrdersScreen extends StatefulWidget {
   const OrdersScreen({super.key});
   @override
@@ -32,7 +32,7 @@ class _State extends State<OrdersScreen> {
             return ListView(
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
               children: const [
-                SectionTitle(title: 'طلباتي وحجوزاتي'),
+                SectionTitle(title: 'طلباتي'),
                 EmptyState(
                   icon: Icons.cloud_off_outlined,
                   title: 'تعذر الاتصال بالخادم',
@@ -48,20 +48,15 @@ class _State extends State<OrdersScreen> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
             children: [
-              ValueListenableBuilder<bool>(
-                valueListenable: Api.demoMode,
-                builder: (_, demo, __) =>
-                    demo ? const OfflineBanner() : const SizedBox.shrink(),
-              ),
               const SectionTitle(
-                title: 'طلباتي وحجوزاتي',
-                subtitle: 'تابع طلبات التوصيل وحالة الحجوزات',
+                title: 'طلباتي',
+                subtitle: 'تابع طلبات التوصيل من الصيدليات والمطاعم والسوبر ماركت',
               ),
               if (orders.isEmpty)
                 const EmptyState(
                   icon: Icons.receipt_long_outlined,
                   title: 'لا توجد طلبات بعد',
-                  subtitle: 'أول طلب أو حجز تعمله هيظهر هنا',
+                  subtitle: 'أول طلب توصيل تعمله هيظهر هنا',
                 )
               else
                 for (final order in orders) ...[
@@ -101,14 +96,12 @@ class _State extends State<OrdersScreen> {
                     width: 46,
                     height: 46,
                     decoration: BoxDecoration(
-                      color: order.delivery ? kGreenSoft : kGoldSoft,
+                      color: kGreenSoft,
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Icon(
-                      order.delivery
-                          ? Icons.delivery_dining_outlined
-                          : Icons.event_available_outlined,
-                      color: order.delivery ? kGreenDark : const Color(0xFF7A5A12),
+                      Icons.delivery_dining_outlined,
+                      color: kGreenDark,
                     ),
                   ),
                   const SizedBox(width: 13),
@@ -118,13 +111,13 @@ class _State extends State<OrdersScreen> {
                       children: [
                         Text(
                           order.shopName.isEmpty
-                              ? (order.delivery ? 'طلب توصيل' : 'حجز خدمة')
+                              ? 'طلب توصيل'
                               : order.shopName,
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '${order.delivery ? 'طلب' : 'حجز'} رقم ${order.id}',
+                          'طلب رقم ${order.id}',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],
@@ -141,23 +134,11 @@ class _State extends State<OrdersScreen> {
                 Text(order.note,
                     style: const TextStyle(color: kMuted, height: 1.5)),
               ],
-              if (!order.delivery && order.preferredTime.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    const Icon(Icons.schedule_outlined,
-                        size: 17, color: kGreen),
-                    const SizedBox(width: 6),
-                    Text('الميعاد المطلوب: ${order.preferredTime}',
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
-                  ],
-                ),
-              ],
               if (order.total != null) ...[
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    Text(order.delivery ? 'الإجمالي عند الاستلام' : 'الإجمالي',
+                    const Text('الإجمالي عند الاستلام',
                         style: const TextStyle(color: kMuted)),
                     const Spacer(),
                     Text(money(order.total!),

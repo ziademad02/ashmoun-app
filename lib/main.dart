@@ -9,7 +9,7 @@ Future<void> main() async {
   try {
     await Firebase.initializeApp();
   } catch (_) {
-    // لسه مفيش إعدادات Firebase - التطبيق يفتح للتجربة
+    // بدون إعدادات Firebase يفتح التطبيق عاديًا
   }
   runApp(const AshmounApp());
 }
@@ -30,10 +30,19 @@ class AshmounApp extends StatelessWidget {
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-        builder: (context, child) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: child!,
-        ),
+        builder: (context, child) {
+          final mq = MediaQuery.of(context);
+          // منع تضخم الخط من كسر التخطيط على الشاشات الصغيرة.
+          final scaler = mq.textScaler.clamp(
+              minScaleFactor: 0.9, maxScaleFactor: 1.15);
+          return MediaQuery(
+            data: mq.copyWith(textScaler: scaler),
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: child!,
+            ),
+          );
+        },
         home: const SplashScreen(),
       );
 }

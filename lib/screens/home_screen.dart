@@ -47,11 +47,6 @@ class _HomeScreenState extends State<HomeScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
         children: [
-          ValueListenableBuilder<bool>(
-            valueListenable: Api.demoMode,
-            builder: (_, demo, __) =>
-                demo ? const OfflineBanner() : const SizedBox.shrink(),
-          ),
           _header(),
           const SizedBox(height: 18),
           _search(),
@@ -60,7 +55,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 26),
           SectionTitle(
             title: 'التصنيفات',
-            subtitle: 'توصيل وحجز خدمات في مدينة أشمون',
+            subtitle: 'توصيل من الصيدليات والمطاعم والسوبر ماركت، ودليل باقي خدمات أشمون',
             trailing: TextButton(
               onPressed: () => setState(() {
                 categoryId = null;
@@ -75,7 +70,8 @@ class _HomeScreenState extends State<HomeScreen> {
             title: categoryId == null ? 'الأعلى تقييمًا في أشمون' : 'المتاجر والخدمات',
             subtitle: 'اختر مكانًا لعرض منتجاته أو خدماته',
             trailing: FilterChip(
-              label: const Text('الأعلى تقييمًا'),
+              label: const Text('الأعلى تقييمًا',
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
               avatar: const Icon(Icons.star_rounded, size: 17, color: kGold),
               selected: topRated,
               onSelected: (v) => setState(() {
@@ -101,15 +97,20 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   Icon(Icons.location_on_rounded, size: 18, color: kGreen),
                   SizedBox(width: 4),
-                  Text('أشمون، المنوفية',
-                      style: TextStyle(
-                          fontWeight: FontWeight.w700, color: kMuted)),
+                  Flexible(
+                      child: Text('أشمون، المنوفية',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontWeight: FontWeight.w700, color: kMuted))),
                   Icon(Icons.keyboard_arrow_down_rounded,
                       size: 18, color: kMuted),
                 ],
               ),
               const SizedBox(height: 6),
               const Text('أهلاً بيك 👋',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                       fontSize: 25,
                       fontWeight: FontWeight.w800,
@@ -209,12 +210,16 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   const SizedBox(height: 10),
                   const Text('خصم 25% على أول طلب',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                           color: Colors.white,
                           fontSize: 21,
                           fontWeight: FontWeight.w800)),
                   const SizedBox(height: 5),
                   const Text('من محلات التوصيل المشاركة في أشمون',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: Colors.white70, fontSize: 13)),
                   const SizedBox(height: 14),
                   FilledButton(
@@ -225,18 +230,20 @@ class _HomeScreenState extends State<HomeScreen> {
                     style: FilledButton.styleFrom(
                       backgroundColor: Colors.white,
                       foregroundColor: kGreenDeep,
-                      minimumSize: const Size(128, 44),
+                      minimumSize: const Size(0, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
                       textStyle: const TextStyle(
                           fontSize: 14.5, fontWeight: FontWeight.w800),
                     ),
-                    child: const Text('اطلب دلوقتي ←'),
+                    child: const Text('اطلب دلوقتي ←',
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
                 ],
               ),
             ),
           ),
           SizedBox(
-            width: 118,
+            width: MediaQuery.sizeOf(context).width < 360 ? 82 : 118,
             height: 148,
             child: Image.network(
               'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=500&q=70',
@@ -270,8 +277,8 @@ class _HomeScreenState extends State<HomeScreen> {
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           itemCount: items.length,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 4,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: MediaQuery.sizeOf(context).width < 340 ? 3 : 4,
             mainAxisSpacing: 12,
             crossAxisSpacing: 12,
             childAspectRatio: 0.72,
@@ -320,7 +327,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       if (item.delivery != null)
                         Text(
-                          item.delivery! ? 'توصيل' : 'حجز',
+                          item.delivery! ? 'توصيل' : 'دليل',
                           style: TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w700,
@@ -409,7 +416,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ShopThumb(
                     imageUrl: shop.imageUrl,
                     icon: categoryIcon(iconKey),
-                    size: 96,
+                    size: MediaQuery.sizeOf(context).width < 360 ? 76 : 96,
                     radius: 18,
                   ),
                   Positioned(
@@ -452,6 +459,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       children: [
                         Expanded(
                           child: Text(shop.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: Theme.of(context).textTheme.titleMedium),
                         ),
                         ServiceTypePill(delivery: shop.delivery),
@@ -476,7 +485,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           _meta(Icons.delivery_dining_outlined,
                               'توصيل ${money(shop.deliveryFee!)}'),
                         if (!shop.delivery)
-                          _meta(Icons.event_available_outlined, 'بالحجز'),
+                          _meta(Icons.call_outlined, 'مكالمة / واتساب'),
                         _meta(
                           Icons.circle,
                           shop.isOpen ? 'مفتوح' : 'مغلق',
@@ -500,9 +509,14 @@ class _HomeScreenState extends State<HomeScreen> {
       children: [
         Icon(icon, size: 15, color: color),
         const SizedBox(width: 4),
-        Text(text,
-            style: TextStyle(
-                color: color, fontSize: 12.5, fontWeight: FontWeight.w600)),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 150),
+          child: Text(text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  color: color, fontSize: 12.5, fontWeight: FontWeight.w600)),
+        ),
       ],
     );
   }

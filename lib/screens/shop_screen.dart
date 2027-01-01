@@ -5,9 +5,10 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'write_order_screen.dart';
 
-// صفحة المحل/الخدمة:
-// - توصيل: اختيار منتجات بالضغط + طلب + مكالمة + تتبع.
-// - حجز: اختيار خدمة + حجز/استفسار + مكالمة. مفيش توصيل ولا تتبع.
+// صفحة المكان:
+// - صيدليات/مطاعم/سوبر ماركت: منتجات + طلب توصيل + مكالمة + تتبع.
+// - أي قسم تاني: دليل فقط، تفاصيل وخدمات للعرض وتقييمات ومكالمة/واتساب.
+//   لا اختيار ولا طلب ولا حجز ولا تتبع.
 class ShopScreen extends StatefulWidget {
   final Shop shop;
   final String categoryIconKey;
@@ -76,22 +77,18 @@ class _ShopScreenState extends State<ShopScreen> {
     final shop = widget.shop;
     return Scaffold(
       appBar: AppBar(title: Text(shop.name)),
-      bottomNavigationBar: _count == 0 ? _actionBar() : _summaryBar(),
+      bottomNavigationBar:
+          !_delivery || _count == 0 ? _actionBar() : _summaryBar(),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
         children: [
-          ValueListenableBuilder<bool>(
-            valueListenable: Api.demoMode,
-            builder: (_, demo, __) =>
-                demo ? const OfflineBanner() : const SizedBox.shrink(),
-          ),
           _header(shop),
           const SizedBox(height: 28),
           SectionTitle(
-            title: _delivery ? 'المنتجات' : 'الخدمات والاشتراكات',
+            title: _delivery ? 'المنتجات' : 'الخدمات والأسعار',
             subtitle: _delivery
                 ? 'اختر ما تريده بالضغط، دون كتابة كل طلبك'
-                : 'اختر الخدمة ثم أكمل الحجز أو الاستفسار',
+                : 'للعرض فقط، تواصل مكالمة أو واتساب',
           ),
           _productList(),
           const SizedBox(height: 28),
@@ -102,37 +99,40 @@ class _ShopScreenState extends State<ShopScreen> {
     );
   }
 
-  // شريط سفلي ثابت: إجراء رئيسي واضح + مكالمة.
+  // شريط سفلي: توصيل = طلب + اتصال. دليل = اتصال + واتساب فقط.
   Widget _actionBar() {
     final shop = widget.shop;
     return SafeArea(
       child: Container(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
         decoration: const BoxDecoration(
           color: Colors.white,
           border: Border(top: BorderSide(color: kLine)),
         ),
         child: Row(
           children: [
-            Expanded(
-              flex: 3,
-              child: FilledButton.icon(
-                onPressed: _checkout,
-                icon: Icon(_delivery
-                    ? Icons.shopping_bag_outlined
-                    : Icons.event_available_outlined),
-                label: Text(_delivery ? 'اكتب طلبك' : 'احجز أو استفسر'),
+            if (_delivery) ...[
+              Expanded(
+                flex: 3,
+                child: FilledButton.icon(
+                  onPressed: _checkout,
+                  icon: const Icon(Icons.shopping_bag_outlined),
+                  label: const Flexible(
+                      child: Text('اكتب طلبك',
+                          maxLines: 1, overflow: TextOverflow.ellipsis)),
+                ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              flex: 2,
-              child: CallButton(
-                label: 'اتصال',
-                phone: shop.phone,
-                filled: false,
-              ),
-            ),
+              const SizedBox(width: 12),
+              Expanded(
+                  flex: 2,
+                  child: CallButton(
+                      label: 'اتصال', phone: shop.phone, filled: false)),
+            ] else ...[
+              Expanded(
+                  child: CallButton(label: 'اتصال', phone: shop.phone)),
+              const SizedBox(width: 12),
+              Expanded(child: WhatsAppButton(phone: shop.phone)),
+            ],
           ],
         ),
       ),
@@ -158,8 +158,7 @@ class _ShopScreenState extends State<ShopScreen> {
                 children: [
                   Text(
                     _delivery
-                        ? '$_count منتج في طلبك'
-                        : '$_count خدمة مختارة',
+                        '$_count منتج في طلبك',
                     style:
                         const TextStyle(color: Colors.white70, fontSize: 13),
                   ),
@@ -179,7 +178,9 @@ class _ShopScreenState extends State<ShopScreen> {
                 foregroundColor: kInk,
                 minimumSize: const Size(148, 54),
               ),
-              child: Text(_delivery ? 'عرض الطلب' : 'إتمام الحجز'),
+              child: const Flexible(
+                  child: Text('عرض الطلب',
+                      maxLines: 1, overflow: TextOverflow.ellipsis)),
             ),
           ],
         ),
@@ -210,6 +211,8 @@ class _ShopScreenState extends State<ShopScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(shop.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.headlineMedium),
                 const SizedBox(height: 6),
                 Text(shop.description,
@@ -244,13 +247,13 @@ class _ShopScreenState extends State<ShopScreen> {
                     _info(
                       shop.delivery
                           ? Icons.schedule_outlined
-                          : Icons.event_available_outlined,
+                          : Icons.storefront_outlined,
                       shop.delivery
                           ? (shop.etaMinutes == null
                               ? 'توصيل'
                               : '${shop.etaMinutes} دقيقة')
-                          : 'بالحجز',
-                      shop.delivery ? 'وقت التوصيل' : 'حجز أو استفسار',
+                          : 'دليل فقط',
+                      shop.delivery ? 'وقت التوصيل' : 'مكالمة / واتساب',
                     ),
                     _info(
                       shop.delivery
@@ -280,11 +283,15 @@ class _ShopScreenState extends State<ShopScreen> {
           Icon(icon, size: 22, color: kGreen),
           const SizedBox(height: 7),
           Text(value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: const TextStyle(
                   fontWeight: FontWeight.w800, fontSize: 14.5)),
           const SizedBox(height: 2),
           Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: const TextStyle(color: kMuted, fontSize: 12)),
         ],
@@ -307,27 +314,28 @@ class _ShopScreenState extends State<ShopScreen> {
           return EmptyState(
             icon: _delivery
                 ? Icons.shopping_bag_outlined
-                : Icons.event_note_outlined,
-            title: _delivery
-                ? 'لم تُضف منتجات بعد'
-                : 'لم تُضف خدمات بعد',
+                : Icons.storefront_outlined,
+            title: _delivery ? 'لم تُضف منتجات بعد' : 'لم تُضف خدمات بعد',
             subtitle: _delivery
                 ? 'يمكنك كتابة طلبك وإرساله للمحل'
-                : 'يمكنك إرسال حجز أو استفسار مباشرة',
+                : 'اتصل بالمكان أو راسله واتساب لمعرفة التفاصيل',
           );
         }
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: _loaded.length,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            mainAxisSpacing: 14,
-            crossAxisSpacing: 14,
-            childAspectRatio: 0.78,
-          ),
-          itemBuilder: (context, i) => _productCard(_loaded[i]),
-        );
+        return LayoutBuilder(builder: (context, constraints) {
+          final narrow = constraints.maxWidth < 340;
+          return GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: _loaded.length,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: narrow ? 0.66 : 0.78,
+            ),
+            itemBuilder: (context, i) => _productCard(_loaded[i]),
+          );
+        });
       },
     );
   }
@@ -346,7 +354,7 @@ class _ShopScreenState extends State<ShopScreen> {
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => _change(p, 1),
+        onTap: _delivery ? () => _change(p, 1) : null,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -407,7 +415,9 @@ class _ShopScreenState extends State<ShopScreen> {
                               fontSize: 16),
                         ),
                       ),
-                      if (qty == 0)
+                      if (!_delivery)
+                        const SizedBox.shrink()
+                      else if (qty == 0)
                         Container(
                           width: 38,
                           height: 38,
@@ -493,6 +503,8 @@ class _ShopScreenState extends State<ShopScreen> {
                             children: [
                               Expanded(
                                 child: Text(r['customerName'] ?? '',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                         fontWeight: FontWeight.w800)),
                               ),

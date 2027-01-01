@@ -48,7 +48,7 @@ class _LoginScreenState extends State<LoginScreen> {
         setState(() {
           busy = false;
           error =
-              'لسه Firebase مش متربط. اربط مشروعك أو دوس تسجيل الدخول للتجربة.';
+              'لسه Firebase مش متربط. اربط مشروعك أو دوس تسجيل الدخول للعرض.';
         });
       }
     }
@@ -113,8 +113,9 @@ class _LoginScreenState extends State<LoginScreen> {
             OutlinedButton.icon(
               onPressed: busy ? null : google,
               icon: const GoogleMark(size: 23),
-              label:
-                  Text(busy ? 'جاري الدخول...' : 'المتابعة باستخدام Google'),
+              label: Flexible(
+                  child: Text(busy ? 'جاري الدخول...' : 'المتابعة باستخدام Google',
+                      maxLines: 1, overflow: TextOverflow.ellipsis)),
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(58),
                 textStyle: const TextStyle(
@@ -180,7 +181,8 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             FilledButton(
               onPressed: _enter,
-              child: const Text('تسجيل الدخول'),
+              child: const Text('تسجيل الدخول',
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
             if (error != null)
               Padding(

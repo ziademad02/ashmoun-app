@@ -1,16 +1,23 @@
 double _num(dynamic v) => v == null ? 0 : (v as num).toDouble();
 bool _bool(dynamic v) => v == true || v == 1;
 
+// قاعدة ثابتة: التوصيل فقط لصيدليات ومطاعم وسوبر ماركت.
+// أي قسم تاني دليل فقط (تفاصيل وتقييمات ومكالمة/واتساب)، بلا حجز ولا طلب.
+const deliveryCategoryNames = {'سوبر ماركت', 'صيدلية', 'صيدليات', 'مطاعم'};
+const deliveryCategoryIds = {1, 2, 3};
+bool isDeliveryCategoryName(String name) =>
+    deliveryCategoryNames.contains(name.trim());
+
 class ShopCategory {
   final int id;
   final String name;
   final String icon;
-  final bool delivery; // true: توصيل، false: حجز/استفسار فقط
+  final bool delivery; // true: توصيل، false: دليل فقط
   ShopCategory.fromJson(Map<String, dynamic> j)
       : id = j['id'],
         name = j['name'],
         icon = j['icon'] ?? 'shop',
-        delivery = _bool(j['delivery']);
+        delivery = isDeliveryCategoryName('${j['name'] ?? ''}');
 }
 
 class Shop {
@@ -34,11 +41,18 @@ class Shop {
         description = j['description'] ?? '',
         phone = j['phone'] ?? '',
         imageUrl = j['imageUrl'],
-        delivery = _bool(j['delivery']),
+        // القسم يحكم: خارج الثلاثة لا توصيل حتى لو العلامة جت غلط.
+        delivery = deliveryCategoryIds.contains(j['categoryId']),
         isOpen = j['isOpen'] == null ? true : _bool(j['isOpen']),
         area = j['area'] ?? '',
-        etaMinutes = j['etaMinutes'] == null ? null : (j['etaMinutes'] as num).toInt(),
-        deliveryFee = j['deliveryFee'] == null ? null : _num(j['deliveryFee']),
+        etaMinutes = deliveryCategoryIds.contains(j['categoryId']) &&
+                j['etaMinutes'] != null
+            ? (j['etaMinutes'] as num).toInt()
+            : null,
+        deliveryFee = deliveryCategoryIds.contains(j['categoryId']) &&
+                j['deliveryFee'] != null
+            ? _num(j['deliveryFee'])
+            : null,
         rating = _num(j['rating']),
         ratingCount = j['ratingCount'] ?? 0;
 }
@@ -76,11 +90,10 @@ class Order {
   final int shopId;
   final String shopName;
   final String shopPhone;
-  final bool delivery; // true: طلب توصيل، false: حجز/استفسار
+  final bool delivery; // الطلبات للتوصيل فقط
   final String customerName;
   final String customerPhone;
   final String address;
-  final String preferredTime;
   final String text;
   final String note;
   final List<OrderItem> items;
@@ -93,11 +106,10 @@ class Order {
         shopId = j['shopId'],
         shopName = j['shopName'] ?? '',
         shopPhone = j['shopPhone'] ?? '',
-        delivery = j['delivery'] == null ? true : _bool(j['delivery']),
+        delivery = _bool(j['delivery']),
         customerName = j['customerName'] ?? '',
         customerPhone = j['customerPhone'] ?? '',
         address = j['address'] ?? '',
-        preferredTime = j['preferredTime'] ?? '',
         text = j['text'] ?? '',
         note = j['note'] ?? '',
         items = ((j['items'] ?? []) as List)

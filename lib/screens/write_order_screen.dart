@@ -5,9 +5,8 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'tracking_screen.dart';
 
-// تأكيد الطلب أو الحجز:
-// - توصيل: منتجات مختارة + عنوان + ملحوظة اختيارية.
-// - حجز: خدمة مختارة + ميعاد مفضل + ملحوظة. من غير عنوان توصيل.
+// تأكيد طلب التوصيل فقط (صيدليات/مطاعم/سوبر ماركت).
+// أماكن الدليل لا تصل هنا: تفاصيل وتقييمات ومكالمة/واتساب فقط.
 class WriteOrderScreen extends StatefulWidget {
   final Shop shop;
   final List<({Product product, int quantity})> selected;
@@ -25,7 +24,6 @@ class _State extends State<WriteOrderScreen> {
   final name = TextEditingController();
   final phone = TextEditingController();
   final address = TextEditingController();
-  final preferredTime = TextEditingController();
   final note = TextEditingController();
   bool busy = false;
 
@@ -39,7 +37,6 @@ class _State extends State<WriteOrderScreen> {
     name.dispose();
     phone.dispose();
     address.dispose();
-    preferredTime.dispose();
     note.dispose();
     super.dispose();
   }
@@ -50,9 +47,7 @@ class _State extends State<WriteOrderScreen> {
       return;
     }
     if (widget.selected.isEmpty && note.text.trim().isEmpty) {
-      _msg(_delivery
-          ? 'اختر منتجًا أو اكتب طلبك في الملحوظة'
-          : 'اختر خدمة أو اكتب الحجز أو الاستفسار');
+      _msg('اختر منتجًا أو اكتب طلبك في الملحوظة');
       return;
     }
     setState(() => busy = true);
@@ -61,8 +56,7 @@ class _State extends State<WriteOrderScreen> {
         'shopId': widget.shop.id,
         'customerName': name.text.trim(),
         'customerPhone': phone.text.trim(),
-        if (_delivery) 'address': address.text.trim(),
-        if (!_delivery) 'preferredTime': preferredTime.text.trim(),
+        'address': address.text.trim(),
         'items': widget.selected
             .map((e) => {'productId': e.product.id, 'quantity': e.quantity})
             .toList(),
@@ -114,22 +108,38 @@ class _State extends State<WriteOrderScreen> {
   @override
   Widget build(BuildContext context) {
     final shop = widget.shop;
+    if (!_delivery) {
+      return Scaffold(
+        appBar: AppBar(title: Text(shop.name)),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+          children: [
+            const EmptyState(
+              icon: Icons.storefront_outlined,
+              title: 'دليل فقط',
+              subtitle: 'المكان ده للعرض والتواصل فقط، مفيهوش طلب ولا حجز',
+            ),
+            const SizedBox(height: 20),
+            Row(children: [
+              Expanded(child: CallButton(label: 'اتصال', phone: shop.phone)),
+              const SizedBox(width: 12),
+              Expanded(child: WhatsAppButton(phone: shop.phone)),
+            ]),
+          ],
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
-        title: Text(_delivery ? 'تأكيد الطلب' : 'تأكيد الحجز'),
+        title: const Text('تأكيد الطلب'),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 34),
         children: [
-          ValueListenableBuilder<bool>(
-            valueListenable: Api.demoMode,
-            builder: (_, demo, __) =>
-                demo ? const OfflineBanner() : const SizedBox.shrink(),
-          ),
           _shopSummary(shop),
           const SizedBox(height: 26),
           if (widget.selected.isNotEmpty) ...[
-            SectionTitle(title: _delivery ? 'طلبك' : 'الخدمة المختارة'),
+            const SectionTitle(title: 'طلبك'),
             _selectedCard(),
             const SizedBox(height: 26),
           ],
@@ -147,37 +157,23 @@ class _State extends State<WriteOrderScreen> {
             keyboardType: TextInputType.phone,
           ),
           const SizedBox(height: 13),
-          if (_delivery)
-            _field(
-              controller: address,
-              label: 'عنوان التوصيل في أشمون',
-              hint: 'الشارع وعلامة مميزة قرب المنزل',
-              icon: Icons.location_on_outlined,
-            )
-          else
-            _field(
-              controller: preferredTime,
-              label: 'الميعاد المفضل',
-              hint: 'مثال: غدًا الساعة 6 مساءً',
-              icon: Icons.schedule_outlined,
-            ),
+          _field(
+            controller: address,
+            label: 'عنوان التوصيل في أشمون',
+            hint: 'الشارع وعلامة مميزة قرب المنزل',
+            icon: Icons.location_on_outlined,
+          ),
           const SizedBox(height: 26),
           SectionTitle(
-            title: widget.selected.isEmpty
-                ? (_delivery ? 'اكتب طلبك' : 'اكتب الحجز أو الاستفسار')
-                : 'إضافة أخرى؟ (اختياري)',
+            title: widget.selected.isEmpty ? 'اكتب طلبك' : 'إضافة أخرى؟ (اختياري)',
             subtitle: widget.selected.isEmpty
                 ? null
-                : (_delivery
-                    ? 'أي منتج غير موجود في القائمة اكتبه هنا'
-                    : 'أي تفاصيل إضافية عن الحجز اكتبها هنا'),
+                : 'أي منتج غير موجود في القائمة اكتبه هنا',
           ),
           _field(
             controller: note,
-            label: _delivery ? 'تفاصيل الطلب' : 'تفاصيل الحجز',
-            hint: _delivery
-                ? 'مثال: وأريد خبزًا بلديًا إن كان متوفرًا'
-                : 'مثال: أريد الحجز غدًا بعد المغرب',
+            label: 'تفاصيل الطلب',
+            hint: 'مثال: وأريد خبزًا بلديًا إن كان متوفرًا',
             icon: Icons.edit_note_outlined,
             maxLines: 3,
           ),
@@ -191,18 +187,14 @@ class _State extends State<WriteOrderScreen> {
                     child: CircularProgressIndicator(
                         strokeWidth: 2.5, color: Colors.white),
                   )
-                : Icon(_delivery
-                    ? Icons.send_outlined
-                    : Icons.event_available_outlined),
-            label: Text(busy
-                ? 'جاري الإرسال...'
-                : (_delivery ? 'تأكيد الطلب الآن ←' : 'تأكيد الحجز')),
+                : const Icon(Icons.send_outlined),
+            label: Flexible(
+                child: Text(busy ? 'جاري الإرسال...' : 'تأكيد الطلب الآن ←',
+                    maxLines: 1, overflow: TextOverflow.ellipsis)),
           ),
           const SizedBox(height: 12),
           Text(
-            _delivery
-                ? 'بعد إرسال الطلب سيظهر زر الاتصال بالمحل لتأكيد التفاصيل، ثم يمكنك متابعة التوصيل.'
-                : 'بعد إرسال الحجز سيظهر زر الاتصال لتأكيد الميعاد مع مقدم الخدمة.',
+            'بعد إرسال الطلب سيظهر زر الاتصال بالمحل لتأكيد التفاصيل، ثم يمكنك متابعة التوصيل.',
             textAlign: TextAlign.center,
             style: const TextStyle(color: kMuted, fontSize: 13.5, height: 1.6),
           ),
@@ -230,9 +222,7 @@ class _State extends State<WriteOrderScreen> {
               border: Border.all(color: Colors.white24),
             ),
             child: Icon(
-              shop.delivery
-                  ? Icons.delivery_dining_outlined
-                  : Icons.event_available_outlined,
+              Icons.delivery_dining_outlined,
               color: kGoldSoft,
               size: 27,
             ),
@@ -249,9 +239,7 @@ class _State extends State<WriteOrderScreen> {
                         fontWeight: FontWeight.w800)),
                 const SizedBox(height: 4),
                 Text(
-                  shop.delivery
-                      ? 'طلب توصيل${shop.etaMinutes == null ? '' : ' • ${shop.etaMinutes} دقيقة تقريبًا'}'
-                      : 'حجز أو استفسار • تواصل مباشر بالمكالمة',
+                  'طلب توصيل${shop.etaMinutes == null ? '' : ' • ${shop.etaMinutes} دقيقة تقريبًا'}',
                   style: const TextStyle(color: Colors.white70, height: 1.5),
                 ),
               ],
@@ -263,7 +251,7 @@ class _State extends State<WriteOrderScreen> {
   }
 
   Widget _selectedCard() {
-    final fee = _delivery ? (widget.shop.deliveryFee ?? 0) : 0.0;
+    final fee = widget.shop.deliveryFee ?? 0;
     return Container(
       padding: const EdgeInsets.all(19),
       decoration: BoxDecoration(
@@ -308,10 +296,8 @@ class _State extends State<WriteOrderScreen> {
           const Divider(),
           const SizedBox(height: 12),
           _totalRow('المجموع الفرعي', money(_total)),
-          if (_delivery) ...[
-            const SizedBox(height: 8),
-            _totalRow('رسوم التوصيل', fee == 0 ? 'حسب المحل' : money(fee)),
-          ],
+          const SizedBox(height: 8),
+          _totalRow('رسوم التوصيل', fee == 0 ? 'حسب المحل' : money(fee)),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -341,9 +327,7 @@ class _State extends State<WriteOrderScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    _delivery
-                        ? 'طريقة الدفع: نقدًا عند الاستلام'
-                        : 'السعر النهائي يُؤكد مع مقدم الخدمة بالمكالمة',
+                    'طريقة الدفع: نقدًا عند الاستلام',
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),

@@ -7,9 +7,8 @@ import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
-// متابعة الطلب أو الحجز:
-// - توصيل: خطوات + خريطة OpenStreetMap + زر اتصال بالمحل.
-// - حجز: خطوات تأكيد + زر اتصال. مفيش خريطة ولا كلام توصيل.
+// متابعة طلب التوصيل فقط (صيدليات/مطاعم/سوبر ماركت): خطوات وخريطة واتصال.
+// أماكن الدليل لا تصل هنا أبدًا.
 class TrackingScreen extends StatefulWidget {
   final int orderId;
   final Shop? shop;
@@ -34,15 +33,9 @@ class _State extends State<TrackingScreen> {
     ('out_for_delivery', 'خرج للتوصيل', Icons.delivery_dining_outlined),
     ('delivered', 'تم التسليم', Icons.check_circle_outlined),
   ];
-  static const _bookingSteps = [
-    ('pending', 'وصل الطلب', Icons.receipt_long_outlined),
-    ('accepted', 'تم التأكيد', Icons.event_available_outlined),
-    ('completed', 'اكتمل', Icons.check_circle_outlined),
-  ];
 
-  bool get _delivery => order?.delivery ?? widget.shop?.delivery ?? true;
-  List<(String, String, IconData)> get _steps =>
-      _delivery ? _deliverySteps : _bookingSteps;
+  bool get _delivery => true;
+  List<(String, String, IconData)> get _steps => _deliverySteps;
 
   @override
   void initState() {
@@ -66,8 +59,7 @@ class _State extends State<TrackingScreen> {
       setState(() {
         if (found.isNotEmpty) order = found.first;
       });
-      // الموقع للتوصيل فقط.
-      if (_delivery) {
+      {
         final loc = await Api.orderLocation(widget.orderId);
         if (!mounted) return;
         if (loc != null) {
@@ -96,14 +88,11 @@ class _State extends State<TrackingScreen> {
     final shopName = (order?.shopName.isNotEmpty ?? false)
         ? order!.shopName
         : (widget.shop?.name ?? 'المحل');
-    final canCall = status != 'rejected' &&
-        status != 'delivered' &&
-        status != 'completed';
+    final canCall = status != 'rejected' && status != 'delivered';
     return Scaffold(
       appBar: AppBar(
-        title: Text(_delivery
-            ? 'متابعة الطلب رقم ${widget.orderId}'
-            : 'حالة الحجز رقم ${widget.orderId}'),
+        title: Text('متابعة الطلب رقم ${widget.orderId}',
+            maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
       body: Column(
         children: [
@@ -111,19 +100,12 @@ class _State extends State<TrackingScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
               children: [
-                ValueListenableBuilder<bool>(
-                  valueListenable: Api.demoMode,
-                  builder: (_, demo, __) =>
-                      demo ? const OfflineBanner() : const SizedBox.shrink(),
-                ),
                 if (status == 'rejected')
                   EmptyState(
                     icon: Icons.cancel_outlined,
                     title: rejectReasonLabels[order?.rejectReason] ??
-                        (_delivery ? 'المحل رفض الطلب' : 'لم يتم تأكيد الحجز'),
-                    subtitle: _delivery
-                        ? 'أُغلق الطلب، جرّب محلًا آخر من نفس القسم'
-                        : 'أُغلق الحجز، جرّب مقدم خدمة آخر من نفس القسم',
+                        'المحل رفض الطلب',
+                    subtitle: 'أُغلق الطلب، جرّب محلًا آخر من نفس القسم',
                   )
                 else ...[
                   _stateHero(status, shopName),
@@ -135,9 +117,7 @@ class _State extends State<TrackingScreen> {
                   CallButton(label: 'الاتصال بـ$shopName', phone: shopPhone),
                   const SizedBox(height: 10),
                   Text(
-                    _delivery
-                        ? 'طلبك مسجل، اتصل بالمحل لتأكيد التفاصيل، وسيقبل الطلب بالسعر أو يخبرك إن كان غير متوفر.'
-                        : 'حجزك مسجل، اتصل بمقدم الخدمة لتأكيد الميعاد والتفاصيل.',
+                    'طلبك مسجل، اتصل بالمحل لتأكيد التفاصيل، وسيقبل الطلب بالسعر أو يخبرك إن كان غير متوفر.',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                         color: kMuted, fontSize: 13.5, height: 1.6),
@@ -150,7 +130,7 @@ class _State extends State<TrackingScreen> {
               ],
             ),
           ),
-          if (_delivery && status == 'out_for_delivery')
+          if (status == 'out_for_delivery')
             SizedBox(
               height: 320,
               child: ClipRRect(
@@ -200,7 +180,7 @@ class _State extends State<TrackingScreen> {
 
   // واجهة الحالة زي المرجع: قبول / تجهيز / في الطريق / تم التسليم والتقييم.
   Widget _stateHero(String status, String shopName) {
-    if (status == 'delivered' || status == 'completed') {
+    if (status == 'delivered') {
       return _deliveredHero(shopName);
     }
     if (status == 'accepted') {
@@ -240,14 +220,12 @@ class _State extends State<TrackingScreen> {
               ],
             ),
             const SizedBox(height: 22),
-            Text(_delivery ? 'تم استلام طلبك!' : 'تم تأكيد حجزك!',
+            const Text('تم استلام طلبك!',
                 style: const TextStyle(
                     fontSize: 26, fontWeight: FontWeight.w800)),
             const SizedBox(height: 8),
             Text(
-              _delivery
-                  ? 'تم قبول طلبك من $shopName بنجاح'
-                  : 'تم تأكيد حجزك عند $shopName بنجاح',
+              'تم قبول طلبك من $shopName بنجاح',
               textAlign: TextAlign.center,
               style: const TextStyle(color: kMuted, height: 1.6),
             ),
@@ -255,18 +233,14 @@ class _State extends State<TrackingScreen> {
             Row(
               children: [
                 Expanded(
-                  child: _infoBox('رقم ${_delivery ? 'الطلب' : 'الحجز'}',
+                  child: _infoBox('رقم الطلب',
                       '#AS-${widget.orderId}'),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: _infoBox(
-                    _delivery ? 'الوقت المتوقع' : 'الميعاد',
-                    _delivery
-                        ? '${widget.shop?.etaMinutes ?? 30} دقيقة تقريبًا'
-                        : (order?.preferredTime.isNotEmpty ?? false)
-                            ? order!.preferredTime
-                            : 'يُؤكد بالمكالمة',
+                    'الوقت المتوقع',
+                    '${widget.shop?.etaMinutes ?? 30} دقيقة تقريبًا',
                   ),
                 ),
               ],
@@ -366,16 +340,14 @@ class _State extends State<TrackingScreen> {
         children: [
           const AppLogo(size: 72),
           const SizedBox(height: 16),
-          Text(_delivery ? 'طلبك وصل للمحل' : 'طلب الحجز وصل',
+          const Text('طلبك وصل للمحل',
               style: const TextStyle(
                   color: Colors.white,
                   fontSize: 24,
                   fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
           Text(
-            _delivery
-                ? 'في انتظار قبول $shopName، اتصل بيه لتأكيد التفاصيل'
-                : 'في انتظار تأكيد $shopName، اتصل بيه لتأكيد الميعاد',
+            'في انتظار قبول $shopName، اتصل بيه لتأكيد التفاصيل',
             textAlign: TextAlign.center,
             style: const TextStyle(color: Colors.white70, height: 1.6),
           ),
@@ -397,6 +369,8 @@ class _State extends State<TrackingScreen> {
           Text(label, style: const TextStyle(color: kMuted, fontSize: 12.5)),
           const SizedBox(height: 5),
           Text(value,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style:
                   const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
@@ -425,7 +399,7 @@ class _State extends State<TrackingScreen> {
                 color: Colors.white, size: 48),
           ),
           const SizedBox(height: 18),
-          Text(_delivery ? 'تم التوصيل بنجاح!' : 'اكتمل الحجز بنجاح!',
+          const Text('تم التوصيل بنجاح!',
               style:
                   const TextStyle(fontSize: 25, fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
@@ -438,8 +412,8 @@ class _State extends State<TrackingScreen> {
           const Text('قيّم تجربتك',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
           const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          Wrap(
+            alignment: WrapAlignment.center,
             children: [
               for (var i = 1; i <= 5; i++)
                 IconButton(
@@ -575,7 +549,7 @@ class _State extends State<TrackingScreen> {
           Row(
             children: [
               Expanded(
-                child: Text(_delivery ? 'ملخص الطلب' : 'ملخص الحجز',
+                child: const Text('ملخص الطلب',
                     style: const TextStyle(
                         fontWeight: FontWeight.w800, fontSize: 16.5)),
               ),
@@ -588,17 +562,6 @@ class _State extends State<TrackingScreen> {
             const SizedBox(height: 8),
             Text(o.note,
                 style: const TextStyle(color: kMuted, height: 1.6)),
-          ],
-          if (!o.delivery && o.preferredTime.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                const Icon(Icons.schedule_outlined, size: 18, color: kGreen),
-                const SizedBox(width: 7),
-                Text('الميعاد المطلوب: ${o.preferredTime}',
-                    style: const TextStyle(fontWeight: FontWeight.w700)),
-              ],
-            ),
           ],
           if (o.delivery && o.address.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -617,7 +580,7 @@ class _State extends State<TrackingScreen> {
             const SizedBox(height: 12),
             Row(
               children: [
-                Text(o.delivery ? 'الإجمالي عند الاستلام' : 'الإجمالي',
+                const Text('الإجمالي عند الاستلام',
                     style: const TextStyle(color: kMuted)),
                 const Spacer(),
                 Text(money(o.total!),

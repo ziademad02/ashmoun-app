@@ -6,7 +6,7 @@ import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
-// قسم التوصيل: طلبات التوصيل المقبولة فقط. الحجوزات لا تظهر هنا أبدًا.
+// قسم التوصيل: طلبات الصيدليات والمطاعم والسوبر ماركت المقبولة فقط.
 // الدليفري يشارك موقعه كل 10 ثوانٍ أثناء التوصيل.
 class DeliveryScreen extends StatefulWidget {
   const DeliveryScreen({super.key});
@@ -83,11 +83,6 @@ class _State extends State<DeliveryScreen> {
             return ListView(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 34),
               children: [
-                ValueListenableBuilder<bool>(
-                  valueListenable: Api.demoMode,
-                  builder: (_, demo, __) =>
-                      demo ? const OfflineBanner() : const SizedBox.shrink(),
-                ),
                 const SectionTitle(
                   title: 'طلبات جاهزة للتوصيل',
                   subtitle: 'طلبات محلات التوصيل المقبولة فقط',
@@ -131,6 +126,8 @@ class _State extends State<DeliveryScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(o.shopName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleMedium),
                     const SizedBox(height: 3),
                     Text('طلب رقم ${o.id}',
@@ -174,13 +171,13 @@ class _State extends State<DeliveryScreen> {
             FilledButton.icon(
               onPressed: () => _start(o),
               icon: const Icon(Icons.delivery_dining_outlined),
-              label: const Text('بدء التوصيل ومشاركة الموقع'),
+              label: const Flexible(child: Text('بدء التوصيل ومشاركة الموقع', maxLines: 1, overflow: TextOverflow.ellipsis)),
             )
           else
             FilledButton.icon(
               onPressed: () => _delivered(o),
               icon: const Icon(Icons.check_circle_outlined),
-              label: const Text('تم التسليم'),
+              label: const Flexible(child: Text('تم التسليم', maxLines: 1, overflow: TextOverflow.ellipsis)),
             ),
         ],
       ),

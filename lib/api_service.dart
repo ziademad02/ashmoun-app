@@ -5,19 +5,19 @@ import 'package:http/http.dart' as http;
 import 'demo_data.dart';
 import 'models.dart';
 
-// غيّر الرابط ده لرابط السيرفر بعد النشر. للتجربة على موبايل حقيقي استخدم IP الكمبيوتر.
+// غيّر الرابط ده لرابط السيرفر بعد النشر. للعرض على موبايل حقيقي استخدم IP الكمبيوتر.
 const String kApiBase =
     String.fromEnvironment('API_BASE', defaultValue: 'http://10.0.2.2:3000/api');
 
-// مهلة قصيرة: لو الباك إند مش شغال التطبيق يعرض البيانات التجريبية فورًا
+// مهلة قصيرة: لو الباك إند مش شغال التطبيق يعرض البيانات الاحتياطية فورًا
 // بدل ما يفضل في تحميل لا نهائي.
 const Duration kApiTimeout = Duration(seconds: 5);
 
 class Api {
-  // true لما الباك إند مش متاح وبنعرض البيانات التجريبية المدمجة.
+  // true لما الباك إند مش متاح وبنعرض البيانات الاحتياطية المدمجة.
   static final ValueNotifier<bool> demoMode = ValueNotifier<bool>(false);
 
-  // طلبات/حجوزات اتعملت محليًا في وضع التجربة، عشان الفلو يكمل من غير سيرفر.
+  // طلبات/حجوزات اتعملت محليًا في الوضع الاحتياطي، عشان الفلو يكمل من غير سيرفر.
   static final List<Order> _demoOrders = [];
   static int _nextDemoOrderId = 1;
   static final List<Product> _demoAddedProducts = [];
@@ -126,7 +126,7 @@ class Api {
       return Order.fromJson(await _post('/orders', b));
     } catch (e) {
       // خطأ تحقق من السيرفر (رسالة عربية) يظهر للمستخدم،
-      // أما انقطاع الاتصال فيكمل محليًا في وضع التجربة.
+      // أما انقطاع الاتصال فيكمل محليًا في الوضع الاحتياطي.
       if (e is Exception && !_isConnectionError(e)) rethrow;
       demoMode.value = true;
       return _createDemoOrder(b);
@@ -147,6 +147,10 @@ class Api {
       (s) => s.id == b['shopId'],
       orElse: () => demoShops.first,
     );
+    // الدليل فقط: لا طلب ولا حجز حتى في الوضع الاحتياطي.
+    if (!shop.delivery) {
+      throw Exception('المكان ده دليل فقط، مفيهوش طلب ولا حجز. كلمه مكالمة أو واتساب');
+    }
     final rawItems = (b['items'] as List?) ?? const [];
     final items = <Map<String, dynamic>>[];
     var total = 0.0;
@@ -174,8 +178,7 @@ class Api {
       'delivery': shop.delivery,
       'customerName': b['customerName'] ?? '',
       'customerPhone': b['customerPhone'] ?? '',
-      'address': shop.delivery ? (b['address'] ?? '') : '',
-      'preferredTime': shop.delivery ? '' : (b['preferredTime'] ?? ''),
+      'address': b['address'] ?? '',
       'items': items,
       'note': note,
       'text': items.isEmpty
@@ -195,10 +198,10 @@ class Api {
                   '/orders${status == null ? '' : '?status=$status'}') as List)
           .map((e) => Order.fromJson(e))
           .toList();
-      return list;
+      return list.where((o) => o.delivery).toList();
     } catch (_) {
       demoMode.value = true;
-      return _demoOrders
+      return _demoOrders.where((o) => o.delivery)
           .where((o) => status == null || o.status == status)
           .toList();
     }
@@ -216,6 +219,9 @@ class Api {
     } catch (e) {
       if (e is Exception && !_isConnectionError(e)) rethrow;
       demoMode.value = true;
+      if (status == 'completed') {
+        throw Exception('الحالة دي مش لطلبات التوصيل');
+      }
       final index = _demoOrders.indexWhere((o) => o.id == id);
       if (index < 0) return;
       final o = _demoOrders[index];
@@ -228,7 +234,6 @@ class Api {
         'customerName': o.customerName,
         'customerPhone': o.customerPhone,
         'address': o.address,
-        'preferredTime': o.preferredTime,
         'items': o.items
             .map((i) => {
                   'productId': i.productId,
@@ -295,7 +300,8 @@ class Api {
       return {
         'orders': _demoOrders.length,
         'deliveryOrders': _demoOrders.where((o) => o.delivery).length,
-        'bookings': _demoOrders.where((o) => !o.delivery).length,
+        'listingShops': demoShops.where((s) => !s.delivery).length,
+        'deliveryShops': demoShops.where((s) => s.delivery).length,
         'rejectedOrders':
             _demoOrders.where((o) => o.status == 'rejected').length,
         'shops': demoShops.length,

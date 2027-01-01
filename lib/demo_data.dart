@@ -1,7 +1,7 @@
 import 'models.dart';
 
-// بيانات تجريبية مدمجة في التطبيق: تظهر فورًا لو الباك إند مش متاح،
-// عشان المستخدم ما يشوفش تحميل لا نهائي أبدًا. نفس بيانات الباك إند التجريبية.
+// بيانات احتياطية مدمجة في التطبيق: تظهر فورًا لو الباك إند مش متاح،
+// عشان المستخدم ما يشوفش تحميل لا نهائي أبدًا. نفس بيانات الباك إند.
 Map<String, dynamic> _cat(int id, String name, String icon, bool delivery) =>
     {'id': id, 'name': name, 'icon': icon, 'delivery': delivery};
 
@@ -65,7 +65,7 @@ final demoShops = <Shop>[
       '01000000004', true, 'ميدان المحطة',
       eta: 40, fee: 20, rating: 5, ratingCount: 1, image: 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=900&q=70')),
   Shop.fromJson(_shop(6, 5, 'صالون الأناقة',
-      'حلاقة رجالي وعناية بالشعر والبشرة بالحجز', '01000000005', false,
+      'حلاقة رجالي وعناية بالشعر والبشرة', '01000000005', false,
       'شارع السوق',
       rating: 4, ratingCount: 1, image: 'https://images.unsplash.com/photo-1503951914875-452162b0f3f1?auto=format&fit=crop&w=900&q=70')),
   Shop.fromJson(_shop(7, 7, 'كهربائي المدينة',
@@ -129,6 +129,6 @@ final demoReviews = <int, List<Map<String, dynamic>>>{
     {'customerName': 'نور', 'stars': 5, 'comment': 'الأكل ممتاز والتوصيل في معاده'},
   ],
   6: [
-    {'customerName': 'عمر', 'stars': 4, 'comment': 'الحجز سهل ومفيش انتظار'},
+    {'customerName': 'عمر', 'stars': 4, 'comment': 'تعامل محترم ومفيش انتظار'},
   ],
 };

@@ -4,7 +4,7 @@ import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
-// لوحة إدارة المنصة: طلبات التوصيل والحجوزات والمبيعات والعمولة.
+// لوحة إدارة المنصة: طلبات التوصيل والمبيعات والعمولة.
 class AdminScreen extends StatefulWidget {
   const AdminScreen({super.key});
   @override
@@ -35,16 +35,11 @@ class _State extends State<AdminScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 34),
           children: [
-            ValueListenableBuilder<bool>(
-              valueListenable: Api.demoMode,
-              builder: (_, demo, __) =>
-                  demo ? const OfflineBanner() : const SizedBox.shrink(),
-            ),
             _stats(),
             const SizedBox(height: 28),
             const SectionTitle(
-              title: 'أحدث الطلبات والحجوزات',
-              subtitle: 'كل عملية وعمولتها، مع تمييز التوصيل عن الحجز',
+              title: 'أحدث طلبات التوصيل',
+              subtitle: 'طلبات الصيدليات والمطاعم والسوبر ماركت وعمولتها',
             ),
             _orderList(),
           ],
@@ -65,14 +60,14 @@ class _State extends State<AdminScreen> {
         }
         final d = snap.data;
         return GridView.count(
-          crossAxisCount: 2,
+          crossAxisCount: MediaQuery.sizeOf(context).width < 320 ? 1 : 2,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           mainAxisSpacing: 13,
           crossAxisSpacing: 13,
-          childAspectRatio: 1.38,
+          childAspectRatio: MediaQuery.sizeOf(context).width < 360 ? 1.15 : 1.38,
           children: [
-            _stat(Icons.receipt_long_outlined, 'كل العمليات',
+            _stat(Icons.receipt_long_outlined, 'طلبات التوصيل',
                 '${d['orders']}'),
             _stat(Icons.storefront_outlined, 'المحلات والخدمات',
                 '${d['shops']}'),
@@ -106,6 +101,8 @@ class _State extends State<AdminScreen> {
           const SizedBox(height: 12),
           Text(
             value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 24,
               fontWeight: FontWeight.w800,
@@ -115,6 +112,8 @@ class _State extends State<AdminScreen> {
           const SizedBox(height: 3),
           Text(
             title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
                 color: highlight ? Colors.white70 : kMuted, fontSize: 13),
           ),
@@ -136,8 +135,8 @@ class _State extends State<AdminScreen> {
         if (snap.data!.isEmpty) {
           return const EmptyState(
             icon: Icons.receipt_long_outlined,
-            title: 'لا توجد عمليات بعد',
-            subtitle: 'سيظهر هنا أول طلب أو حجز',
+            title: 'لا توجد طلبات بعد',
+            subtitle: 'سيظهر هنا أول طلب توصيل',
           );
         }
         return Column(
@@ -160,16 +159,12 @@ class _State extends State<AdminScreen> {
                           width: 44,
                           height: 44,
                           decoration: BoxDecoration(
-                            color: o.delivery ? kGreenSoft : kGoldSoft,
+                            color: kGreenSoft,
                             borderRadius: BorderRadius.circular(14),
                           ),
                           child: Icon(
-                            o.delivery
-                                ? Icons.delivery_dining_outlined
-                                : Icons.event_available_outlined,
-                            color: o.delivery
-                                ? kGreenDark
-                                : const Color(0xFF7A5A12),
+                            Icons.delivery_dining_outlined,
+                            color: kGreenDark,
                           ),
                         ),
                         const SizedBox(width: 13),
@@ -178,6 +173,8 @@ class _State extends State<AdminScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 o.shopName.isEmpty
                                     ? 'محل رقم ${o.shopId}'
                                     : o.shopName,
@@ -186,7 +183,7 @@ class _State extends State<AdminScreen> {
                               ),
                               const SizedBox(height: 3),
                               Text(
-                                '${o.delivery ? 'طلب توصيل' : 'حجز خدمة'} رقم ${o.id}',
+                                'طلب توصيل رقم ${o.id}',
                                 style: const TextStyle(
                                     color: kMuted, fontSize: 12.5),
                               ),

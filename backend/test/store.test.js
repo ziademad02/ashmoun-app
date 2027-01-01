@@ -76,13 +76,13 @@ test('empty order is rejected, note-only order works', () => {
     store.createOrder({ shopId: 1, customerName: 'أ', customerPhone: '0100', items: [] }),
   );
   const o = store.createOrder({
-    shopId: 4,
+    shopId: 1,
     customerName: 'أ',
     customerPhone: '0100',
-    note: 'الحنفية بتسرب، عايز أصلحها بكرة',
+    note: 'عايز عيش بلدي لو موجود',
   });
   assert.equal(o.total, null);
-  assert.equal(o.note, 'الحنفية بتسرب، عايز أصلحها بكرة');
+  assert.equal(o.note, 'عايز عيش بلدي لو موجود');
 });
 
 test('highest rated filter', () => {
@@ -150,7 +150,7 @@ test('bad reject reason is rejected, plain reject defaults to other', () => {
   assert.equal(o.commission, 0);
 });
 
-test('categories: delivery vs booking are explicit and correct', () => {
+test('categories: delivery only pharmacies/restaurants/supermarkets, rest listing', () => {
   const byName = Object.fromEntries(store.categories.map((c) => [c.name, c.delivery]));
   assert.equal(byName['سوبر ماركت'], true);
   assert.equal(byName['صيدلية'], true);
@@ -167,46 +167,38 @@ test('categories: delivery vs booking are explicit and correct', () => {
   assert.ok(store.listShops({ delivery: 'false' }).every((s) => !s.delivery));
 });
 
-test('booking shop: type booking, no address, preferred time kept', () => {
-  const o = store.createOrder({
-    shopId: 3, // جيم الأبطال - حجز فقط
-    customerName: 'أ',
-    customerPhone: '0100',
-    address: 'عنوان المفروض يتشال',
-    preferredTime: 'بكرة الساعة 6 مساءً',
-    items: [{ productId: 3, quantity: 1 }],
-  }, 10);
-  assert.equal(o.delivery, false);
-  assert.equal(o.type, 'booking');
-  assert.equal(o.address, '');
-  assert.equal(o.preferredTime, 'بكرة الساعة 6 مساءً');
-  assert.equal(o.total, 300);
-});
-
-test('booking cannot enter delivery statuses or tracking', () => {
-  const o = store.createOrder({
-    shopId: 6, customerName: 'أ', customerPhone: '0100', note: 'عايز أحجز قص شعر',
-  }, 10);
-  store.setOrderStatus(o.id, 'accepted', 80, 10);
-  for (const status of ['preparing', 'out_for_delivery', 'delivered']) {
-    assert.throws(() => store.setOrderStatus(o.id, status), /حجز فقط/);
+test('listing shop: no order, no booking, no tracking', () => {
+  // جيم / صالون / سباكة / كهرباء / تدريب: دليل فقط
+  for (const shopId of [3, 6, 4, 7, 8]) {
+    assert.throws(
+      () => store.createOrder({ shopId, customerName: 'أ', customerPhone: '0100', note: 'عايز أحجز', address: 'أشمون' }),
+      /دليل فقط/,
+      `shop ${shopId}`,
+    );
   }
-  assert.throws(() => store.setOrderLocation(o.id, 30.3, 30.98), /حجز فقط/);
-  store.setOrderStatus(o.id, 'completed');
-  assert.equal(o.status, 'completed');
-  assert.throws(() => store.setOrderStatus(o.id, 'accepted', 80, 10));
+  // حتى لو علامة محل دليل اتقلبت غلط، القسم يحكم
+  const gym = store.shops.find((s) => s.id === 3);
+  gym.delivery = true;
+  assert.equal(store.shopDelivery(gym), false);
+  assert.equal(store.listShops({ delivery: 'true' }).some((s) => s.id === 3), false);
+  assert.throws(
+    () => store.createOrder({ shopId: 3, customerName: 'أ', customerPhone: '0100', note: 'طلب' }),
+    /دليل فقط/,
+  );
+  gym.delivery = false;
+  assert.equal(store.adminSummary().listingShops, 5);
+  assert.equal(store.adminSummary().deliveryShops, 5);
 });
 
-test('delivery order carries delivery flag and rejects booking-only status', () => {
+test('delivery order carries delivery flag and rejects non-delivery status', () => {
   const o = store.createOrder({
     shopId: 5, customerName: 'أ', customerPhone: '0100',
-    address: 'أشمون', preferredTime: 'المفروض يتشال',
+    address: 'أشمون',
     items: [{ productId: 9, quantity: 1 }],
   }, 10);
   assert.equal(o.delivery, true);
   assert.equal(o.type, 'order');
-  assert.equal(o.preferredTime, '');
-  assert.throws(() => store.setOrderStatus(o.id, 'completed'));
+  assert.throws(() => store.setOrderStatus(o.id, 'completed'), /حالة غير صحيحة/);
   const loc = store.setOrderLocation(o.id, 30.3, 30.98);
   assert.equal(loc.lat, 30.3);
 });

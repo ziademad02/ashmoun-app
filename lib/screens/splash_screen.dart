@@ -71,7 +71,13 @@ class _SplashScreenState extends State<SplashScreen> {
               ),
             ),
             SafeArea(
-              child: Column(
+              child: LayoutBuilder(builder: (context, constraints) {
+                return SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints:
+                        BoxConstraints(minHeight: constraints.maxHeight),
+                    child: IntrinsicHeight(
+                      child: Column(
                 children: [
                   const Spacer(flex: 3),
                   const AppLogo(size: 104),
@@ -81,7 +87,7 @@ class _SplashScreenState extends State<SplashScreen> {
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Colors.white,
-                      fontSize: 52,
+                      fontSize: 46,
                       fontWeight: FontWeight.w800,
                       height: 1.22,
                     ),
@@ -128,14 +134,17 @@ class _SplashScreenState extends State<SplashScreen> {
                                   size: 26),
                             ),
                             const SizedBox(width: 12),
-                            const Text(
+                            const Flexible(
+                                child: Text(
                               'كل أشمون.. في مكان واحد',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 19,
                                 fontWeight: FontWeight.w800,
                                 color: kGreenDeep,
                               ),
-                            ),
+                            )),
                           ],
                         ),
                         const SizedBox(height: 18),
@@ -151,7 +160,11 @@ class _SplashScreenState extends State<SplashScreen> {
                     ),
                   ),
                 ],
-              ),
+                      ),
+                    ),
+                  ),
+                );
+              }),
             ),
           ],
         ),
