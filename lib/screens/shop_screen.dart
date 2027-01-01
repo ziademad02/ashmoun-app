@@ -146,7 +146,7 @@ class _ShopScreenState extends State<ShopScreen> {
         padding: const EdgeInsets.all(18),
         child: Row(
           children: [
-            Thumb(
+            ShopThumb(
                 imageUrl: shop.imageUrl,
                 emoji: shop.delivery ? '🛵' : '📅',
                 size: 84,
@@ -252,7 +252,7 @@ class _ShopScreenState extends State<ShopScreen> {
           padding: const EdgeInsets.all(12),
           child: Row(
             children: [
-              Thumb(imageUrl: p.imageUrl, size: 62),
+              ShopThumb(imageUrl: p.imageUrl, size: 62),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(

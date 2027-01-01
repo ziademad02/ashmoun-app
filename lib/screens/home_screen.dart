@@ -254,7 +254,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Thumb(
+              ShopThumb(
                 imageUrl: shop.imageUrl,
                 emoji: shop.delivery ? '🛵' : '📅',
                 size: 76,

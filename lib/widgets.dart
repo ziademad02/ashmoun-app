@@ -191,12 +191,12 @@ class EmptyState extends StatelessWidget {
 }
 
 // صورة منتج/محل: لو مفيش صورة نعرض أيقونة على خلفية خضرا ناعمة.
-class Thumb extends StatelessWidget {
+class ShopThumb extends StatelessWidget {
   final String? imageUrl;
   final String emoji;
   final double size;
   final double radius;
-  const Thumb({
+  const ShopThumb({
     super.key,
     this.imageUrl,
     this.emoji = '🛍️',

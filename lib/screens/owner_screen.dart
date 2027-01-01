@@ -393,7 +393,7 @@ class _State extends State<OwnerScreen> {
                 child: ListTile(
                   contentPadding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                  leading: Thumb(imageUrl: p.imageUrl, size: 52),
+                  leading: ShopThumb(imageUrl: p.imageUrl, size: 52),
                   title: Text(p.name,
                       style: const TextStyle(fontWeight: FontWeight.w700)),
                   trailing: Text(money(p.price),

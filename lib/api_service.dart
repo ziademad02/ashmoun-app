@@ -55,8 +55,8 @@ class Api {
           .map((e) => Product.fromJson(e))
           .toList();
 
-  static Future<List<dynamic>> reviews(int shopId) =>
-      _get('/shops/$shopId/reviews');
+  static Future<List<dynamic>> reviews(int shopId) async =>
+      await _get('/shops/$shopId/reviews') as List<dynamic>;
 
   static Future<void> addReview(
           int shopId, String name, int stars, String comment) =>
