@@ -641,7 +641,7 @@ function middleware(req, res, next) {
           const save = isLogin ? Promise.resolve(true)
             : handlerPersisted ? Promise.resolve(true)
             : isRegisterOrGoogle ? persistUser(body && body.user && body.user.id)
-            : path === '/api/admin/delivery' || path === '/api/admin/owners'
+            : path === '/api/admin/delivery' || path === '/api/admin/owners' || path === '/api/admin/customers'
               ? persistUser(body && body.id)
             : path === '/api/admin/shops'
               ? Promise.all([

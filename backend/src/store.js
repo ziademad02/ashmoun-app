@@ -601,7 +601,7 @@ function adminOverview(users = [], commissionPercent = 10) {
       isAvailable: u.isAvailable !== false, isActive: u.isActive !== false,
       activeOrders: mine.filter((o) => ['accepted', 'preparing', 'out_for_delivery'].includes(o.status)).length,
       delivered: mine.filter((o) => o.status === 'delivered').length,
-      earnings: earnings.total, earningsToday: earnings.today,
+      earnings: earnings.total, earningsToday: earnings.today, todayEarnings: earnings.today,
       cashCollected: earnings.cashCollected,
     };
   }).sort((a, b) => b.earnings - a.earnings);
@@ -646,6 +646,8 @@ function adminOverview(users = [], commissionPercent = 10) {
       customers: users.filter((u) => u.role === 'user').length,
       owners: users.filter((u) => u.role === 'owner').length,
       deliveryDrivers: users.filter((u) => u.role === 'delivery').length,
+      availableDeliveryDrivers: users.filter((u) => u.role === 'delivery' && u.isAvailable !== false && u.isActive !== false).length,
+      waitingDeliveryOrders: orders.filter((o) => o.status === 'pending' && !o.deliveryUserId).length,
       availableOrders: orders.filter((o) => o.status === 'pending' && !o.deliveryUserId).length,
       assignedOrders: orders.filter((o) => o.deliveryUserId && ['accepted', 'preparing', 'out_for_delivery'].includes(o.status)).length,
       admins: users.filter((u) => u.role === 'admin').length,

@@ -633,6 +633,12 @@ class Api {
     return (data as Map).cast<String, dynamic>();
   }
 
+  static Future<Map<String, dynamic>> adminCreateCustomer(
+      Map<String, dynamic> body) async {
+    final data = await _post('/admin/customers', body, timeout: kAuthTimeout);
+    return (data as Map).cast<String, dynamic>();
+  }
+
   static Future<Map<String, dynamic>> adminCreateDelivery(
       Map<String, dynamic> body) async {
     final data = await _post('/admin/delivery', body, timeout: kAuthTimeout);

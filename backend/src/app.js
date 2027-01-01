@@ -310,6 +310,7 @@ app.post('/api/admin/owners', auth.requireRole('admin'), wrap(req=>{
   shop.ownerId = owner.id;
   return owner;
 }));
+app.post('/api/admin/customers', auth.requireRole('admin'), wrap(req=>auth.createCustomer(req.body || {})));
 app.post('/api/admin/delivery', auth.requireRole('admin'), wrap(req=>auth.createDelivery(req.body || {})));
 app.get('/api/admin/delivery', auth.requireRole('admin'),
   wrap(()=>store.adminOverview(auth.users, percent()).perDelivery));

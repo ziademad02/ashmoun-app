@@ -15,7 +15,8 @@ class AdminScreen extends StatefulWidget {
 
 class _State extends State<AdminScreen> {
   late Future<Map<String, dynamic>> _overview;
-  String section = 'orders'; // orders | shops | owners | products | users
+  String section = 'orders'; // orders | shops | delivery | owners | products | users
+  String roleFilter = 'all';
   String statusFilter = 'all';
   String query = '';
   final _search = TextEditingController();
@@ -23,9 +24,10 @@ class _State extends State<AdminScreen> {
   static const _sections = [
     ('orders', 'الطلبات', Icons.receipt_long_outlined),
     ('shops', 'المحلات', Icons.storefront_outlined),
+    ('delivery', 'الدليفري', Icons.delivery_dining_outlined),
     ('owners', 'أصحاب المحلات', Icons.person_outline_rounded),
     ('products', 'المنتجات', Icons.shopping_bag_outlined),
-    ('users', 'المستخدمين', Icons.people_outline_rounded),
+    ('users', 'الحسابات', Icons.people_outline_rounded),
   ];
   static const _statuses = [
     ('all', 'الكل'),
@@ -77,12 +79,18 @@ class _State extends State<AdminScreen> {
             return ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
               children: [
-                _stats(_map(data['summary'])),
-                const SizedBox(height: 14),
-                _statusRow(_map(data['statusCounts'])),
-                const SizedBox(height: 14),
+                _heading('إنشاء سريع', 'اعمل حساب أو محل أو منتج من مكان واحد'),
+                const SizedBox(height: 10),
                 _createActions(data),
-                const SizedBox(height: 16),
+                const SizedBox(height: 20),
+                _heading('ملخص المنصة', 'أهم الأرقام وحالات الطلبات'),
+                const SizedBox(height: 10),
+                _stats(_map(data['summary'])),
+                const SizedBox(height: 12),
+                _statusRow(_map(data['statusCounts'])),
+                const SizedBox(height: 20),
+                _heading('الأقسام', 'طلبات ومحلات ودليفري وحسابات'),
+                const SizedBox(height: 10),
                 _searchField(),
                 const SizedBox(height: 12),
                 _sectionChips(),
@@ -97,31 +105,96 @@ class _State extends State<AdminScreen> {
   }
 
 
+  Widget _heading(String title, String subtitle) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 2),
+          Text(subtitle, style: const TextStyle(color: kMuted, fontSize: 12.5)),
+        ],
+      );
+
   Widget _createActions(Map<String, dynamic> data) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        FilledButton.icon(
-          onPressed: () => _showShopForm(data),
-          icon: const Icon(Icons.add_business_outlined, size: 19),
-          label: const Text('محل حقيقي جديد'),
-          style: FilledButton.styleFrom(minimumSize: const Size(0, 46)),
-        ),
-        OutlinedButton.icon(
-          onPressed: () => _showOwnerForm(data),
-          icon: const Icon(Icons.person_add_alt_1_outlined, size: 19),
-          label: const Text('صاحب محل'),
-          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 46)),
-        ),
-        OutlinedButton.icon(
-          onPressed: () => _showProductForm(data),
-          icon: const Icon(Icons.add_shopping_cart_outlined, size: 19),
-          label: const Text('منتج / خدمة'),
-          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 46)),
-        ),
-      ],
+    Widget action(IconData icon, String label, VoidCallback onTap, {bool filled = false}) {
+      final child = Column(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 25, color: filled ? Colors.white : kGreen),
+        const SizedBox(height: 7),
+        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: filled ? Colors.white : kInk)),
+      ]);
+      return Expanded(child: filled
+          ? FilledButton(onPressed: onTap, style: FilledButton.styleFrom(minimumSize: const Size(0, 76), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))), child: child)
+          : OutlinedButton(onPressed: onTap, style: OutlinedButton.styleFrom(minimumSize: const Size(0, 76), backgroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))), child: child));
+    }
+    return Row(children: [
+      action(Icons.person_add_alt_1_outlined, 'حساب جديد', () => _showAccountChooser(data), filled: true),
+      const SizedBox(width: 9),
+      action(Icons.add_business_outlined, 'محل جديد', () => _showShopForm(data)),
+      const SizedBox(width: 9),
+      action(Icons.add_shopping_cart_outlined, 'منتج / خدمة', () => _showProductForm(data)),
+    ]);
+  }
+
+  Future<void> _showAccountChooser(Map<String, dynamic> data) async {
+    final role = await showModalBottomSheet<String>(
+      context: context, backgroundColor: kCream,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (sheetContext) => SafeArea(child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('إنشاء حساب جديد', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 4),
+          const Text('اختار نوع الحساب، وبعدها املأ الاسم والموبايل وكلمة السر.', style: TextStyle(color: kMuted, height: 1.5)),
+          const SizedBox(height: 14),
+          for (final (value, title, subtitle, icon) in [
+            ('user', 'عميل', 'يطلب ويتابع طلباته', Icons.person_outline_rounded),
+            ('delivery', 'دليفري', 'يستقبل الطلبات ويوصلها', Icons.delivery_dining_outlined),
+            ('owner', 'صاحب محل', 'مرتبط بمحل موجود', Icons.storefront_outlined),
+          ]) ...[
+            ListTile(
+              tileColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: kLine)),
+              leading: CircleAvatar(backgroundColor: kGreenSoft, child: Icon(icon, color: kGreenDark)),
+              title: Text(title, style: const TextStyle(fontWeight: FontWeight.w900)),
+              subtitle: Text(subtitle),
+              trailing: const Icon(Icons.chevron_left_rounded),
+              onTap: () => Navigator.pop(sheetContext, value),
+            ),
+            const SizedBox(height: 9),
+          ],
+        ]),
+      )),
     );
+    if (!mounted || role == null) return;
+    if (role == 'user') await _showCustomerForm();
+    if (role == 'delivery') await _createDelivery();
+    if (role == 'owner') await _showOwnerForm(data);
+  }
+
+  Future<void> _showCustomerForm() async {
+    final name = TextEditingController();
+    final phone = TextEditingController();
+    final email = TextEditingController();
+    final password = TextEditingController();
+    try {
+      await _openForm(
+        title: 'إضافة عميل', sectionAfter: 'users', success: 'حساب العميل اتعمل',
+        fields: (_) => [
+          _formField(name, 'اسم العميل', icon: Icons.person_outline_rounded),
+          _formField(phone, 'رقم الموبايل', icon: Icons.phone_outlined, keyboardType: TextInputType.phone),
+          _formField(email, 'الإيميل (اختياري)', icon: Icons.mail_outline_rounded, keyboardType: TextInputType.emailAddress),
+          _formField(password, 'كلمة السر (8+ حرف ورقم)', icon: Icons.lock_outline_rounded, obscure: true),
+          const Text('العميل هيدخل برقم موبايله وكلمة السر دي ويختار «عميل».', style: TextStyle(color: kMuted, height: 1.5)),
+          const SizedBox(height: 12),
+        ],
+        submit: () async => Api.adminCreateCustomer({
+          'name': name.text.trim(), 'phone': phone.text.trim(),
+          'email': email.text.trim(), 'password': password.text,
+        }),
+      );
+    } finally {
+      for (final c in [name, phone, email, password]) c.dispose();
+    }
   }
 
   Widget _formField(
@@ -603,7 +676,7 @@ class _State extends State<AdminScreen> {
       case 'products':
         return _productCards(_list(data['products']));
       case 'users':
-        return _userCards(_list(data['users']));
+        return _userCards(_list(data['users']), data);
       default:
         return [
           _chipRow([
@@ -1019,6 +1092,7 @@ class _State extends State<AdminScreen> {
     phone.dispose();
     password.dispose();
     if (created == true && mounted) {
+      setState(() => section = 'delivery');
       _reload();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('حساب الدليفري اتعمل')),
@@ -1126,7 +1200,7 @@ class _State extends State<AdminScreen> {
     ];
   }
 
-  List<Widget> _userCards(List<Map<String, dynamic>> users) {
+  List<Widget> _userCards(List<Map<String, dynamic>> users, Map<String, dynamic> data) {
     const roleLabels = {
       'admin': 'إدارة المنصة',
       'owner': 'صاحب محل',
@@ -1134,11 +1208,23 @@ class _State extends State<AdminScreen> {
       'delivery': 'دليفري',
     };
     final list = users
+        .where((u) => roleFilter == 'all' || u['role'] == roleFilter)
         .where((u) => _match(
             '${u['name']} ${u['phone']} ${u['email']} ${u['shopName']} ${roleLabels[u['role']] ?? ''}'))
         .toList();
-    if (list.isEmpty) return [_empty('مفيش مستخدمين بالبحث ده')];
     return [
+      FilledButton.icon(onPressed: () => _showAccountChooser(data), icon: const Icon(Icons.person_add_alt_1_outlined), label: const Text('اعمل حساب جديد')),
+      const SizedBox(height: 12),
+      _chipRow([
+        for (final (value, label) in [('all','الكل'),('user','عملاء'),('delivery','دليفري'),('owner','أصحاب محلات'),('admin','إدارة')])
+          ChoiceChip(label: Text(label), selected: roleFilter == value, showCheckmark: false,
+            selectedColor: kGreen, backgroundColor: Colors.white,
+            labelStyle: TextStyle(color: roleFilter == value ? Colors.white : kInk),
+            side: BorderSide(color: roleFilter == value ? kGreen : kLine),
+            onSelected: (_) => setState(() => roleFilter = value)),
+      ]),
+      const SizedBox(height: 12),
+      if (list.isEmpty) _empty('مفيش حسابات بالفلتر ده'),
       for (final u in list) ...[
         _card([
           Row(

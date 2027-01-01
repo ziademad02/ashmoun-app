@@ -299,6 +299,20 @@ function createDelivery({ name, phone, email, password } = {}) {
   return publicUser(user);
 }
 
+// إنشاء عميل من لوحة الإدارة (نفس تحقق التسجيل، من غير ما يبدّل جلسة الأدمن).
+function createCustomer({ name, phone, email, password } = {}) {
+  const cleanName = String(name || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().replace(/\s+/g, ' ');
+  if (cleanName.length < 2 || cleanName.length > 80) throw validationError('اكتب اسم العميل');
+  if (!isEgyptianMobile(phone)) throw validationError('اكتب رقم موبايل العميل صحيح');
+  const cleanEmail = email ? normalizeEmail(email) : null;
+  if (cleanEmail && !isEmail(cleanEmail)) throw validationError('اكتب إيميل العميل صحيح');
+  validatePassword(password, { registration: true });
+  if (findByIdentifier(phone) || (cleanEmail && findByIdentifier(cleanEmail))) {
+    const err = new Error('في حساب مسجل برقم الموبايل أو الإيميل ده'); err.status = 409; throw err;
+  }
+  return publicUser(seedUser({ id: nextUserId++, name: cleanName, phone: normalizePhone(phone), email: cleanEmail, password, role: 'user' }));
+}
+
 function setDeliveryAvailability(user, isAvailable) {
   if (!user || user.role !== 'delivery') {
     const err = new Error('الحساب ده مش حساب دليفري'); err.status = 403; throw err;
@@ -391,6 +405,6 @@ function requireRole(...roles) {
 
 const listUsers = () => users.map(publicUser);
 module.exports = {
-  ROLES, users, publicUser, listUsers, applySeedAccountConfig, createOwner, createDelivery, setDeliveryAvailability, normalizePhone, isEgyptianMobile, tokenLifetimeSeconds, login, register, googleLogin, verifyGoogleIdToken, verifyToken, attachUser, requireRole,
+  ROLES, users, publicUser, listUsers, applySeedAccountConfig, createOwner, createDelivery, createCustomer, setDeliveryAvailability, normalizePhone, isEgyptianMobile, tokenLifetimeSeconds, login, register, googleLogin, verifyGoogleIdToken, verifyToken, attachUser, requireRole,
   setNextUserId(n) { nextUserId = Math.max(nextUserId, n); },
 };
