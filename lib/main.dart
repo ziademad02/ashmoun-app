@@ -36,7 +36,23 @@ class AshmounApp extends StatelessWidget {
             data: mq.copyWith(textScaler: scaler),
             child: Directionality(
               textDirection: TextDirection.rtl,
-              child: child!,
+              // كريمي ورا كل حاجة + ستايل نص افتراضي سليم: مفيش خلفية سودا
+              // ولا نص ضخم مسطر أصفر لو شاشة اتفتحت بره Scaffold.
+              child: DefaultTextStyle(
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontFamilyFallback: [
+                    'Tajawal',
+                    'Noto Sans Arabic',
+                    'Roboto'
+                  ],
+                  fontSize: 15,
+                  height: 1.6,
+                  color: kInk,
+                  decoration: TextDecoration.none,
+                ),
+                child: ColoredBox(color: kCream, child: child!),
+              ),
             ),
           );
         },

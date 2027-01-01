@@ -113,6 +113,7 @@ class _State extends State<AppShell> {
     }
     final safeIndex = index.clamp(0, pages.length - 1);
     return Scaffold(
+      backgroundColor: kCream,
       body: SafeArea(
           child: IndexedStack(index: safeIndex, children: pages)),
       bottomNavigationBar: DecoratedBox(
@@ -135,9 +136,16 @@ class AccountScreen extends StatelessWidget {
   final AppUser user;
   const AccountScreen({super.key, required this.user});
 
+  // أي شاشة تتفتح من هنا لازم Scaffold كريمي: شاشات زي «طلباتي» مفيهاش
+  // Scaffold أصلًا (عايشة جوه الشل)، ومن غيره الخلفية سودا والنص مسطر أصفر.
   void _push(BuildContext context, Widget screen) => Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => screen),
+        MaterialPageRoute(
+          builder: (_) => Scaffold(
+            backgroundColor: kCream,
+            body: SafeArea(child: screen),
+          ),
+        ),
       );
 
   void _logout(BuildContext context) {

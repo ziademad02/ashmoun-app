@@ -1094,7 +1094,20 @@ class _AshmounLoaderState extends State<AshmounLoader>
   @override
   Widget build(BuildContext context) {
     final reduce = MediaQuery.disableAnimationsOf(context);
-    return RepaintBoundary(
+    // Material + ستايل نص صريح: من غيرهم، لو اللودر اتعرض بره Scaffold
+    // النص بيطلع ضخم ومسطر أصفر والخلفية سودا (الستايل الافتراضي).
+    return Material(
+      type: MaterialType.transparency,
+      child: DefaultTextStyle(
+        style: const TextStyle(
+          fontFamily: 'Cairo',
+          fontFamilyFallback: ['Tajawal', 'Noto Sans Arabic', 'Roboto'],
+          fontSize: 15.5,
+          height: 1.7,
+          color: kGreenDark,
+          decoration: TextDecoration.none,
+        ),
+        child: RepaintBoundary(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1132,13 +1145,26 @@ class _AshmounLoaderState extends State<AshmounLoader>
               },
             ),
           ),
-          const SizedBox(height: 8),
-          Text(widget.message, textAlign: TextAlign.center,
-              maxLines: 2, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: kGreenDark, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(widget.message, textAlign: TextAlign.center,
+                softWrap: true, maxLines: 3,
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontFamilyFallback: ['Tajawal', 'Noto Sans Arabic', 'Roboto'],
+                  color: kGreenDark,
+                  fontSize: 15.5,
+                  height: 1.7,
+                  fontWeight: FontWeight.w700,
+                  decoration: TextDecoration.none,
+                )),
+          ),
+          const SizedBox(height: 10),
           _Dots(controller: _c, reduce: reduce),
         ],
+      ),
+        ),
       ),
     );
   }
@@ -1264,7 +1290,10 @@ class SkeletonList extends StatelessWidget {
   const SkeletonList({super.key, this.count = 3, this.message = 'ثواني وبنجيب لك كل حاجة...'});
   @override
   Widget build(BuildContext context) {
-    return ListView.builder(
+    // خلفية كريمي دايمًا حتى لو اتعرضت بره Scaffold (مش سودا).
+    return Material(
+      color: kCream,
+      child: ListView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
@@ -1302,6 +1331,7 @@ class SkeletonList extends StatelessWidget {
           ),
         );
       },
+      ),
     );
   }
 }
