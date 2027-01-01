@@ -383,14 +383,12 @@ class _State extends State<OwnerScreen> {
                     ),
                     (
                       key: 'out',
-                      key: 'out',
             title: 'خرجت للتوصيل',
                       subtitle: 'في الطريق للعميل',
                       icon: Icons.delivery_dining_outlined,
                       badge: count((o) => o.status == 'out_for_delivery'),
                     ),
                     (
-                      key: 'delivered',
                       key: 'delivered',
             title: 'تم تسليمها',
                       subtitle: 'طلبات خلصت',
@@ -768,6 +766,7 @@ return const SkeletonList(message: 'بنجيب طلبات التوصيل الل�
                 .toList(),
           ),
           (
+            key: 'out',
             title: 'خرجت للتوصيل',
             subtitle: 'في الطريق للعميل دلوقتي',
             icon: Icons.delivery_dining_outlined,
@@ -777,6 +776,7 @@ return const SkeletonList(message: 'بنجيب طلبات التوصيل الل�
                 mine.where((o) => o.status == 'out_for_delivery').toList(),
           ),
           (
+            key: 'delivered',
             title: 'تم تسليمها',
             subtitle: 'طلبات خلصت ووصلت للعميل',
             icon: Icons.check_circle_outlined,
