@@ -108,7 +108,7 @@ class OrderMap extends StatelessWidget {
     return Marker(
       point: point,
       width: 110,
-      height: 64,
+      height: 72,
       alignment: Alignment.topCenter,
       child: Column(
         mainAxisSize: MainAxisSize.min,
