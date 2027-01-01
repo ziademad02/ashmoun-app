@@ -88,7 +88,7 @@ class _LoginScreenState extends State<LoginScreen> {
     });
     try {
       const serverClientId =
-          String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID');
+          String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID', defaultValue: '595380875883-qjo14mb7itkb4odhjfp6a1mgqpmn52u8.apps.googleusercontent.com');
       final account = await GoogleSignIn(
         scopes: const ['email', 'profile'],
         serverClientId: serverClientId.isEmpty ? null : serverClientId,
