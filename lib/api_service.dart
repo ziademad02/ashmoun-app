@@ -24,6 +24,7 @@ class Api {
   // المستخدم الحالي بعد الدخول (user / owner / admin) وتوكنه بيتبعت مع كل طلب.
   static final ValueNotifier<AppUser?> currentUser =
       ValueNotifier<AppUser?>(null);
+  static final ValueNotifier<int> unreadNotifications = ValueNotifier<int>(0);
 
   static Map<String, String> get _headers => {
         'Content-Type': 'application/json',
@@ -217,6 +218,7 @@ class Api {
 
   static Future<void> logout() async {
     currentUser.value = null;
+    unreadNotifications.value = 0;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_sessionKey);
   }
@@ -532,6 +534,54 @@ class Api {
       _demoAddedProducts.add(product);
       return product;
     }
+  }
+
+  // إشعارات داخل التطبيق: طلب جديد لصاحب المحل وتغيّر حالة للعميل.
+  static Future<List<AppNotification>> notifications() async {
+    if ((currentUser.value?.token ?? '').isEmpty) return const [];
+    final data = await _get('/notifications');
+    final map = (data as Map).cast<String, dynamic>();
+    unreadNotifications.value = (map['unread'] as num?)?.toInt() ?? 0;
+    return ((map['items'] ?? []) as List)
+        .map((e) => AppNotification.fromJson((e as Map).cast<String, dynamic>()))
+        .toList();
+  }
+
+  static Future<void> refreshUnreadNotifications() async {
+    try {
+      await notifications();
+    } catch (_) {
+      // الشارة اختيارية؛ لا نعطل التطبيق لو السيرفر بطيء.
+    }
+  }
+
+  static Future<void> markNotificationRead(int id) async {
+    await _patch('/notifications/$id/read', {});
+    if (unreadNotifications.value > 0) unreadNotifications.value--;
+  }
+
+  static Future<void> markAllNotificationsRead() async {
+    await _post('/notifications/read-all', {});
+    unreadNotifications.value = 0;
+  }
+
+  // إنشاء بيانات حقيقية من لوحة الإدارة (بدون fallback محلي).
+  static Future<Map<String, dynamic>> adminCreateShop(
+      Map<String, dynamic> body) async {
+    final data = await _post('/admin/shops', body, timeout: kAuthTimeout);
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  static Future<Map<String, dynamic>> adminCreateOwner(
+      Map<String, dynamic> body) async {
+    final data = await _post('/admin/owners', body, timeout: kAuthTimeout);
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  static Future<Product> adminCreateProduct(
+      Map<String, dynamic> body) async {
+    final data = await _post('/admin/products', body, timeout: kAuthTimeout);
+    return Product.fromJson((data as Map).cast<String, dynamic>());
   }
 
   static Future<dynamic> adminSummary() async {

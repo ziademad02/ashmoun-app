@@ -70,7 +70,7 @@ const orders = [{
   id: 1, shopId: 1, shopName: 'سوبر ماركت النور', shopPhone: '01000000000',
   shopLat: 30.3042, shopLng: 30.9845,
   delivery: true, type: 'order',
-  customerName: 'أحمد محمد', customerPhone: '01011111111',
+  customerUserId: 1, customerName: 'أحمد محمد', customerPhone: '01011111111',
   address: 'شارع الجمهورية، بجوار صيدلية الشفاء، أشمون',
   locationName: 'شارع الجمهورية، أشمون، المنوفية',
   customerLat: 30.3075, customerLng: 30.9905,
@@ -84,9 +84,12 @@ const orders = [{
   createdAt: new Date().toISOString(),
 }];
 const locations = {};
+const notifications = [];
 let nextOrderId = 2;
 let nextProductId = 100;
 let nextReviewId = 100;
+let nextShopId = 100;
+let nextNotificationId = 1;
 // قائمة سماح التوصيل الوحيدة. أي قسم خارجها دليل فقط مهما كانت علامته.
 const DELIVERY_CATEGORY_NAMES = new Set(['سوبر ماركت', 'صيدلية', 'صيدليات', 'مطاعم']);
 const isDeliveryCategory = (cat) => !!cat && DELIVERY_CATEGORY_NAMES.has(String(cat.name || '').trim());
@@ -188,6 +191,7 @@ function createOrder(body, commissionPercent = 10) {
     // الطلبات موجودة لأقسام التوصيل الثلاثة فقط.
     delivery: true,
     type: 'order',
+    customerUserId: Number(body.customerUserId) || null,
     customerName: body.customerName,
     customerPhone: body.customerPhone,
     address: body.address || '',
@@ -394,14 +398,151 @@ function adminOverview(users = [], commissionPercent = 10) {
   };
 }
 
-function addProduct(shopId, b) {
-  if (!b.name || !String(b.name).trim()) throw new Error('اكتب الاسم');
+// إشعارات داخل التطبيق (in-app): طلب جديد لصاحب المحل، وتغيّر حالة للعميل.
+// ليست Push خارجية؛ التطبيق يجلبها ويعرض شارة غير المقروء.
+const ORDER_STATUS_AR = {
+  pending: 'وصل للمحل ومستني القبول',
+  accepted: 'اتقبل من المحل',
+  preparing: 'جاري تجهيزه',
+  out_for_delivery: 'خرج للتوصيل',
+  delivered: 'تم توصيله',
+  rejected: 'اترفض أو غير متوفر',
+};
+const normalizePhoneDigits = (v) => {
+  let d = String(v || '').replace(/[٠-٩]/g, (x) => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/[^0-9]/g, '');
+  if (d.startsWith('20') && d.length === 12) d = `0${d.slice(2)}`;
+  return d;
+};
+function createNotification({ userId = null, phone = '', shopId = null, orderId = null, type, title, body, status = null }) {
+  const notification = {
+    id: nextNotificationId++,
+    userId: Number(userId) || null,
+    phone: normalizePhoneDigits(phone),
+    shopId: Number(shopId) || null,
+    orderId: Number(orderId) || null,
+    type,
+    title,
+    body,
+    status,
+    readAt: null,
+    createdAt: new Date().toISOString(),
+  };
+  notifications.unshift(notification);
+  return notification;
+}
+function notifyNewOrder(order, ownerUser = null) {
+  return createNotification({
+    userId: ownerUser && ownerUser.id,
+    phone: (ownerUser && ownerUser.phone) || order.shopPhone,
+    shopId: order.shopId,
+    orderId: order.id,
+    type: 'new_order',
+    title: 'طلب توصيل جديد',
+    body: `طلب رقم ${order.id} من ${order.customerName} في ${order.shopName}`,
+    status: order.status,
+  });
+}
+function notifyOrderStatus(order, customerUser = null) {
+  return createNotification({
+    userId: order.customerUserId || (customerUser && customerUser.id),
+    phone: order.customerPhone,
+    shopId: order.shopId,
+    orderId: order.id,
+    type: 'order_status',
+    title: `طلبك رقم ${order.id} ${ORDER_STATUS_AR[order.status] || order.status}`,
+    body: `${order.shopName}${order.total != null ? ` • الإجمالي ${order.total} ج` : ''}`,
+    status: order.status,
+  });
+}
+function notificationBelongsTo(notification, user) {
+  if (!user) return false;
+  if (notification.userId && Number(notification.userId) === Number(user.id)) return true;
+  const userPhone = normalizePhoneDigits(user.phone);
+  if (userPhone && notification.phone && notification.phone === userPhone) return true;
+  // صاحب المحل يشوف إشعارات طلبات محله حتى لو الإشعار اتعمل قبل ربط حسابه.
+  if (user.role === 'owner' && notification.type === 'new_order' &&
+      Number(notification.shopId) === Number(user.shopId)) return true;
+  return false;
+}
+function listNotifications(user, { unreadOnly = false, limit = 100 } = {}) {
+  return notifications
+    .filter((n) => notificationBelongsTo(n, user))
+    .filter((n) => !unreadOnly || !n.readAt)
+    .sort((a, b) => b.id - a.id)
+    .slice(0, Math.min(200, Math.max(1, Number(limit) || 100)));
+}
+function markNotificationRead(user, id) {
+  const notification = notifications.find((n) => n.id === Number(id));
+  if (!notification || !notificationBelongsTo(notification, user)) {
+    const err = new Error('الإشعار مش موجود');
+    err.status = 404;
+    throw err;
+  }
+  if (!notification.readAt) notification.readAt = new Date().toISOString();
+  return notification;
+}
+function markAllNotificationsRead(user) {
+  let count = 0;
+  for (const notification of notifications) {
+    if (notificationBelongsTo(notification, user) && !notification.readAt) {
+      notification.readAt = new Date().toISOString();
+      count += 1;
+    }
+  }
+  return { updated: count, unread: 0 };
+}
+
+// إنشاء محل حقيقي من لوحة الإدارة. التوصيل مشتق من القسم دائمًا.
+function createShop(body = {}, ownerId = null) {
+  const category = categories.find((c) => c.id === Number(body.categoryId));
+  if (!category) throw new Error('اختار قسم المحل');
+  const name = String(body.name || '').trim().replace(/\s+/g, ' ');
+  if (name.length < 2 || name.length > 120) throw new Error('اكتب اسم المحل');
+  const phone = normalizePhoneDigits(body.phone);
+  if (!/^01[0125]\d{8}$/.test(phone)) throw new Error('اكتب رقم موبايل المحل صحيح');
+  const imageUrl = String(body.imageUrl || '').trim();
+  if (imageUrl && !/^https?:\/\//i.test(imageUrl)) throw new Error('رابط صورة المحل غير صحيح');
+  const delivery = isDeliveryCategory(category);
+  const eta = body.etaMinutes == null || body.etaMinutes === '' ? 30 : Number(body.etaMinutes);
+  const fee = body.deliveryFee == null || body.deliveryFee === '' ? 0 : Number(body.deliveryFee);
+  if (delivery && (!Number.isFinite(eta) || eta < 5 || eta > 240)) throw new Error('اكتب وقت التوصيل المتوقع بالدقائق');
+  if (delivery && (!Number.isFinite(fee) || fee < 0 || fee > 1000)) throw new Error('اكتب رسوم التوصيل صح');
+  const lat = validCoord(body.lat, -90, 90);
+  const lng = validCoord(body.lng, -180, 180);
+  const shop = {
+    id: nextShopId++,
+    categoryId: category.id,
+    ownerId: Number(ownerId) || null,
+    name,
+    description: String(body.description || '').trim().slice(0, 500),
+    phone,
+    imageUrl: imageUrl || category.imageUrl || null,
+    delivery,
+    isOpen: body.isOpen === false || body.isOpen === 0 ? false : true,
+    area: String(body.area || '').trim().slice(0, 150),
+    ...(delivery ? { etaMinutes: Math.round(eta), deliveryFee: Math.round(fee * 100) / 100 } : {}),
+    lat,
+    lng,
+  };
+  shops.push(shop);
+  return shopWithRating(shop);
+}
+
+function addProduct(shopId, b = {}) {
+  const shop = shops.find((s) => s.id === Number(shopId));
+  if (!shop) throw new Error('المحل مش موجود');
+  const name = String(b.name || '').trim().replace(/\s+/g, ' ');
+  if (name.length < 2 || name.length > 120) throw new Error('اكتب اسم المنتج أو الخدمة');
+  const price = Number(b.price);
+  if (!Number.isFinite(price) || price < 0 || price > 1000000) throw new Error('اكتب السعر صح');
+  const imageUrl = String(b.imageUrl || '').trim();
+  if (imageUrl && !/^https?:\/\//i.test(imageUrl)) throw new Error('رابط صورة المنتج غير صحيح');
   const p = {
     id: nextProductId++,
     shopId: Number(shopId),
-    name: String(b.name).trim(),
-    price: Number(b.price) || 0,
-    imageUrl: b.imageUrl || null,
+    name,
+    price: Math.round(price * 100) / 100,
+    imageUrl: imageUrl || null,
   };
   products.push(p);
   return p;
@@ -426,6 +567,7 @@ module.exports = {
   reviews,
   orders,
   locations,
+  notifications,
   STATUSES,
   DELIVERY_STATUSES,
   DELIVERY_CATEGORY_NAMES,
@@ -443,9 +585,19 @@ module.exports = {
   adminOverview,
   addProduct,
   addReview,
-  setNextIds({ order, product, review } = {}) {
+  createShop,
+  createNotification,
+  notifyNewOrder,
+  notifyOrderStatus,
+  listNotifications,
+  markNotificationRead,
+  markAllNotificationsRead,
+  ORDER_STATUS_AR,
+  setNextIds({ order, product, review, shop, notification } = {}) {
     if (order) nextOrderId = Math.max(nextOrderId, order);
     if (product) nextProductId = Math.max(nextProductId, product);
     if (review) nextReviewId = Math.max(nextReviewId, review);
+    if (shop) nextShopId = Math.max(nextShopId, shop);
+    if (notification) nextNotificationId = Math.max(nextNotificationId, notification);
   },
 };

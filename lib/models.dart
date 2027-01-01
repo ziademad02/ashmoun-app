@@ -269,3 +269,50 @@ class AppUser {
         _ => 'عميل',
       };
 }
+
+
+class AppNotification {
+  final int id;
+  final int? shopId;
+  final int? orderId;
+  final String type;
+  final String title;
+  final String body;
+  final String? status;
+  final String? readAt;
+  final String createdAt;
+  const AppNotification({
+    required this.id,
+    this.shopId,
+    this.orderId,
+    required this.type,
+    required this.title,
+    required this.body,
+    this.status,
+    this.readAt,
+    this.createdAt = '',
+  });
+  factory AppNotification.fromJson(Map<String, dynamic> j) => AppNotification(
+        id: (j['id'] as num?)?.toInt() ?? 0,
+        shopId: (j['shopId'] as num?)?.toInt(),
+        orderId: (j['orderId'] as num?)?.toInt(),
+        type: j['type']?.toString() ?? '',
+        title: j['title']?.toString() ?? '',
+        body: j['body']?.toString() ?? '',
+        status: j['status']?.toString(),
+        readAt: j['readAt']?.toString(),
+        createdAt: j['createdAt']?.toString() ?? '',
+      );
+  bool get isRead => readAt != null && readAt!.isNotEmpty;
+  AppNotification copyWith({String? readAt}) => AppNotification(
+        id: id,
+        shopId: shopId,
+        orderId: orderId,
+        type: type,
+        title: title,
+        body: body,
+        status: status,
+        readAt: readAt ?? this.readAt,
+        createdAt: createdAt,
+      );
+}

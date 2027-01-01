@@ -4,6 +4,7 @@ import '../models.dart';
 import '../theme.dart';
 import '../search_util.dart';
 import '../widgets.dart';
+import 'notifications_screen.dart';
 import 'shop_screen.dart';
 
 // الرئيسية عملية زي تطبيقات التوصيل: موقع + بحث، بانر عرض صغير،
@@ -182,31 +183,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         const SizedBox(width: 10),
-        Stack(
-          children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-                border: Border.all(color: kLine),
-              ),
-              child: const Icon(Icons.notifications_none_rounded,
-                  color: kGreenDark, size: 22),
-            ),
-            Positioned(
-              top: 8,
-              left: 10,
-              child: Container(
-                width: 8,
-                height: 8,
-                decoration: const BoxDecoration(
-                    color: kRed, shape: BoxShape.circle),
-              ),
-            ),
-          ],
-        ),
+        const NotificationBell(),
       ],
     );
   }

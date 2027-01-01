@@ -21,16 +21,78 @@ const DUMMY_PASSWORD = hashPassword('not-a-real-password');
 
 let nextUserId = 100;
 const users = [];
-function seedUser({ id, name, phone, email, password, role, shopId = null, googleId = null, facebookId = null }) {
+function seedUser({ id, name, phone, email, password, role, shopId = null, googleId = null, facebookId = null, seedKey = null, isActive = true }) {
   const { salt, hash } = hashPassword(password);
-  const user = { id, name, phone, email, role, shopId, googleId, facebookId, salt, passwordHash: hash };
+  const user = { id, name, phone, email, role, shopId, googleId, facebookId, seedKey, isActive, salt, passwordHash: hash };
   users.push(user);
   return user;
 }
-// حسابات اختبار مزروعة في الباك إند فقط (غير معروضة في التطبيق):
-seedUser({ id: 1, name: 'مستخدم أشمون', phone: '01011111111', email: 'user@ashmoun.app', password: '123456', role: 'user' });
-seedUser({ id: 2, name: 'صاحب سوبر ماركت النور', phone: '01022222222', email: 'owner@ashmoun.app', password: '123456', role: 'owner', shopId: 1 });
-seedUser({ id: 3, name: 'إدارة أشمون في جيبك', phone: '01033333333', email: 'admin@ashmoun.app', password: '123456', role: 'admin' });
+// حسابات البداية/الاختبار لا تعتمد على كلمة سر ثابتة في الإنتاج:
+// - تطوير/اختبار: تعمل افتراضيًا لتسهيل التجربة، ويمكن إيقافها بـ SEED_TEST_ACCOUNTS=false.
+// - إنتاج: مقفولة تلقائيًا ما لم تُضبط كلمة سر قوية لكل حساب في البيئة.
+//   SEED_CUSTOMER_PASSWORD / SEED_OWNER_PASSWORD / SEED_ADMIN_PASSWORD
+// ويمكن أيضًا تغيير الهاتف/الإيميل/الاسم بمتغيرات SEED_*_PHONE/EMAIL/NAME.
+const SEED_ACCOUNTS = [
+  { seedKey: 'customer', id: 1, name: 'مستخدم أشمون', phone: '01011111111', email: 'user@ashmoun.app', role: 'user', envPrefix: 'SEED_CUSTOMER' },
+  { seedKey: 'owner', id: 2, name: 'صاحب سوبر ماركت النور', phone: '01022222222', email: 'owner@ashmoun.app', role: 'owner', shopId: 1, envPrefix: 'SEED_OWNER' },
+  { seedKey: 'admin', id: 3, name: 'إدارة أشمون في جيبك', phone: '01033333333', email: 'admin@ashmoun.app', role: 'admin', envPrefix: 'SEED_ADMIN' },
+];
+for (const seed of SEED_ACCOUNTS) {
+  seedUser({ ...seed, password: crypto.randomBytes(32).toString('hex') });
+}
+
+function applySeedAccountConfig(env = process.env) {
+  const production = env.NODE_ENV === 'production';
+  const explicitlyEnabled = String(env.SEED_TEST_ACCOUNTS || '').toLowerCase() === 'true';
+  const explicitlyDisabled = String(env.SEED_TEST_ACCOUNTS || '').toLowerCase() === 'false';
+  for (const seed of SEED_ACCOUNTS) {
+    let user = users.find((u) => u.seedKey === seed.seedKey) ||
+      users.find((u) => Number(u.id) === seed.id && u.role === seed.role);
+    if (!user) {
+      user = seedUser({ ...seed, password: crypto.randomBytes(32).toString('hex') });
+    }
+    user.seedKey = seed.seedKey;
+    const envPassword = String(env[`${seed.envPrefix}_PASSWORD`] || '');
+    const envPhone = String(env[`${seed.envPrefix}_PHONE`] || '').trim();
+    const envEmail = String(env[`${seed.envPrefix}_EMAIL`] || '').trim().toLowerCase();
+    const envName = String(env[`${seed.envPrefix}_NAME`] || '').trim();
+    if (envName) user.name = envName.slice(0, 80);
+    if (envPhone && /^01[0125]\d{8}$/.test(envPhone.replace(/[^0-9]/g, ''))) {
+      user.phone = envPhone.replace(/[^0-9]/g, '');
+    }
+    if (envEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(envEmail)) user.email = envEmail;
+
+    let enabled = false;
+    let password = '';
+    if (!explicitlyDisabled) {
+      if (envPassword) {
+        // في الإنتاج لا نقبل كلمة سر قصيرة/ضعيفة لحساب مزروع.
+        enabled = !production || (envPassword.length >= 12 && /[A-Za-z\u0600-\u06FF]/.test(envPassword) && /[0-9]/.test(envPassword));
+        password = envPassword;
+      } else if (!production) {
+        enabled = true;
+        password = '123456';
+      } else if (explicitlyEnabled) {
+        // تفعيل صريح وحده لا يكفي في الإنتاج من غير كلمة سر بيئة.
+        enabled = false;
+      }
+    }
+    user.isActive = enabled;
+    if (enabled) {
+      if (!verifyPassword(password, user.salt, user.passwordHash)) {
+        const hashed = hashPassword(password);
+        user.salt = hashed.salt;
+        user.passwordHash = hashed.hash;
+      }
+    } else {
+      // إبطال أي كلمة سر قديمة محفوظة في قاعدة البيانات فورًا.
+      user.salt = 'disabled';
+      user.passwordHash = 'disabled';
+    }
+  }
+  return users.filter((u) => u.seedKey).map((u) => ({ seedKey: u.seedKey, isActive: !!u.isActive }));
+}
+applySeedAccountConfig();
 
 // الرد العام لا يحتوي أبدًا passwordHash أو salt أو معرفات مزودي الدخول.
 const publicUser = (u) => ({
@@ -40,6 +102,7 @@ const publicUser = (u) => ({
   email: u.email || null,
   role: u.role,
   shopId: u.shopId ?? null,
+  isActive: u.isActive !== false,
 });
 
 // توكن موقّع HMAC (JWT بسيط من غير مكتبات خارجية)، بصلاحية محدودة
@@ -98,7 +161,7 @@ function verifyToken(token) {
     if (payload.iat > now + 60 || payload.exp <= now) return null;
     if (payload.exp - payload.iat > 30 * 24 * 3600) return null;
     const user = users.find((u) => u.id === payload.sub);
-    if (!user || user.role !== payload.role) return null;
+    if (!user || user.isActive === false || user.role !== payload.role) return null;
     if ((user.shopId ?? null) !== (payload.shopId ?? null)) return null;
     return user;
   } catch { return null; }
@@ -155,7 +218,7 @@ function login({ identifier, phone, email, password, role } = {}) {
     user?.salt || DUMMY_PASSWORD.salt,
     user?.passwordHash || DUMMY_PASSWORD.hash,
   );
-  if (!user || !passwordOk) {
+  if (!user || user.isActive === false || !passwordOk) {
     const err = new Error('رقم الموبايل أو كلمة السر غلط');
     err.status = 401;
     throw err;
@@ -190,6 +253,28 @@ function register({ name, phone, email, password } = {}) {
     password, role: 'user',
   });
   return { token: signToken(user), user: publicUser(user) };
+}
+
+// إنشاء صاحب محل حقيقي من لوحة الإدارة فقط (لا تسجيل ذاتي لأصحاب المحلات).
+function createOwner({ name, phone, email, password, shopId } = {}) {
+  const cleanName = String(name || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().replace(/\s+/g, ' ');
+  if (cleanName.length < 2 || cleanName.length > 80) throw validationError('اكتب اسم صاحب المحل');
+  if (!isEgyptianMobile(phone)) throw validationError('اكتب رقم موبايل صاحب المحل صحيح');
+  const cleanEmail = email ? normalizeEmail(email) : null;
+  if (cleanEmail && !isEmail(cleanEmail)) throw validationError('اكتب إيميل صاحب المحل صحيح');
+  validatePassword(password, { registration: true });
+  const cleanShopId = Number(shopId);
+  if (!Number.isInteger(cleanShopId) || cleanShopId <= 0) throw validationError('اختار المحل اللي هيرتبط بيه صاحب المحل');
+  if (findByIdentifier(phone) || (cleanEmail && findByIdentifier(cleanEmail))) {
+    const err = new Error('في حساب مسجل برقم الموبايل أو الإيميل ده');
+    err.status = 409;
+    throw err;
+  }
+  const user = seedUser({
+    id: nextUserId++, name: cleanName, phone: normalizePhone(phone),
+    email: cleanEmail, password, role: 'owner', shopId: cleanShopId,
+  });
+  return publicUser(user);
 }
 
 // دخول جوجل من غير Firebase: التطبيق يبعت Google ID token، وExpress
@@ -248,6 +333,10 @@ async function googleLogin({ idToken } = {}, verifyFn) {
       role: 'user',
       googleId,
     });
+  } else if (user.isActive === false) {
+    const err = new Error('الحساب ده موقوف، كلم إدارة المنصة');
+    err.status = 403;
+    throw err;
   } else if (!user.googleId) {
     user.googleId = googleId;
   }
@@ -283,8 +372,10 @@ async function facebookLogin({ accessToken } = {}, fetchFn) {
       encodeURIComponent(accessToken) +
       '&access_token=' + encodeURIComponent(`${appId}|${appSecret}`));
     const data = debug && debug.data;
-    if (!data || data.is_valid !== true || String(data.app_id) !== String(appId)) {
-      const err = new Error('توكن فيسبوك مش صحيح أو مش للتطبيق ده');
+    const expiresAt = Number(data && data.expires_at || 0);
+    if (!data || data.is_valid !== true || String(data.app_id) !== String(appId) ||
+        (expiresAt > 0 && expiresAt * 1000 <= Date.now())) {
+      const err = new Error('توكن فيسبوك مش صحيح أو منتهي أو مش للتطبيق ده');
       err.status = 401;
       throw err;
     }
@@ -316,6 +407,10 @@ async function facebookLogin({ accessToken } = {}, fetchFn) {
       role: 'user',
       facebookId,
     });
+  } else if (user.isActive === false) {
+    const err = new Error('الحساب ده موقوف، كلم إدارة المنصة');
+    err.status = 403;
+    throw err;
   } else if (!user.facebookId) {
     user.facebookId = facebookId;
   }
@@ -338,6 +433,6 @@ function requireRole(...roles) {
 
 const listUsers = () => users.map(publicUser);
 module.exports = {
-  ROLES, users, publicUser, listUsers, normalizePhone, isEgyptianMobile, tokenLifetimeSeconds, login, register, googleLogin, verifyGoogleIdToken, facebookLogin, verifyToken, attachUser, requireRole,
+  ROLES, users, publicUser, listUsers, applySeedAccountConfig, createOwner, normalizePhone, isEgyptianMobile, tokenLifetimeSeconds, login, register, googleLogin, verifyGoogleIdToken, facebookLogin, verifyToken, attachUser, requireRole,
   setNextUserId(n) { nextUserId = Math.max(nextUserId, n); },
 };

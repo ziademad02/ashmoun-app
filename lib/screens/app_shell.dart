@@ -6,6 +6,7 @@ import 'admin_screen.dart';
 import 'delivery_screen.dart';
 import 'home_screen.dart';
 import 'login_screen.dart';
+import 'notifications_screen.dart';
 import 'orders_screen.dart';
 import 'shops_screen.dart';
 import 'owner_screen.dart';
@@ -280,6 +281,19 @@ class AccountScreen extends StatelessWidget {
             subtitle: 'طلبات التوصيل وحالتها وتتبعها',
             onTap: () => _push(context, const OrdersScreen()),
           ),
+        const SizedBox(height: 13),
+        _entry(
+          context,
+          icon: Icons.notifications_none_rounded,
+          title: 'الإشعارات',
+          subtitle: user.isOwner
+              ? 'الطلبات الجديدة اللي جات لمحلك'
+              : 'تغيّر حالة طلباتك أول بأول',
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+          ),
+        ),
         const SizedBox(height: 13),
         _entry(
           context,

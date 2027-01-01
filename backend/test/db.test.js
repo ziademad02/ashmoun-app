@@ -24,7 +24,7 @@ test('mysql: auto-create tables and seed with injected pool', async () => {
   assert.equal(result.enabled, true);
   assert.equal(result.seeded, true);
   const sql = queries.map((q) => q.sql).join('\n');
-  for (const table of ['categories', 'users', 'shops', 'products', 'reviews', 'orders', 'order_items', 'order_locations']) {
+  for (const table of ['categories', 'users', 'shops', 'products', 'reviews', 'orders', 'order_items', 'notifications', 'order_locations']) {
     assert.match(sql, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}`), table);
   }
   // بذرة الحسابات الثلاثة بأدوارها
@@ -63,6 +63,7 @@ test('sync: refresh picks owner status change from MySQL, dedupes items, persist
         { id: 2, order_id: 1, product_id: 1, product_name: 'سكر 1 كيلو', price: 35, quantity: 2, line_total: 70 },
       ]];
       if (/FROM orders/.test(q)) return [[{ id: 1, shop_id: 1, shop_name: 'سوبر ماركت النور', shop_phone: '01000000000', type: 'order', delivery: 1, customer_name: 'أحمد محمد', customer_phone: '01011111111', address: 'أشمون', location_name: 'شارع الجمهورية، أشمون', customer_lat: 30.3075, customer_lng: 30.9905, shop_lat: 30.3042, shop_lng: 30.9845, order_text: 'سكر 1 كيلو ×2', note: '', status: dbStatus, reject_reason: null, total: 160, commission: 16, created_at: new Date() }]];
+      if (/FROM notifications/.test(q)) return [[]];
       if (/FROM order_locations/.test(q)) return [[]];
       return [{ affectedRows: 1 }];
     },
@@ -95,12 +96,12 @@ test('sync: refresh picks owner status change from MySQL, dedupes items, persist
   assert.deepEqual(sent, { ok: true });
   const orderInsert = queries.find((q) => q.sql.includes('INSERT INTO orders'));
   assert.ok(orderInsert, 'persist ran');
-  assert.equal(orderInsert.params[16], 'delivered');
+  assert.equal(orderInsert.params[17], 'delivered');
   assert.equal(store.orders.find((o) => o.id === 1).locationName, 'شارع الجمهورية، أشمون');
   db._resetForTests();
 });
 
-test('fast accept: PATCH status refreshes orders only and persists one UPDATE', async () => {
+test('fast accept: PATCH status refreshes orders/notifications and persists one UPDATE', async () => {
   const queries = [];
   const fakePool = {
     async query(sql, params) {
@@ -128,7 +129,7 @@ test('fast accept: PATCH status refreshes orders only and persists one UPDATE', 
   });
   assert.deepEqual(sent, { ok: true });
   const selects = queries.filter((q) => /^SELECT/i.test(q.sql.trim()));
-  assert.equal(selects.length, 2, 'only orders + items refreshed');
+  assert.equal(selects.length, 3, 'orders + items + notifications refreshed');
   const writes = queries.filter((q) => /^(UPDATE|INSERT|DELETE)/i.test(q.sql.trim()));
   assert.equal(writes.length, 1, 'single UPDATE, no full upsert');
   assert.match(writes[0].sql, /^UPDATE orders SET status=/);

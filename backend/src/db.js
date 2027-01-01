@@ -13,12 +13,13 @@ let persistChain = Promise.resolve();
 
 const CREATE_TABLES = [
   `CREATE TABLE IF NOT EXISTS categories (id INT PRIMARY KEY, name VARCHAR(100), icon VARCHAR(40), image_url TEXT, delivery TINYINT DEFAULT 0)`,
-  `CREATE TABLE IF NOT EXISTS users (id INT PRIMARY KEY, name VARCHAR(150), phone VARCHAR(30) UNIQUE, email VARCHAR(190) UNIQUE, password_hash VARCHAR(255), password_salt VARCHAR(64), role VARCHAR(20) DEFAULT 'user', shop_id INT NULL, google_id VARCHAR(80) NULL, facebook_id VARCHAR(80) NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(role), INDEX(shop_id))`,
+  `CREATE TABLE IF NOT EXISTS users (id INT PRIMARY KEY, name VARCHAR(150), phone VARCHAR(30) UNIQUE, email VARCHAR(190) UNIQUE, password_hash VARCHAR(255), password_salt VARCHAR(64), role VARCHAR(20) DEFAULT 'user', shop_id INT NULL, google_id VARCHAR(80) NULL, facebook_id VARCHAR(80) NULL, is_active TINYINT DEFAULT 1, seed_key VARCHAR(30) NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(role), INDEX(shop_id))`,
   `CREATE TABLE IF NOT EXISTS shops (id INT PRIMARY KEY, category_id INT, owner_id INT NULL, name VARCHAR(200), description TEXT, phone VARCHAR(30), image_url TEXT, delivery TINYINT DEFAULT 0, is_open TINYINT DEFAULT 1, area VARCHAR(150), eta_minutes INT NULL, delivery_fee DECIMAL(10,2) NULL, lat DOUBLE NULL, lng DOUBLE NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE TABLE IF NOT EXISTS products (id INT PRIMARY KEY, shop_id INT, name VARCHAR(200), price DECIMAL(10,2), image_url TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(shop_id))`,
   `CREATE TABLE IF NOT EXISTS reviews (id INT PRIMARY KEY, shop_id INT, customer_name VARCHAR(100), stars INT, comment TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(shop_id))`,
-  `CREATE TABLE IF NOT EXISTS orders (id INT PRIMARY KEY, shop_id INT, shop_name VARCHAR(200), shop_phone VARCHAR(30), type VARCHAR(20) DEFAULT 'order', delivery TINYINT DEFAULT 1, customer_name VARCHAR(100), customer_phone VARCHAR(30), address TEXT, location_name TEXT, customer_lat DOUBLE NULL, customer_lng DOUBLE NULL, shop_lat DOUBLE NULL, shop_lng DOUBLE NULL, order_text TEXT, note TEXT, status VARCHAR(30) DEFAULT 'pending', reject_reason VARCHAR(30) NULL, total DECIMAL(10,2) NULL, commission DECIMAL(10,2) DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(shop_id), INDEX(status))`,
+  `CREATE TABLE IF NOT EXISTS orders (id INT PRIMARY KEY, shop_id INT, customer_user_id INT NULL, shop_name VARCHAR(200), shop_phone VARCHAR(30), type VARCHAR(20) DEFAULT 'order', delivery TINYINT DEFAULT 1, customer_name VARCHAR(100), customer_phone VARCHAR(30), address TEXT, location_name TEXT, customer_lat DOUBLE NULL, customer_lng DOUBLE NULL, shop_lat DOUBLE NULL, shop_lng DOUBLE NULL, order_text TEXT, note TEXT, status VARCHAR(30) DEFAULT 'pending', reject_reason VARCHAR(30) NULL, total DECIMAL(10,2) NULL, commission DECIMAL(10,2) DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(shop_id), INDEX(status))`,
   `CREATE TABLE IF NOT EXISTS order_items (id INT AUTO_INCREMENT PRIMARY KEY, order_id INT, product_id INT, product_name VARCHAR(200), price DECIMAL(10,2), quantity INT, line_total DECIMAL(10,2), image_url TEXT, INDEX(order_id))`,
+  `CREATE TABLE IF NOT EXISTS notifications (id INT PRIMARY KEY, user_id INT NULL, phone VARCHAR(30), shop_id INT NULL, order_id INT NULL, type VARCHAR(40), title VARCHAR(200), body TEXT, status VARCHAR(30) NULL, read_at TIMESTAMP NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(user_id), INDEX(phone), INDEX(shop_id), INDEX(order_id))`,
   `CREATE TABLE IF NOT EXISTS order_locations (order_id INT PRIMARY KEY, lat DOUBLE, lng DOUBLE, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)`,
 ];
 
@@ -42,8 +43,8 @@ async function upsertAll(p) {
   }
   for (const u of auth.users) {
     await p.query(
-      'INSERT INTO users (id,name,phone,email,password_hash,password_salt,role,shop_id,google_id,facebook_id) VALUES (?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name),phone=VALUES(phone),email=VALUES(email),password_hash=VALUES(password_hash),password_salt=VALUES(password_salt),role=VALUES(role),shop_id=VALUES(shop_id),google_id=VALUES(google_id),facebook_id=VALUES(facebook_id)',
-      [u.id, u.name, u.phone || null, u.email || null, u.passwordHash, u.salt, u.role, u.shopId || null, u.googleId || null, u.facebookId || null]);
+      'INSERT INTO users (id,name,phone,email,password_hash,password_salt,role,shop_id,google_id,facebook_id,is_active,seed_key) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name),phone=VALUES(phone),email=VALUES(email),password_hash=VALUES(password_hash),password_salt=VALUES(password_salt),role=VALUES(role),shop_id=VALUES(shop_id),google_id=VALUES(google_id),facebook_id=VALUES(facebook_id),is_active=VALUES(is_active),seed_key=VALUES(seed_key)',
+      [u.id, u.name, u.phone || null, u.email || null, u.passwordHash, u.salt, u.role, u.shopId || null, u.googleId || null, u.facebookId || null, u.isActive === false ? 0 : 1, u.seedKey || null]);
   }
   for (const s of store.shops) {
     await p.query(
@@ -63,8 +64,8 @@ async function upsertAll(p) {
   }
   for (const o of store.orders) {
     await p.query(
-      'INSERT INTO orders (id,shop_id,shop_name,shop_phone,type,delivery,customer_name,customer_phone,address,location_name,customer_lat,customer_lng,shop_lat,shop_lng,order_text,note,status,reject_reason,total,commission) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status),reject_reason=VALUES(reject_reason),total=VALUES(total),commission=VALUES(commission),note=VALUES(note),order_text=VALUES(order_text),location_name=VALUES(location_name),customer_lat=VALUES(customer_lat),customer_lng=VALUES(customer_lng),shop_lat=VALUES(shop_lat),shop_lng=VALUES(shop_lng)',
-      [o.id, o.shopId, o.shopName || '', o.shopPhone || '', o.type || 'order', o.delivery ? 1 : 0,
+      'INSERT INTO orders (id,shop_id,customer_user_id,shop_name,shop_phone,type,delivery,customer_name,customer_phone,address,location_name,customer_lat,customer_lng,shop_lat,shop_lng,order_text,note,status,reject_reason,total,commission) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status),reject_reason=VALUES(reject_reason),total=VALUES(total),commission=VALUES(commission),note=VALUES(note),order_text=VALUES(order_text),location_name=VALUES(location_name),customer_lat=VALUES(customer_lat),customer_lng=VALUES(customer_lng),shop_lat=VALUES(shop_lat),shop_lng=VALUES(shop_lng)',
+      [o.id, o.shopId, o.customerUserId || null, o.shopName || '', o.shopPhone || '', o.type || 'order', o.delivery ? 1 : 0,
        o.customerName, o.customerPhone, o.address || '', o.locationName || '', o.customerLat ?? null, o.customerLng ?? null, o.shopLat ?? null, o.shopLng ?? null, o.text || '', o.note || '', o.status,
        o.rejectReason || null, o.total ?? null, o.commission || 0]);
     await p.query('DELETE FROM order_items WHERE order_id=?', [o.id]);
@@ -73,6 +74,11 @@ async function upsertAll(p) {
         'INSERT INTO order_items (order_id,product_id,product_name,price,quantity,line_total,image_url) VALUES (?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE product_name=VALUES(product_name),price=VALUES(price),quantity=VALUES(quantity),line_total=VALUES(line_total),image_url=VALUES(image_url)',
         [o.id, item.productId, item.name, item.price, item.quantity, item.lineTotal, item.imageUrl || null]);
     }
+  }
+  for (const n of store.notifications) {
+    await p.query(
+      'INSERT INTO notifications (id,user_id,phone,shop_id,order_id,type,title,body,status,read_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE user_id=VALUES(user_id),phone=VALUES(phone),shop_id=VALUES(shop_id),order_id=VALUES(order_id),type=VALUES(type),title=VALUES(title),body=VALUES(body),status=VALUES(status),read_at=VALUES(read_at)',
+      [n.id, n.userId || null, n.phone || '', n.shopId || null, n.orderId || null, n.type, n.title, n.body, n.status || null, n.readAt ? new Date(n.readAt) : null]);
   }
   for (const [orderId, loc] of Object.entries(store.locations)) {
     await p.query(
@@ -83,7 +89,7 @@ async function upsertAll(p) {
 
 const num = (v) => (v == null ? null : Number(v));
 async function loadAll(p) {
-  const [[cats], [users], [shops], [products], [reviews], [items], [orders], [locs]] =
+  const [[cats], [users], [shops], [products], [reviews], [items], [orders], [notifications], [locs]] =
     await Promise.all([
       p.query('SELECT * FROM categories ORDER BY id'),
       p.query('SELECT * FROM users ORDER BY id'),
@@ -92,6 +98,7 @@ async function loadAll(p) {
       p.query('SELECT * FROM reviews ORDER BY id'),
       p.query('SELECT * FROM order_items ORDER BY id'),
       p.query('SELECT * FROM orders ORDER BY id DESC'),
+      p.query('SELECT * FROM notifications ORDER BY id DESC'),
       p.query('SELECT * FROM order_locations'),
     ]);
   if (!cats.length) return false; // قاعدة فاضية: هنبذر من الذاكرة
@@ -103,10 +110,12 @@ async function loadAll(p) {
     auth.users.splice(0, auth.users.length, ...users.map((u) => ({
       id: u.id, name: u.name, phone: u.phone, email: u.email,
       passwordHash: u.password_hash, salt: u.password_salt,
-      role: u.role, shopId: u.shop_id, googleId: u.google_id || null, facebookId: u.facebook_id || null,
+      role: u.role, shopId: u.shop_id, googleId: u.google_id || null, facebookId: u.facebook_id || null, isActive: u.is_active == null ? true : !!u.is_active, seedKey: u.seed_key || null,
     })));
     if (auth.setNextUserId) auth.setNextUserId(Math.max(...users.map((u) => u.id)) + 1);
   }
+  // قفل/تفعيل حسابات البداية حسب البيئة بعد كل تحميل من القاعدة.
+  auth.applySeedAccountConfig();
   store.shops.splice(0, store.shops.length, ...shops.map((s) => {
     const shop = {
       id: s.id, categoryId: s.category_id, ownerId: s.owner_id, name: s.name,
@@ -125,7 +134,7 @@ async function loadAll(p) {
     id: r.id, shopId: r.shop_id, customerName: r.customer_name, stars: r.stars, comment: r.comment || '',
   })));
   store.orders.splice(0, store.orders.length, ...orders.map((o) => ({
-    id: o.id, shopId: o.shop_id, shopName: o.shop_name || '', shopPhone: o.shop_phone || '',
+    id: o.id, shopId: o.shop_id, customerUserId: o.customer_user_id || null, shopName: o.shop_name || '', shopPhone: o.shop_phone || '',
     delivery: !!o.delivery, type: o.type || 'order',
     customerName: o.customer_name, customerPhone: o.customer_phone,
     address: o.address || '', locationName: o.location_name || '', customerLat: num(o.customer_lat), customerLng: num(o.customer_lng), shopLat: num(o.shop_lat), shopLng: num(o.shop_lng), text: o.order_text || '', note: o.note || '',
@@ -138,6 +147,12 @@ async function loadAll(p) {
     total: num(o.total), commission: Number(o.commission || 0),
     createdAt: o.created_at ? new Date(o.created_at).toISOString() : undefined,
   })));
+  store.notifications.splice(0, store.notifications.length, ...(Array.isArray(notifications) ? notifications : []).map((n) => ({
+    id: n.id, userId: n.user_id || null, phone: n.phone || '', shopId: n.shop_id || null,
+    orderId: n.order_id || null, type: n.type, title: n.title, body: n.body || '',
+    status: n.status || null, readAt: n.read_at ? new Date(n.read_at).toISOString() : null,
+    createdAt: n.created_at ? new Date(n.created_at).toISOString() : undefined,
+  })));
   for (const key of Object.keys(store.locations)) delete store.locations[key];
   for (const l of locs) {
     store.locations[l.order_id] = { lat: l.lat, lng: l.lng, at: l.updated_at };
@@ -147,6 +162,8 @@ async function loadAll(p) {
       order: (orders.length ? Math.max(...orders.map((o) => o.id)) : 0) + 1,
       product: Math.max(100, (products.length ? Math.max(...products.map((p) => p.id)) : 0) + 1),
       review: Math.max(100, (reviews.length ? Math.max(...reviews.map((r) => r.id)) : 0) + 1),
+      shop: Math.max(100, (shops.length ? Math.max(...shops.map((s) => s.id)) : 0) + 1),
+      notification: ((Array.isArray(notifications) && notifications.length) ? Math.max(...notifications.map((n) => n.id)) : 0) + 1,
     });
   }
   return true;
@@ -176,6 +193,9 @@ async function init(options = {}) {
         'ALTER TABLE orders ADD COLUMN location_name TEXT',
         'ALTER TABLE users ADD COLUMN google_id VARCHAR(80) NULL',
         'ALTER TABLE users ADD COLUMN facebook_id VARCHAR(80) NULL',
+        'ALTER TABLE users ADD COLUMN is_active TINYINT DEFAULT 1',
+        'ALTER TABLE users ADD COLUMN seed_key VARCHAR(30) NULL',
+        'ALTER TABLE orders ADD COLUMN customer_user_id INT NULL',
         // حذف صفوف order_items المكررة ثم منع تكرارها مستقبلًا.
         'DELETE oi FROM order_items oi JOIN order_items keep ON oi.order_id=keep.order_id AND oi.product_id=keep.product_id AND oi.id>keep.id',
         'ALTER TABLE order_items ADD UNIQUE KEY uniq_order_product (order_id, product_id)',
@@ -217,6 +237,41 @@ async function persistOrderStatus(orderId) {
   return run;
 }
 
+async function persistNotifications() {
+  if (!enabled || !pool) return false;
+  try {
+    for (const n of store.notifications) {
+      await pool.query(
+        'INSERT INTO notifications (id,user_id,phone,shop_id,order_id,type,title,body,status,read_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE read_at=VALUES(read_at)',
+        [n.id, n.userId || null, n.phone || '', n.shopId || null, n.orderId || null, n.type, n.title, n.body, n.status || null, n.readAt ? new Date(n.readAt) : null]);
+    }
+    return true;
+  } catch (e) {
+    console.error('MySQL persistNotifications failed:', e.message);
+    return false;
+  }
+}
+
+async function refreshNotifications() {
+  if (!enabled || !pool) return false;
+  try {
+    const [rows] = await pool.query('SELECT * FROM notifications ORDER BY id DESC');
+    store.notifications.splice(0, store.notifications.length, ...(Array.isArray(rows) ? rows : []).map((n) => ({
+      id: n.id, userId: n.user_id || null, phone: n.phone || '', shopId: n.shop_id || null,
+      orderId: n.order_id || null, type: n.type, title: n.title, body: n.body || '',
+      status: n.status || null, readAt: n.read_at ? new Date(n.read_at).toISOString() : null,
+      createdAt: n.created_at ? new Date(n.created_at).toISOString() : undefined,
+    })));
+    if (store.setNextIds && Array.isArray(rows) && rows.length) {
+      store.setNextIds({ notification: Math.max(...rows.map((n) => n.id)) + 1 });
+    }
+    return true;
+  } catch (e) {
+    console.error('MySQL refreshNotifications failed:', e.message);
+    return false;
+  }
+}
+
 async function persistOrderLocation(orderId) {
   if (!enabled || !pool) return false;
   const loc = store.locations[orderId];
@@ -242,7 +297,7 @@ async function refreshOrders() {
     ]);
     if (!orders.length) return false;
     store.orders.splice(0, store.orders.length, ...orders.map((o) => ({
-      id: o.id, shopId: o.shop_id, shopName: o.shop_name || '', shopPhone: o.shop_phone || '',
+      id: o.id, shopId: o.shop_id, customerUserId: o.customer_user_id || null, shopName: o.shop_name || '', shopPhone: o.shop_phone || '',
       delivery: !!o.delivery, type: o.type || 'order',
       customerName: o.customer_name, customerPhone: o.customer_phone,
       address: o.address || '', locationName: o.location_name || '',
@@ -305,7 +360,8 @@ function middleware(req, res, next) {
     const statusMatch = req.method === 'PATCH' && path.match(/^\/api\/orders\/(\d+)\/status$/);
     const locationMatch = req.method === 'POST' && path.match(/^\/api\/orders\/(\d+)\/location$/);
     // قبول صاحب المحل: الطلبات بس، مش كل الجداول.
-    if (statusMatch || locationMatch) await refreshOrders();
+    if (statusMatch) await Promise.all([refreshOrders(), refreshNotifications()]);
+    else if (locationMatch) await refreshOrders();
     else await refresh();
     if (req.method !== 'GET') {
       const originalJson = res.json.bind(res);
@@ -315,7 +371,7 @@ function middleware(req, res, next) {
         sent = true;
         const done = () => originalJson(body);
         if (res.statusCode < 400) {
-          const save = statusMatch ? persistOrderStatus(statusMatch[1])
+          const save = statusMatch ? Promise.all([persistOrderStatus(statusMatch[1]), persistNotifications()])
             : locationMatch ? persistOrderLocation(locationMatch[1])
             : persist();
           save.then(done, done);
@@ -330,7 +386,7 @@ function middleware(req, res, next) {
 }
 
 module.exports = {
-  init, persist, persistOrderStatus, persistOrderLocation, refresh, refreshOrders, middleware, CREATE_TABLES,
+  init, persist, persistOrderStatus, persistOrderLocation, persistNotifications, refresh, refreshOrders, refreshNotifications, middleware, CREATE_TABLES,
   get enabled() { return enabled; },
   _resetForTests() { pool = null; initPromise = null; enabled = false; persistChain = Promise.resolve(); },
 };

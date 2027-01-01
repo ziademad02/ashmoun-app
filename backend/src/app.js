@@ -28,7 +28,7 @@ app.use((req, res, next) => {
   }
   next();
 });
-app.use('/api/orders', (req,res,next)=>{ res.set('Cache-Control','no-store, no-cache, must-revalidate'); next(); });
+app.use(['/api/orders','/api/notifications'], (req,res,next)=>{ res.set('Cache-Control','no-store, no-cache, must-revalidate'); next(); });
 app.use(express.json({ limit: '2mb' }));
 app.use((err, req, res, next) => {
   if (err?.type === 'entity.parse.failed' || err instanceof SyntaxError) {
@@ -59,6 +59,10 @@ app.post('/api/auth/google', socialAuthLimiter, async (req,res)=>{ try { res.jso
 // دخول فيسبوك: Flutter يبعت accessToken وExpress يتحقق عند Graph API.
 app.post('/api/auth/facebook', socialAuthLimiter, async (req,res)=>{ try { res.json(await auth.facebookLogin(req.body||{})); } catch(e){ res.status(e.status||400).json({error:e.message}); } });
 app.get('/api/auth/me', auth.requireRole('user','owner','admin'), wrap(req=>({user:auth.publicUser(req.user)})));
+app.get('/api/auth/providers', wrap(()=>({
+  google: !!String(process.env.GOOGLE_CLIENT_ID || '').trim(),
+  facebook: !!(process.env.FACEBOOK_APP_ID && process.env.FACEBOOK_APP_SECRET),
+})));
 app.get('/api/categories', wrap(()=>store.categories));
 app.get('/api/shops', wrap(req=>store.listShops(req.query)));
 // بحث فوري: منتجات من كل المحلات + المحلات، بتطبيع عربي ذكي.
@@ -70,6 +74,18 @@ app.post('/api/shops/:id/products', auth.requireRole('owner','admin'), wrap(req=
 }));
 app.get('/api/shops/:id/reviews', wrap(req=>store.reviews.filter(r=>r.shopId===Number(req.params.id))));
 app.post('/api/shops/:id/reviews', wrap(req=>store.addReview(req.params.id,req.body)));
+// إشعارات داخل التطبيق: صاحب المحل للطلب الجديد، والعميل لتغيّر الحالة.
+app.get('/api/notifications', auth.requireRole('user','owner','admin'), wrap(req=>{
+  const items = store.listNotifications(req.user, {
+    unreadOnly: req.query.unread === 'true',
+    limit: req.query.limit,
+  });
+  return { items, unread: store.listNotifications(req.user, { unreadOnly: true, limit: 200 }).length };
+}));
+app.patch('/api/notifications/:id/read', auth.requireRole('user','owner','admin'),
+  wrap(req=>store.markNotificationRead(req.user, req.params.id)));
+app.post('/api/notifications/read-all', auth.requireRole('user','owner','admin'),
+  wrap(req=>store.markAllNotificationsRead(req.user)));
 // صاحب المحل يشوف طلبات محله بس (حتى لو طلب shopId تاني)، والإدارة/العميل حسب الفلتر.
 app.get('/api/orders', wrap(req=>{
   const shopId = req.user && req.user.role==='owner' ? req.user.shopId : req.query.shopId;
@@ -84,14 +100,70 @@ app.get('/api/orders/:id', wrap(req=>{
   }
   return order;
 }));
-app.post('/api/orders', wrap(req=>store.createOrder(req.body,percent())));
+app.post('/api/orders', wrap(req=>{
+  const body = { ...(req.body || {}) };
+  if (req.user && req.user.role === 'user') body.customerUserId = req.user.id;
+  const order = store.createOrder(body, percent());
+  const shop = store.shops.find(s=>s.id===order.shopId);
+  const owner = auth.users.find(u=>u.role==='owner' && u.isActive !== false &&
+    (Number(u.shopId)===Number(order.shopId) || Number(u.id)===Number(shop && shop.ownerId)));
+  store.notifyNewOrder(order, owner);
+  return order;
+}));
 app.patch('/api/orders/:id/status', auth.requireRole('owner','admin'), wrap(req=>{
   const order=store.orders.find(o=>o.id===Number(req.params.id));
   if (req.user.role==='owner' && order && Number(req.user.shopId)!==Number(order.shopId)) { const e=new Error('الطلب ده مش لمحلك'); e.status=403; throw e; }
-  return store.setOrderStatus(req.params.id,req.body.status,req.body.total,percent(),req.body.rejectReason);
+  const previousStatus = order && order.status;
+  const updated = store.setOrderStatus(req.params.id,req.body.status,req.body.total,percent(),req.body.rejectReason);
+  if (previousStatus !== updated.status) {
+    const customer = auth.users.find(u=>Number(u.id)===Number(updated.customerUserId)) ||
+      auth.users.find(u=>u.role==='user' && auth.normalizePhone(u.phone)===auth.normalizePhone(updated.customerPhone));
+    store.notifyOrderStatus(updated, customer);
+  }
+  return updated;
 }));
 app.post('/api/orders/:id/location', wrap(req=>store.setOrderLocation(req.params.id,req.body.lat,req.body.lng)));
 app.get('/api/orders/:id/location', wrap(req=>store.locations[req.params.id]||null));
+// إنشاء محلات حقيقية وأصحابها ومنتجاتها من لوحة الإدارة.
+app.post('/api/admin/shops', auth.requireRole('admin'), wrap(req=>{
+  const body = req.body || {};
+  const ownerBody = body.owner && typeof body.owner === 'object' ? body.owner : null;
+  // تحقق من صاحب المحل قبل إنشاء المحل حتى لا نترك محلًا يتيمًا عند الخطأ.
+  if (ownerBody) {
+    if (!ownerBody.name || !auth.isEgyptianMobile(ownerBody.phone)) {
+      const e = new Error('اكتب اسم ورقم موبايل صاحب المحل صح'); e.status = 400; throw e;
+    }
+    if (!ownerBody.password || String(ownerBody.password).length < 8 ||
+        !/[A-Za-z\u0600-\u06FF]/.test(String(ownerBody.password)) ||
+        !/[0-9]/.test(String(ownerBody.password))) {
+      const e = new Error('كلمة سر صاحب المحل 8 حروف على الأقل وفيها حرف ورقم'); e.status = 400; throw e;
+    }
+    if (auth.users.some(u=>auth.normalizePhone(u.phone)===auth.normalizePhone(ownerBody.phone) ||
+        (ownerBody.email && String(u.email || '').toLowerCase()===String(ownerBody.email).toLowerCase()))) {
+      const e = new Error('في حساب مسجل برقم موبايل أو إيميل صاحب المحل'); e.status = 409; throw e;
+    }
+  }
+  const shop = store.createShop(body);
+  let owner = null;
+  if (ownerBody) {
+    owner = auth.createOwner({ ...ownerBody, shopId: shop.id });
+    const savedShop = store.shops.find(s=>s.id===shop.id);
+    if (savedShop) savedShop.ownerId = owner.id;
+  }
+  return { shop: store.shopWithRating(store.shops.find(s=>s.id===shop.id)), owner };
+}));
+app.post('/api/admin/owners', auth.requireRole('admin'), wrap(req=>{
+  const shop = store.shops.find(s=>s.id===Number(req.body && req.body.shopId));
+  if (!shop) { const e = new Error('المحل مش موجود'); e.status = 404; throw e; }
+  const owner = auth.createOwner(req.body || {});
+  shop.ownerId = owner.id;
+  return owner;
+}));
+app.post('/api/admin/products', auth.requireRole('admin'), wrap(req=>{
+  const shopId = Number(req.body && req.body.shopId);
+  if (!store.shops.some(s=>s.id===shopId)) { const e = new Error('المحل مش موجود'); e.status = 404; throw e; }
+  return store.addProduct(shopId, req.body || {});
+}));
 app.get('/api/admin/summary', auth.requireRole('admin'), wrap(()=>store.adminSummary()));
 app.get('/api/admin/shops', auth.requireRole('admin'), wrap(()=>store.listShops({})));
 // لوحة الإدارة كاملة: ملخص وحالات ولكل محل/صاحب محل وطلبات ومنتجات ومستخدمين.

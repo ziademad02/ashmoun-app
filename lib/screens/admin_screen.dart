@@ -80,6 +80,8 @@ class _State extends State<AdminScreen> {
                 _stats(_map(data['summary'])),
                 const SizedBox(height: 14),
                 _statusRow(_map(data['statusCounts'])),
+                const SizedBox(height: 14),
+                _createActions(data),
                 const SizedBox(height: 16),
                 _searchField(),
                 const SizedBox(height: 12),
@@ -92,6 +94,338 @@ class _State extends State<AdminScreen> {
         ),
       ),
     );
+  }
+
+
+  Widget _createActions(Map<String, dynamic> data) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        FilledButton.icon(
+          onPressed: () => _showShopForm(data),
+          icon: const Icon(Icons.add_business_outlined, size: 19),
+          label: const Text('محل حقيقي جديد'),
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 46)),
+        ),
+        OutlinedButton.icon(
+          onPressed: () => _showOwnerForm(data),
+          icon: const Icon(Icons.person_add_alt_1_outlined, size: 19),
+          label: const Text('صاحب محل'),
+          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 46)),
+        ),
+        OutlinedButton.icon(
+          onPressed: () => _showProductForm(data),
+          icon: const Icon(Icons.add_shopping_cart_outlined, size: 19),
+          label: const Text('منتج / خدمة'),
+          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 46)),
+        ),
+      ],
+    );
+  }
+
+  Widget _formField(
+    TextEditingController controller,
+    String label, {
+    IconData icon = Icons.edit_outlined,
+    TextInputType keyboardType = TextInputType.text,
+    bool obscure = false,
+    int maxLines = 1,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextField(
+        controller: controller,
+        obscureText: obscure,
+        maxLines: obscure ? 1 : maxLines,
+        keyboardType: keyboardType,
+        textDirection: TextDirection.rtl,
+        textAlign: TextAlign.right,
+        decoration: InputDecoration(
+          labelText: label,
+          prefixIcon: Icon(icon, color: kGreen),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openForm({
+    required String title,
+    required List<Widget> Function(StateSetter setSheetState) fields,
+    required Future<void> Function() submit,
+    required String success,
+    required String sectionAfter,
+  }) async {
+    var busy = false;
+    String? error;
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: kCream,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              16,
+              16,
+              MediaQuery.viewInsetsOf(context).bottom + 18,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 19, fontWeight: FontWeight.w900)),
+                      ),
+                      IconButton(
+                        onPressed: busy ? null : () => Navigator.pop(sheetContext, false),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  ...fields(setSheetState),
+                  if (error != null) ...[
+                    Text(error!,
+                        style: const TextStyle(color: kRed, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 10),
+                  ],
+                  FilledButton(
+                    onPressed: busy
+                        ? null
+                        : () async {
+                            setSheetState(() {
+                              busy = true;
+                              error = null;
+                            });
+                            try {
+                              await submit();
+                              if (sheetContext.mounted) {
+                                Navigator.pop(sheetContext, true);
+                              }
+                            } catch (e) {
+                              setSheetState(() {
+                                busy = false;
+                                error = e.toString().replaceFirst('Exception: ', '');
+                              });
+                            }
+                          },
+                    child: busy
+                        ? const InlineLoader(size: 20)
+                        : const Text('حفظ'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (saved == true && mounted) {
+      setState(() {
+        section = sectionAfter;
+        _reload();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(success)));
+    }
+  }
+
+  Future<void> _showShopForm(Map<String, dynamic> data) async {
+    final categories = _list(data['categories']);
+    var categoryId = categories.isEmpty ? null : (categories.first['id'] as num).toInt();
+    final name = TextEditingController();
+    final phone = TextEditingController();
+    final area = TextEditingController();
+    final description = TextEditingController();
+    final image = TextEditingController();
+    final eta = TextEditingController(text: '30');
+    final fee = TextEditingController(text: '15');
+    final ownerName = TextEditingController();
+    final ownerPhone = TextEditingController();
+    final ownerPassword = TextEditingController();
+    try {
+      await _openForm(
+        title: 'إضافة محل حقيقي',
+        sectionAfter: 'shops',
+        success: 'المحل اتضاف بنجاح',
+        fields: (setSheetState) => [
+          DropdownButtonFormField<int>(
+            value: categoryId,
+            decoration: const InputDecoration(
+              labelText: 'قسم المحل',
+              prefixIcon: Icon(Icons.category_outlined, color: kGreen),
+            ),
+            items: [
+              for (final c in categories)
+                DropdownMenuItem<int>(
+                  value: (c['id'] as num).toInt(),
+                  child: Text('${c['name']}${c['delivery'] == true ? ' • توصيل' : ' • دليل فقط'}'),
+                ),
+            ],
+            onChanged: (v) => setSheetState(() => categoryId = v),
+          ),
+          const SizedBox(height: 12),
+          _formField(name, 'اسم المحل', icon: Icons.storefront_outlined),
+          _formField(phone, 'رقم موبايل المحل', icon: Icons.phone_outlined, keyboardType: TextInputType.phone),
+          _formField(area, 'المنطقة / العنوان المختصر', icon: Icons.location_on_outlined),
+          _formField(description, 'وصف المحل', icon: Icons.notes_outlined, maxLines: 2),
+          _formField(image, 'رابط صورة المحل (اختياري)', icon: Icons.image_outlined, keyboardType: TextInputType.url),
+          Row(
+            children: [
+              Expanded(child: _formField(eta, 'وقت التوصيل بالدقيقة', icon: Icons.schedule_outlined, keyboardType: TextInputType.number)),
+              const SizedBox(width: 10),
+              Expanded(child: _formField(fee, 'رسوم التوصيل', icon: Icons.payments_outlined, keyboardType: TextInputType.number)),
+            ],
+          ),
+          const Padding(
+            padding: EdgeInsets.only(top: 4, bottom: 12),
+            child: Text('حساب صاحب المحل (اختياري دلوقتي، لكن الأفضل تعمله مع المحل)',
+                style: TextStyle(fontWeight: FontWeight.w900, color: kGreenDark)),
+          ),
+          _formField(ownerName, 'اسم صاحب المحل', icon: Icons.person_outline_rounded),
+          _formField(ownerPhone, 'موبايل صاحب المحل', icon: Icons.phone_outlined, keyboardType: TextInputType.phone),
+          _formField(ownerPassword, 'كلمة سر صاحب المحل (8+ حرف ورقم)', icon: Icons.lock_outline_rounded, obscure: true),
+        ],
+        submit: () async {
+          if (categoryId == null) throw Exception('اختار قسم المحل');
+          final hasOwner = ownerName.text.trim().isNotEmpty ||
+              ownerPhone.text.trim().isNotEmpty ||
+              ownerPassword.text.isNotEmpty;
+          await Api.adminCreateShop({
+            'categoryId': categoryId,
+            'name': name.text.trim(),
+            'phone': phone.text.trim(),
+            'area': area.text.trim(),
+            'description': description.text.trim(),
+            'imageUrl': image.text.trim(),
+            'etaMinutes': num.tryParse(eta.text.trim()),
+            'deliveryFee': num.tryParse(fee.text.trim()),
+            if (hasOwner)
+              'owner': {
+                'name': ownerName.text.trim(),
+                'phone': ownerPhone.text.trim(),
+                'password': ownerPassword.text,
+              },
+          });
+        },
+      );
+    } finally {
+      for (final c in [name, phone, area, description, image, eta, fee, ownerName, ownerPhone, ownerPassword]) {
+        c.dispose();
+      }
+    }
+  }
+
+  Future<void> _showOwnerForm(Map<String, dynamic> data) async {
+    final shops = _list(data['perShop']);
+    var shopId = shops.isEmpty ? null : (shops.first['id'] as num).toInt();
+    final name = TextEditingController();
+    final phone = TextEditingController();
+    final email = TextEditingController();
+    final password = TextEditingController();
+    try {
+      await _openForm(
+        title: 'إضافة صاحب محل',
+        sectionAfter: 'owners',
+        success: 'حساب صاحب المحل اتعمل',
+        fields: (setSheetState) => [
+          DropdownButtonFormField<int>(
+            value: shopId,
+            decoration: const InputDecoration(
+              labelText: 'المحل',
+              prefixIcon: Icon(Icons.storefront_outlined, color: kGreen),
+            ),
+            items: [
+              for (final shop in shops)
+                DropdownMenuItem<int>(
+                  value: (shop['id'] as num).toInt(),
+                  child: Text(_str(shop['name']), maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: (v) => setSheetState(() => shopId = v),
+          ),
+          const SizedBox(height: 12),
+          _formField(name, 'اسم صاحب المحل', icon: Icons.person_outline_rounded),
+          _formField(phone, 'رقم الموبايل', icon: Icons.phone_outlined, keyboardType: TextInputType.phone),
+          _formField(email, 'الإيميل (اختياري)', icon: Icons.mail_outline_rounded, keyboardType: TextInputType.emailAddress),
+          _formField(password, 'كلمة السر (8+ حرف ورقم)', icon: Icons.lock_outline_rounded, obscure: true),
+        ],
+        submit: () async {
+          if (shopId == null) throw Exception('اختار المحل');
+          await Api.adminCreateOwner({
+            'shopId': shopId,
+            'name': name.text.trim(),
+            'phone': phone.text.trim(),
+            'email': email.text.trim(),
+            'password': password.text,
+          });
+        },
+      );
+    } finally {
+      for (final c in [name, phone, email, password]) {
+        c.dispose();
+      }
+    }
+  }
+
+  Future<void> _showProductForm(Map<String, dynamic> data) async {
+    final shops = _list(data['perShop']);
+    var shopId = shops.isEmpty ? null : (shops.first['id'] as num).toInt();
+    final name = TextEditingController();
+    final price = TextEditingController();
+    final image = TextEditingController();
+    try {
+      await _openForm(
+        title: 'إضافة منتج / خدمة',
+        sectionAfter: 'products',
+        success: 'المنتج اتضاف بنجاح',
+        fields: (setSheetState) => [
+          DropdownButtonFormField<int>(
+            value: shopId,
+            decoration: const InputDecoration(
+              labelText: 'المحل',
+              prefixIcon: Icon(Icons.storefront_outlined, color: kGreen),
+            ),
+            items: [
+              for (final shop in shops)
+                DropdownMenuItem<int>(
+                  value: (shop['id'] as num).toInt(),
+                  child: Text(_str(shop['name']), maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: (v) => setSheetState(() => shopId = v),
+          ),
+          const SizedBox(height: 12),
+          _formField(name, 'اسم المنتج / الخدمة', icon: Icons.shopping_bag_outlined),
+          _formField(price, 'السعر بالجنيه', icon: Icons.payments_outlined, keyboardType: const TextInputType.numberWithOptions(decimal: true)),
+          _formField(image, 'رابط الصورة (اختياري)', icon: Icons.image_outlined, keyboardType: TextInputType.url),
+        ],
+        submit: () async {
+          if (shopId == null) throw Exception('اختار المحل');
+          await Api.adminCreateProduct({
+            'shopId': shopId,
+            'name': name.text.trim(),
+            'price': num.tryParse(price.text.trim()),
+            'imageUrl': image.text.trim(),
+          });
+        },
+      );
+    } finally {
+      for (final c in [name, price, image]) {
+        c.dispose();
+      }
+    }
   }
 
   Widget _searchField() {
