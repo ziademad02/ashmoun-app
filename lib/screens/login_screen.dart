@@ -7,6 +7,7 @@ import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'app_shell.dart';
+import 'developers_screen.dart';
 
 // تسجيل الدخول باختيار نوع الحساب: عميل عادي / صاحب محل / إدارة المنصة.
 // حسابات التجربة ظاهرة تحت، دوس على أي حساب يدخلك على طول للتجربة.
@@ -377,7 +378,73 @@ class _LoginScreenState extends State<LoginScreen> {
               textAlign: TextAlign.center,
               style: TextStyle(color: kMuted, fontSize: 12.5),
             ),
+            const SizedBox(height: 22),
+            _developersSection(),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _developersSection() {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: kLine),
+        boxShadow: kShadow,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const DevelopersScreen()),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.code_rounded, color: kGold, size: 25),
+                  SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      'المطورون',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        color: kGreenDeep,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    size: 17,
+                    color: kMuted,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              const _DeveloperName(name: 'زياد عماد', initial: 'ز'),
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 11),
+                child: Divider(height: 1),
+              ),
+              const _DeveloperName(name: 'محمد أشرف', initial: 'م'),
+              const SizedBox(height: 13),
+              const Text(
+                'دوس هنا عشان تعرف فريق تطوير التطبيق',
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12.5, color: kMuted, height: 1.5),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -494,6 +561,47 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _DeveloperName extends StatelessWidget {
+  final String name;
+  final String initial;
+
+  const _DeveloperName({required this.name, required this.initial});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        CircleAvatar(
+          radius: 21,
+          backgroundColor: kGreenSoft,
+          child: Text(
+            initial,
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w900,
+              color: kGreenDark,
+              height: 1,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 16.5,
+              fontWeight: FontWeight.w900,
+              color: kInk,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

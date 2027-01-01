@@ -5,7 +5,7 @@ import '../theme.dart';
 import '../api_service.dart';
 import '../widgets.dart';
 import 'app_shell.dart';
-import 'login_screen.dart';
+import 'onboarding_screen.dart';
 
 // شاشة البداية زي الصورة بالظبط: أخضر، دبوس الشعار، «أشمون في جيبك»،
 // مدينة ونخيل وكوبري واسكوتر توصيل، وتحت كريمي «كل أشمون.. في مكان واحد».
@@ -40,7 +40,9 @@ class _SplashScreenState extends State<SplashScreen>
         PageRouteBuilder(
           transitionDuration: const Duration(milliseconds: 550),
           pageBuilder: (_, __, ___) =>
-              user == null ? const LoginScreen() : AppShell(user: user),
+              user == null
+                  ? const OnboardingScreen()
+                  : AppShell(user: user),
           transitionsBuilder: (_, anim, __, child) => FadeTransition(
             opacity: anim,
             child: SlideTransition(
