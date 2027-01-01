@@ -113,9 +113,8 @@ class _LoginScreenState extends State<LoginScreen> {
             OutlinedButton.icon(
               onPressed: busy ? null : google,
               icon: const GoogleMark(size: 23),
-              label: Flexible(
-                  child: Text(busy ? 'جاري الدخول...' : 'المتابعة باستخدام Google',
-                      maxLines: 1, overflow: TextOverflow.ellipsis)),
+              label: Text(busy ? 'جاري الدخول...' : 'المتابعة باستخدام Google',
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(58),
                 textStyle: const TextStyle(

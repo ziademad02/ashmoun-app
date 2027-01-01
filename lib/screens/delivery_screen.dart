@@ -171,13 +171,13 @@ class _State extends State<DeliveryScreen> {
             FilledButton.icon(
               onPressed: () => _start(o),
               icon: const Icon(Icons.delivery_dining_outlined),
-              label: const Flexible(child: Text('بدء التوصيل ومشاركة الموقع', maxLines: 1, overflow: TextOverflow.ellipsis)),
+              label: const Text('بدء التوصيل ومشاركة الموقع', maxLines: 1, overflow: TextOverflow.ellipsis),
             )
           else
             FilledButton.icon(
               onPressed: () => _delivered(o),
               icon: const Icon(Icons.check_circle_outlined),
-              label: const Flexible(child: Text('تم التسليم', maxLines: 1, overflow: TextOverflow.ellipsis)),
+              label: const Text('تم التسليم', maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
         ],
       ),

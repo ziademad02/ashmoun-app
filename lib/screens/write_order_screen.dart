@@ -188,9 +188,8 @@ class _State extends State<WriteOrderScreen> {
                         strokeWidth: 2.5, color: Colors.white),
                   )
                 : const Icon(Icons.send_outlined),
-            label: Flexible(
-                child: Text(busy ? 'جاري الإرسال...' : 'تأكيد الطلب الآن ←',
-                    maxLines: 1, overflow: TextOverflow.ellipsis)),
+            label: Text(busy ? 'جاري الإرسال...' : 'تأكيد الطلب الآن ←',
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
           const SizedBox(height: 12),
           Text(

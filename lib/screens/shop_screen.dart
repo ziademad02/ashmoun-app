@@ -117,9 +117,8 @@ class _ShopScreenState extends State<ShopScreen> {
                 child: FilledButton.icon(
                   onPressed: _checkout,
                   icon: const Icon(Icons.shopping_bag_outlined),
-                  label: const Flexible(
-                      child: Text('اكتب طلبك',
-                          maxLines: 1, overflow: TextOverflow.ellipsis)),
+                  label: const Text('اكتب طلبك',
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
                 ),
               ),
               const SizedBox(width: 12),
@@ -177,9 +176,8 @@ class _ShopScreenState extends State<ShopScreen> {
                 foregroundColor: kInk,
                 minimumSize: const Size(148, 54),
               ),
-              child: const Flexible(
-                  child: Text('عرض الطلب',
-                      maxLines: 1, overflow: TextOverflow.ellipsis)),
+              child: const Text('عرض الطلب',
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
           ],
         ),

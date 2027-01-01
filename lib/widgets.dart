@@ -78,15 +78,13 @@ class CallButton extends StatelessWidget {
       return OutlinedButton.icon(
         onPressed: onPressed,
         icon: const Icon(Icons.call_outlined, size: 21),
-        label: Flexible(
-            child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
+        label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       );
     }
     return FilledButton.icon(
       onPressed: onPressed,
       icon: const Icon(Icons.call_outlined, size: 22),
-      label: Flexible(
-          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
+      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
     );
   }
 }
@@ -117,8 +115,7 @@ class WhatsAppButton extends StatelessWidget {
         foregroundColor: Colors.white,
       ),
       icon: const Icon(Icons.chat_outlined, size: 21),
-      label: Flexible(
-          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
+      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
     );
   }
 }

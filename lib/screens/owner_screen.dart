@@ -91,9 +91,8 @@ class _State extends State<OwnerScreen> {
                 await _setStatus(o, 'accepted', total: value);
               },
               icon: const Icon(Icons.check_rounded),
-              label: const Flexible(
-                  child: Text('قبول الطلب',
-                      maxLines: 1, overflow: TextOverflow.ellipsis)),
+              label: const Text('قبول الطلب',
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
           ],
         ),
@@ -397,9 +396,8 @@ class _State extends State<OwnerScreen> {
                   child: FilledButton.icon(
                     onPressed: () => _acceptWithPrice(o),
                     icon: const Icon(Icons.check_rounded),
-                    label: const Flexible(
-                        child: Text('قبول بالسعر',
-                            maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    label: const Text('قبول بالسعر',
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -412,7 +410,7 @@ class _State extends State<OwnerScreen> {
                       side: const BorderSide(color: kRed, width: 1.2),
                     ),
                     icon: const Icon(Icons.inventory_2_outlined),
-                    label: const Flexible(child: Text('غير متوفر', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    label: const Text('غير متوفر', maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
                 ),
               ],
@@ -434,13 +432,13 @@ class _State extends State<OwnerScreen> {
             FilledButton.icon(
               onPressed: () => _setStatus(o, 'preparing'),
               icon: const Icon(Icons.inventory_2_outlined),
-              label: const Flexible(child: Text('بدء تجهيز الطلب', maxLines: 1, overflow: TextOverflow.ellipsis)),
+              label: const Text('بدء تجهيز الطلب', maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
           if (o.delivery && o.status == 'preparing')
             FilledButton.icon(
               onPressed: () => _setStatus(o, 'out_for_delivery'),
               icon: const Icon(Icons.delivery_dining_outlined),
-              label: const Flexible(child: Text('خرج للتوصيل', maxLines: 1, overflow: TextOverflow.ellipsis)),
+              label: const Text('خرج للتوصيل', maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
         ],
       ),
