@@ -26,7 +26,11 @@ class _State extends State<DeliveryScreen> {
     super.initState();
     _orders = Api.orders();
     refreshTimer = Timer.periodic(const Duration(seconds: 10), (_) {
-      if (mounted) setState(() => _orders = Api.orders());
+      if (mounted) {
+        setState(() {
+          _orders = Api.orders();
+        });
+      }
     });
   }
 
@@ -73,7 +77,11 @@ class _State extends State<DeliveryScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('التوصيل')),
       body: RefreshIndicator(
-        onRefresh: () async => setState(() => _orders = Api.orders()),
+        onRefresh: () async {
+          setState(() {
+            _orders = Api.orders();
+          });
+        },
         child: FutureBuilder<List<Order>>(
           future: _orders,
           builder: (context, snap) {

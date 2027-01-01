@@ -24,7 +24,11 @@ class _State extends State<OrdersScreen> {
   @override
   Widget build(BuildContext context) {
     return RefreshIndicator(
-      onRefresh: () async => setState(() => _orders = Api.orders()),
+      onRefresh: () async {
+        setState(() {
+          _orders = Api.orders();
+        });
+      },
       child: FutureBuilder<List<Order>>(
         future: _orders,
         builder: (context, snap) {

@@ -45,7 +45,11 @@ class _State extends State<OwnerScreen> {
     _reload();
     // تحديث تلقائي: أي طلب توصيل جديد يوصل لمحلك يظهر لوحده.
     _timer = Timer.periodic(const Duration(seconds: 10), (_) {
-      if (mounted) setState(() => _orders = Api.orders(shopId: shopId));
+      if (mounted) {
+        setState(() {
+          _orders = Api.orders(shopId: shopId);
+        });
+      }
     });
   }
 
