@@ -1335,3 +1335,174 @@ class SkeletonList extends StatelessWidget {
     );
   }
 }
+
+// زرار دخول/تسجيل بيتحول لدايرة لودر متحركة أثناء الانتظار،
+// ثم يرجع لعرضه الكامل. يحترم تقليل الحركة في إعدادات الجهاز.
+class CircularLoaderButton extends StatelessWidget {
+  final bool busy;
+  final VoidCallback? onPressed;
+  final String label;
+  final String busyLabel;
+
+  const CircularLoaderButton({
+    super.key,
+    required this.busy,
+    required this.onPressed,
+    required this.label,
+    this.busyLabel = 'جاري التحميل',
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final fullWidth = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width - 32;
+        return Center(
+          child: Semantics(
+            button: true,
+            enabled: onPressed != null && !busy,
+            label: busy ? busyLabel : label,
+            child: AnimatedContainer(
+              duration: reduce
+                  ? Duration.zero
+                  : const Duration(milliseconds: 380),
+              curve: Curves.easeInOutCubic,
+              width: busy ? 64 : fullWidth,
+              height: busy ? 64 : 58,
+              decoration: BoxDecoration(
+                color: kGreen,
+                borderRadius: BorderRadius.circular(busy ? 32 : 18),
+                boxShadow: kShadow,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: busy ? null : onPressed,
+                  child: AnimatedSwitcher(
+                    duration: reduce
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    switchInCurve: Curves.easeOut,
+                    switchOutCurve: Curves.easeIn,
+                    child: busy
+                        ? const _CircularAuthLoader(key: ValueKey('loader'))
+                        : Center(
+                            key: const ValueKey('label'),
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 16),
+                              child: Text(
+                                label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 16.5,
+                                  fontWeight: FontWeight.w900,
+                                  height: 1.25,
+                                ),
+                              ),
+                            ),
+                          ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _CircularAuthLoader extends StatefulWidget {
+  const _CircularAuthLoader({super.key});
+
+  @override
+  State<_CircularAuthLoader> createState() => _CircularAuthLoaderState();
+}
+
+class _CircularAuthLoaderState extends State<_CircularAuthLoader>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 950),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    return Center(
+      child: SizedBox.square(
+        dimension: 42,
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (_, __) => CustomPaint(
+            painter: _CircularAuthLoaderPainter(
+              progress: reduce ? 0.18 : _controller.value,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CircularAuthLoaderPainter extends CustomPainter {
+  final double progress;
+
+  const _CircularAuthLoaderPainter({required this.progress});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = size.shortestSide / 2 - 3;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    final track = Paint()
+      ..color = Colors.white.withValues(alpha: 0.28)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round;
+    final arc = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round;
+    final goldArc = Paint()
+      ..color = kGoldSoft
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawCircle(center, radius, track);
+    canvas.drawArc(rect, progress * 6.283185307179586, 3.9, false, arc);
+    canvas.drawArc(
+      rect,
+      (progress + 0.52) * 6.283185307179586,
+      1.15,
+      false,
+      goldArc,
+    );
+    canvas.drawCircle(center, 3.2, Paint()..color = Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(covariant _CircularAuthLoaderPainter oldDelegate) =>
+      oldDelegate.progress != progress;
+}

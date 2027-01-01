@@ -2,17 +2,22 @@ const crypto = require('crypto');
 
 // حسابات بأدوار: user (عميل عادي) / owner (صاحب محل) / admin (إدارة المنصة).
 // كلمات السر متخزنة مهشّرة (scrypt + ملح لكل حساب)، مش نص صريح أبدًا.
-// الحسابات التجريبية للتجربة فقط وتتغير قبل الإطلاق الحقيقي.
+// الحسابات المزروعة للاختبار فقط، لا تظهر في التطبيق وتتغير قبل الإطلاق.
 const ROLES = ['user', 'owner', 'admin'];
 const hashPassword = (password, salt = crypto.randomBytes(16).toString('hex')) => ({
   salt,
   hash: crypto.scryptSync(String(password), salt, 64).toString('hex'),
 });
 const verifyPassword = (password, salt, hash) => {
-  const candidate = crypto.scryptSync(String(password), salt, 64);
+  if (typeof password !== 'string' || password.length > 128) return false;
+  if (!/^[a-f0-9]{32}$/i.test(String(salt || ''))) return false;
+  if (!/^[a-f0-9]{128}$/i.test(String(hash || ''))) return false;
+  const candidate = crypto.scryptSync(password, salt, 64);
   const expected = Buffer.from(hash, 'hex');
   return candidate.length === expected.length && crypto.timingSafeEqual(candidate, expected);
 };
+// Hash وهمي ثابت حتى لا يكشف زمن الرد إن الحساب غير موجود.
+const DUMMY_PASSWORD = hashPassword('not-a-real-password');
 
 let nextUserId = 100;
 const users = [];
@@ -22,54 +27,140 @@ function seedUser({ id, name, phone, email, password, role, shopId = null, googl
   users.push(user);
   return user;
 }
-// حسابات التجربة (معروضة في شاشة الدخول في التطبيق):
+// حسابات اختبار مزروعة في الباك إند فقط (غير معروضة في التطبيق):
 seedUser({ id: 1, name: 'مستخدم أشمون', phone: '01011111111', email: 'user@ashmoun.app', password: '123456', role: 'user' });
 seedUser({ id: 2, name: 'صاحب سوبر ماركت النور', phone: '01022222222', email: 'owner@ashmoun.app', password: '123456', role: 'owner', shopId: 1 });
 seedUser({ id: 3, name: 'إدارة أشمون في جيبك', phone: '01033333333', email: 'admin@ashmoun.app', password: '123456', role: 'admin' });
 
+// الرد العام لا يحتوي أبدًا passwordHash أو salt أو معرفات مزودي الدخول.
 const publicUser = (u) => ({
-  id: u.id, name: u.name, phone: u.phone || '', email: u.email, role: u.role, shopId: u.shopId,
+  id: u.id,
+  name: u.name,
+  phone: u.phone || '',
+  email: u.email || null,
+  role: u.role,
+  shopId: u.shopId ?? null,
 });
 
-// توكن موقّع HMAC (JWT بسيط من غير مكتبات خارجية).
-const secret = () => process.env.JWT_SECRET || 'ashmoun-dev-secret-change-in-production';
+// توكن موقّع HMAC (JWT بسيط من غير مكتبات خارجية)، بصلاحية محدودة
+// وبيانات إصدار/انتهاء يتم التحقق منها عند كل استخدام.
+const TOKEN_ISSUER = 'ashmoun-app';
+const TOKEN_AUDIENCE = 'ashmoun-mobile';
+const tokenLifetimeSeconds = () => {
+  const configured = Number(process.env.JWT_EXPIRES_SECONDS || 7 * 24 * 3600);
+  if (!Number.isFinite(configured)) return 7 * 24 * 3600;
+  return Math.min(30 * 24 * 3600, Math.max(3600, Math.floor(configured)));
+};
+const secret = () => {
+  const value = process.env.JWT_SECRET || '';
+  if (value.length >= 32) return value;
+  if (process.env.NODE_ENV === 'production') {
+    const err = new Error('إعدادات الأمان على السيرفر غير مكتملة');
+    err.status = 500;
+    throw err;
+  }
+  return 'ashmoun-dev-secret-change-in-production';
+};
 const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
 function signToken(user) {
+  const now = Math.floor(Date.now() / 1000);
   const header = b64({ alg: 'HS256', typ: 'JWT' });
   const payload = b64({
-    sub: user.id, role: user.role, shopId: user.shopId,
-    exp: Math.floor(Date.now() / 1000) + 30 * 24 * 3600,
+    sub: user.id,
+    role: user.role,
+    shopId: user.shopId ?? null,
+    iss: TOKEN_ISSUER,
+    aud: TOKEN_AUDIENCE,
+    iat: now,
+    exp: now + tokenLifetimeSeconds(),
   });
   const sig = crypto.createHmac('sha256', secret()).update(`${header}.${payload}`).digest('base64url');
   return `${header}.${payload}.${sig}`;
 }
 function verifyToken(token) {
-  const parts = String(token || '').split('.');
-  if (parts.length !== 3) return null;
-  const sig = crypto.createHmac('sha256', secret()).update(`${parts[0]}.${parts[1]}`).digest('base64url');
-  if (sig.length !== parts[2].length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(parts[2]))) return null;
+  if (typeof token !== 'string' || token.length > 4096) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3 || parts.some((part) => !/^[A-Za-z0-9_-]+$/.test(part))) return null;
+  let expectedSig;
   try {
+    expectedSig = crypto.createHmac('sha256', secret()).update(`${parts[0]}.${parts[1]}`).digest('base64url');
+  } catch { return null; }
+  if (expectedSig.length !== parts[2].length ||
+      !crypto.timingSafeEqual(Buffer.from(expectedSig), Buffer.from(parts[2]))) return null;
+  try {
+    const header = JSON.parse(Buffer.from(parts[0], 'base64url').toString());
     const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString());
-    if (!payload.exp || payload.exp < Math.floor(Date.now() / 1000)) return null;
-    return users.find((u) => u.id === payload.sub) || null;
+    const now = Math.floor(Date.now() / 1000);
+    if (header.alg !== 'HS256' || header.typ !== 'JWT') return null;
+    if (payload.iss !== TOKEN_ISSUER || payload.aud !== TOKEN_AUDIENCE) return null;
+    if (!Number.isInteger(payload.sub) || !ROLES.includes(payload.role)) return null;
+    if (!Number.isInteger(payload.iat) || !Number.isInteger(payload.exp)) return null;
+    if (payload.iat > now + 60 || payload.exp <= now) return null;
+    if (payload.exp - payload.iat > 30 * 24 * 3600) return null;
+    const user = users.find((u) => u.id === payload.sub);
+    if (!user || user.role !== payload.role) return null;
+    if ((user.shopId ?? null) !== (payload.shopId ?? null)) return null;
+    return user;
   } catch { return null; }
 }
 
-const normalizePhone = (v) => String(v || '').replace(/[^0-9]/g, '').replace(/^20(?=1)/, '0');
+const arabicDigits = (v) => String(v || '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+const normalizePhone = (v) => {
+  let digits = arabicDigits(v).replace(/[^0-9]/g, '');
+  if (digits.startsWith('0020')) digits = digits.slice(2);
+  if (digits.startsWith('20') && digits.length === 12) digits = `0${digits.slice(2)}`;
+  return digits;
+};
+const isEgyptianMobile = (v) => /^01[0125]\d{8}$/.test(normalizePhone(v));
+const normalizeEmail = (v) => String(v || '').trim().toLowerCase();
+const isEmail = (v) => {
+  const email = normalizeEmail(v);
+  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+};
+const validationError = (message) => {
+  const err = new Error(message);
+  err.status = 400;
+  return err;
+};
+function validatePassword(password, { registration = false } = {}) {
+  if (typeof password !== 'string' || !password || password.length > 128) {
+    throw validationError('اكتب كلمة السر');
+  }
+  if (registration &&
+      (password.length < 8 || !/[A-Za-z\u0600-\u06FF]/.test(password) || !/[0-9]/.test(password))) {
+    throw validationError('كلمة السر 8 حروف على الأقل وفيها حرف ورقم');
+  }
+}
 function findByIdentifier(identifier) {
-  const raw = String(identifier || '').trim().toLowerCase();
+  const raw = normalizeEmail(identifier);
   const phone = normalizePhone(identifier);
-  return users.find((u) => u.email === raw || normalizePhone(u.phone) === phone) || null;
+  return users.find((u) =>
+    (raw && normalizeEmail(u.email) === raw) ||
+    (phone && normalizePhone(u.phone) === phone)) || null;
 }
 
 function login({ identifier, phone, email, password, role } = {}) {
-  const user = findByIdentifier(identifier || phone || email);
-  if (!user || !verifyPassword(password || '', user.salt, user.passwordHash)) {
+  const id = identifier || phone || email;
+  if (typeof id !== 'string' || (!isEgyptianMobile(id) && !isEmail(id))) {
+    throw validationError('اكتب رقم موبايل أو إيميل صحيح');
+  }
+  validatePassword(password);
+  if (role !== undefined && role !== null && role !== '' && !ROLES.includes(role)) {
+    throw validationError('نوع الحساب غير صحيح');
+  }
+  const user = findByIdentifier(id);
+  // نفذ نفس تكلفة التحقق حتى لو الحساب غير موجود.
+  const passwordOk = verifyPassword(
+    password,
+    user?.salt || DUMMY_PASSWORD.salt,
+    user?.passwordHash || DUMMY_PASSWORD.hash,
+  );
+  if (!user || !passwordOk) {
     const err = new Error('رقم الموبايل أو كلمة السر غلط');
     err.status = 401;
     throw err;
   }
-  if (role && ROLES.includes(role) && user.role !== role) {
+  if (role && user.role !== role) {
     const err = new Error('الحساب ده مش من النوع اللي اخترته');
     err.status = 403;
     throw err;
@@ -80,20 +171,26 @@ function login({ identifier, phone, email, password, role } = {}) {
 // إنشاء حساب جديد: عميل عادي فقط من التطبيق.
 // حسابات صاحب المحل والإدارة بتتعمل من الإدارة بعد الاتفاق مع المحل.
 function register({ name, phone, email, password } = {}) {
-  if (!String(name || '').trim()) throw new Error('اكتب الاسم');
-  if (normalizePhone(phone).length < 10) throw new Error('اكتب رقم موبايل صحيح');
-  if (!password || String(password).length < 6) throw new Error('كلمة السر 6 حروف أو أرقام على الأقل');
-  if (findByIdentifier(phone) || (email && findByIdentifier(email))) {
-    throw new Error('في حساب مسجل بالبيانات دي، سجّل دخول');
+  const cleanName = String(name || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().replace(/\s+/g, ' ');
+  if (cleanName.length < 2 || cleanName.length > 80) {
+    throw validationError('اكتب الاسم من حرفين إلى 80 حرف');
+  }
+  if (!isEgyptianMobile(phone)) throw validationError('اكتب رقم موبايل مصري صحيح');
+  const cleanEmail = email ? normalizeEmail(email) : null;
+  if (cleanEmail && !isEmail(cleanEmail)) throw validationError('اكتب إيميل صحيح');
+  validatePassword(password, { registration: true });
+  if (findByIdentifier(phone) || (cleanEmail && findByIdentifier(cleanEmail))) {
+    const err = new Error('في حساب مسجل بالبيانات دي، سجّل دخول');
+    err.status = 409;
+    throw err;
   }
   const user = seedUser({
-    id: nextUserId++, name: String(name).trim(), phone: normalizePhone(phone),
-    email: email ? String(email).trim().toLowerCase() : null,
+    id: nextUserId++, name: cleanName, phone: normalizePhone(phone),
+    email: cleanEmail,
     password, role: 'user',
   });
   return { token: signToken(user), user: publicUser(user) };
 }
-
 
 // دخول جوجل من غير Firebase: التطبيق يبعت Google ID token، وExpress
 // يتحقق منه بـ google-auth-library مقابل GOOGLE_CLIENT_ID (Web client ID
@@ -107,7 +204,7 @@ async function verifyGoogleIdToken(idToken, verifyFn) {
     err.status = 501;
     throw err;
   }
-  if (!idToken || typeof idToken !== 'string') {
+  if (!idToken || typeof idToken !== 'string' || idToken.length > 8192) {
     const err = new Error('ابعت Google ID token');
     err.status = 400;
     throw err;
@@ -170,7 +267,7 @@ async function facebookLogin({ accessToken } = {}, fetchFn) {
     err.status = 501;
     throw err;
   }
-  if (!accessToken || typeof accessToken !== 'string') {
+  if (!accessToken || typeof accessToken !== 'string' || accessToken.length > 8192) {
     const err = new Error('ابعت Facebook access token');
     err.status = 400;
     throw err;
@@ -241,6 +338,6 @@ function requireRole(...roles) {
 
 const listUsers = () => users.map(publicUser);
 module.exports = {
-  ROLES, users, publicUser, listUsers, login, register, googleLogin, verifyGoogleIdToken, facebookLogin, verifyToken, attachUser, requireRole,
+  ROLES, users, publicUser, listUsers, normalizePhone, isEgyptianMobile, tokenLifetimeSeconds, login, register, googleLogin, verifyGoogleIdToken, facebookLogin, verifyToken, attachUser, requireRole,
   setNextUserId(n) { nextUserId = Math.max(nextUserId, n); },
 };

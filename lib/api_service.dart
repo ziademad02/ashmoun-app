@@ -150,8 +150,7 @@ class Api {
 
 
   // دخول بحساب ودور: user / owner / admin.
-  // بيجرب الباك إند الأول، ولو مش متاح أو لسه النسخة القديمة من غير
-  // /auth (404) بيتحقق من حسابات التجربة محليًا عشان التجربة تكمل.
+  // لا يوجد دخول محلي احتياطي؛ لازم الباك إند يتحقق ويرجع توكن.
   static Future<AppUser> login({
     required String phone,
     required String password,
@@ -162,36 +161,18 @@ class Api {
           {'phone': phone.trim(), 'password': password, 'role': role});
       final user = AppUser.fromJson(
           (data['user'] as Map).cast<String, dynamic>(),
-          token: data['token'] as String?);
+          token: data['token']?.toString());
       await _setSession(user);
       return user;
     } catch (e) {
-      final s = e.toString();
-      final backendOldOrDown =
-          _isConnectionError(e) || s.contains('خطأ 404') || s.contains('Cannot POST');
-      if (!backendOldOrDown) rethrow;
-      demoMode.value = true;
-      final clean = phone.replaceAll(RegExp(r'[^0-9]'), '');
-      for (final account in demoAccounts) {
-        if (account.phone == clean &&
-            account.password == password &&
-            account.role == role) {
-          final user = AppUser(
-            id: demoAccounts.indexOf(account) + 1,
-            name: account.name,
-            phone: account.phone,
-            role: account.role,
-            shopId: account.shopId,
-          );
-          currentUser.value = user;
-          return user;
-        }
+      if (_isConnectionError(e)) {
+        throw Exception('مش قادرين نوصل للسيرفر، اتأكد من النت وجرّب تاني');
       }
-      throw Exception('رقم الموبايل أو كلمة السر غلط، أو نوع الحساب مش مطابق');
+      rethrow;
     }
   }
 
-  // إنشاء حساب عميل عادي جديد.
+  // إنشاء حساب عميل عادي جديد من الباك إند فقط.
   static Future<AppUser> register({
     required String name,
     required String phone,
@@ -202,21 +183,14 @@ class Api {
           {'name': name.trim(), 'phone': phone.trim(), 'password': password});
       final user = AppUser.fromJson(
           (data['user'] as Map).cast<String, dynamic>(),
-          token: data['token'] as String?);
+          token: data['token']?.toString());
       await _setSession(user);
       return user;
     } catch (e) {
-      final s = e.toString();
-      if (!_isConnectionError(e) &&
-          !s.contains('خطأ 404') &&
-          !s.contains('Cannot POST')) {
-        rethrow;
+      if (_isConnectionError(e)) {
+        throw Exception('مش قادرين نوصل للسيرفر، اتأكد من النت وجرّب تاني');
       }
-      demoMode.value = true;
-      final user = AppUser(
-          id: 100, name: name.trim(), phone: phone.trim(), role: 'user');
-      currentUser.value = user;
-      return user;
+      rethrow;
     }
   }
 

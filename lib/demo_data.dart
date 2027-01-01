@@ -135,24 +135,21 @@ final demoReviews = <int, List<Map<String, dynamic>>>{
 };
 
 
-// حسابات التجربة المعروضة في شاشة الدخول (نفس حسابات الباك إند).
-// كلمة السر لكل الحسابات: 123456
+// بيانات وصفية احتياطية للعرض فقط. لا تحتوي كلمات سر، ولا تُستخدم
+// لتجاوز تسجيل الدخول؛ الحسابات الحقيقية موجودة في الباك إند فقط.
 class DemoAccount {
   final String role;
   final String title;
   final String name;
   final String phone;
-  final String password;
   final int? shopId;
-  const DemoAccount(this.role, this.title, this.name, this.phone, this.password,
+  const DemoAccount(this.role, this.title, this.name, this.phone,
       {this.shopId});
 }
 
 const demoAccounts = <DemoAccount>[
-  DemoAccount('user', 'عميل عادي', 'مستخدم أشمون', '01011111111', '123456'),
+  DemoAccount('user', 'عميل عادي', 'مستخدم أشمون', '01011111111'),
   DemoAccount('owner', 'صاحب محل', 'صاحب سوبر ماركت النور', '01022222222',
-      '123456',
       shopId: 1),
-  DemoAccount('admin', 'إدارة المنصة', 'إدارة أشمون في جيبك', '01033333333',
-      '123456'),
+  DemoAccount('admin', 'إدارة المنصة', 'إدارة أشمون في جيبك', '01033333333'),
 ];

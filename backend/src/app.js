@@ -4,19 +4,60 @@ const store = require('./store');
 const auth = require('./auth');
 const db = require('./db');
 const { searchAll } = require('./search');
+const { createRateLimiter } = require('./rateLimit');
 const app = express();
-app.use(cors());
-app.use('/api/orders', (req,res,next)=>{ res.set('Cache-Control','no-store, no-cache, must-revalidate'); next(); }); app.use(express.json({limit:'2mb'})); app.use(db.middleware); app.use(auth.attachUser);
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+const allowedOrigins = String(process.env.CORS_ORIGINS || '')
+  .split(',').map((v) => v.trim()).filter(Boolean);
+app.use(cors({
+  origin(origin, callback) {
+    // تطبيقات الموبايل لا ترسل Origin؛ المتصفحات في الإنتاج تحتاج allowlist.
+    if (!origin || allowedOrigins.includes(origin) ||
+        process.env.NODE_ENV !== 'production') return callback(null, true);
+    return callback(null, false);
+  },
+}));
+app.use((req, res, next) => {
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('X-Frame-Options', 'DENY');
+  res.set('Referrer-Policy', 'no-referrer');
+  res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  if (req.path.startsWith('/api/auth/')) {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+  }
+  next();
+});
+app.use('/api/orders', (req,res,next)=>{ res.set('Cache-Control','no-store, no-cache, must-revalidate'); next(); });
+app.use(express.json({ limit: '2mb' }));
+app.use((err, req, res, next) => {
+  if (err?.type === 'entity.parse.failed' || err instanceof SyntaxError) {
+    return res.status(400).json({ error: 'بيانات غير صحيحة' });
+  }
+  if (err?.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'حجم البيانات كبير' });
+  }
+  return next(err);
+});
+app.use(db.middleware);
+app.use(auth.attachUser);
+const loginLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
+const registerLimiter = createRateLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  message: 'محاولات إنشاء حساب كتير، استنى شوية وجرّب تاني',
+});
+const socialAuthLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 20 });
 const percent = () => Number(process.env.COMMISSION_PERCENT || 10);
 const wrap = fn => (req,res) => { try { res.json(fn(req)); } catch(e){ res.status(e.status||400).json({error:e.message}); } };
 app.get('/api/health', (req,res)=>res.json({ok:true,app:'أشمون في جيبك',database:db.enabled?'mysql':'memory'}));
-// حسابات بأدوار: user / owner / admin (حسابات تجربة في auth.js).
-app.post('/api/auth/login', wrap(req=>auth.login(req.body||{})));
-app.post('/api/auth/register', wrap(req=>auth.register(req.body||{})));
+// حسابات بأدوار: user / owner / admin (حسابات الاختبار في auth.js فقط).
+app.post('/api/auth/login', loginLimiter, wrap(req=>auth.login(req.body||{})));
+app.post('/api/auth/register', registerLimiter, wrap(req=>auth.register(req.body||{})));
 // دخول جوجل: Flutter يبعت idToken وExpress يتحقق ويرجع JWT بتاعنا.
-app.post('/api/auth/google', async (req,res)=>{ try { res.json(await auth.googleLogin(req.body||{})); } catch(e){ res.status(e.status||400).json({error:e.message}); } });
+app.post('/api/auth/google', socialAuthLimiter, async (req,res)=>{ try { res.json(await auth.googleLogin(req.body||{})); } catch(e){ res.status(e.status||400).json({error:e.message}); } });
 // دخول فيسبوك: Flutter يبعت accessToken وExpress يتحقق عند Graph API.
-app.post('/api/auth/facebook', async (req,res)=>{ try { res.json(await auth.facebookLogin(req.body||{})); } catch(e){ res.status(e.status||400).json({error:e.message}); } });
+app.post('/api/auth/facebook', socialAuthLimiter, async (req,res)=>{ try { res.json(await auth.facebookLogin(req.body||{})); } catch(e){ res.status(e.status||400).json({error:e.message}); } });
 app.get('/api/auth/me', auth.requireRole('user','owner','admin'), wrap(req=>({user:auth.publicUser(req.user)})));
 app.get('/api/categories', wrap(()=>store.categories));
 app.get('/api/shops', wrap(req=>store.listShops(req.query)));
@@ -65,4 +106,10 @@ app.post('/api/upload', async (req,res)=>{
     const r=await cloudinary.uploader.upload(req.body.image,{folder:'ashmoun',transformation:[{width:800,crop:'limit',quality:'auto',fetch_format:'auto'}]});
     res.json({url:r.secure_url});
   }catch(e){ res.status(500).json({error:'رفع الصورة فشل'}); }});
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  return res.status(err.status || 500).json({
+    error: err.status ? err.message : 'حدث خطأ في السيرفر',
+  });
+});
 module.exports = app;

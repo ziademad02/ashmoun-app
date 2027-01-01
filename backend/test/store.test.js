@@ -215,9 +215,9 @@ test('auth roles: seed user/owner/admin login, wrong password and role rejected'
   assert.equal(auth.verifyToken(admin.token).role, 'admin');
   assert.throws(() => auth.login({ phone: '01011111111', password: 'wrong' }), /غلط/);
   assert.throws(() => auth.login({ phone: '01011111111', password: '123456', role: 'admin' }), /مش من النوع/);
-  const fresh = auth.register({ name: 'عميل جديد', phone: '01099999999', password: '123456' });
+  const fresh = auth.register({ name: 'عميل جديد', phone: '01099999999', password: 'Ashmoun123' });
   assert.equal(fresh.user.role, 'user');
-  assert.throws(() => auth.register({ name: 'تكرار', phone: '01099999999', password: '123456' }), /مسجل/);
+  assert.throws(() => auth.register({ name: 'تكرار', phone: '01099999999', password: 'Ashmoun123' }), /مسجل/);
 });
 
 test('images: every category/shop/product has a real image URL', () => {

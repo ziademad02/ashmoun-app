@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../api_service.dart';
-import '../demo_data.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -10,7 +9,7 @@ import 'app_shell.dart';
 import 'developers_screen.dart';
 
 // تسجيل الدخول باختيار نوع الحساب: عميل عادي / صاحب محل / إدارة المنصة.
-// حسابات التجربة ظاهرة تحت، دوس على أي حساب يدخلك على طول للتجربة.
+// حسابات الاختبار موجودة في الباك إند فقط، ولا تظهر بياناتها في التطبيق.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
   @override
@@ -18,7 +17,8 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  bool busy = false;
+  String? busyAction;
+  bool get busy => busyAction != null;
   bool obscure = true;
   bool registerMode = false;
   String role = 'user';
@@ -39,43 +39,51 @@ class _LoginScreenState extends State<LoginScreen> {
       context, MaterialPageRoute(builder: (_) => AppShell(user: user)));
 
   Future<void> _submit() async {
-    if (phone.text.trim().isEmpty || password.text.isEmpty) {
-      setState(() => error = 'اكتب رقم الموبايل وكلمة السر');
+    if (busy) return;
+    final latinPhone = phone.text.replaceAllMapped(
+        RegExp(r'[٠-٩]'), (m) => '${'٠١٢٣٤٥٦٧٨٩'.indexOf(m.group(0)!)}');
+    final cleanPhone = latinPhone.replaceAll(RegExp(r'[^0-9]'), '');
+    final normalizedPhone = cleanPhone.startsWith('20') && cleanPhone.length == 12
+        ? '0${cleanPhone.substring(2)}'
+        : cleanPhone;
+    if (!RegExp(r'^01[0125][0-9]{8}$').hasMatch(normalizedPhone)) {
+      setState(() => error = 'اكتب رقم موبايل مصري صحيح من 11 رقم');
       return;
     }
-    if (registerMode && name.text.trim().isEmpty) {
+    if (password.text.isEmpty || password.text.length > 128) {
+      setState(() => error = 'اكتب كلمة السر');
+      return;
+    }
+    if (registerMode && name.text.trim().length < 2) {
       setState(() => error = 'اكتب اسمك عشان نعمل الحساب');
       return;
     }
+    if (registerMode &&
+        (password.text.length < 8 ||
+            !RegExp(r'[A-Za-z\u0600-\u06FF]').hasMatch(password.text) ||
+            !RegExp(r'[0-9]').hasMatch(password.text))) {
+      setState(() => error = 'كلمة السر 8 حروف على الأقل وفيها حرف ورقم');
+      return;
+    }
     setState(() {
-      busy = true;
+      busyAction = 'form';
       error = null;
     });
     try {
       final user = registerMode
           ? await Api.register(
-              name: name.text, phone: phone.text, password: password.text)
+              name: name.text.trim(), phone: normalizedPhone, password: password.text)
           : await Api.login(
-              phone: phone.text, password: password.text, role: role);
+              phone: normalizedPhone, password: password.text, role: role);
       if (mounted) _enter(user);
     } catch (e) {
       if (mounted) {
         setState(() {
-          busy = false;
+          busyAction = null;
           error = e.toString().replaceFirst('Exception: ', '');
         });
       }
     }
-  }
-
-  Future<void> _demoLogin(DemoAccount account) async {
-    setState(() {
-      role = account.role;
-      registerMode = false;
-      phone.text = account.phone;
-      password.text = account.password;
-    });
-    await _submit();
   }
 
   // دخول جوجل: google_sign_in يجيب idToken، وExpress يتحقق منه
@@ -84,7 +92,7 @@ class _LoginScreenState extends State<LoginScreen> {
   // flutter run --dart-define=GOOGLE_SERVER_CLIENT_ID=xxxx.apps.googleusercontent.com
   Future<void> google() async {
     setState(() {
-      busy = true;
+      busyAction = 'google';
       error = null;
     });
     try {
@@ -95,7 +103,7 @@ class _LoginScreenState extends State<LoginScreen> {
         serverClientId: serverClientId.isEmpty ? null : serverClientId,
       ).signIn();
       if (account == null) {
-        if (mounted) setState(() => busy = false);
+        if (mounted) setState(() => busyAction = null);
         return;
       }
       final auth = await account.authentication;
@@ -109,7 +117,7 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          busy = false;
+          busyAction = null;
           error = e.toString().replaceFirst('Exception: ', '');
         });
       }
@@ -120,14 +128,14 @@ class _LoginScreenState extends State<LoginScreen> {
   // يتحقق منه عند Graph API ويرجع JWT بتاعنا.
   Future<void> facebook() async {
     setState(() {
-      busy = true;
+      busyAction = 'facebook';
       error = null;
     });
     try {
       final result = await FacebookAuth.instance
           .login(permissions: const ['public_profile', 'email']);
       if (result.status == LoginStatus.cancelled) {
-        if (mounted) setState(() => busy = false);
+        if (mounted) setState(() => busyAction = null);
         return;
       }
       final token = result.accessToken?.tokenString;
@@ -142,7 +150,7 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          busy = false;
+          busyAction = null;
           error = e.toString().replaceFirst('Exception: ', '');
         });
       }
@@ -221,7 +229,9 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: 16),
             OutlinedButton.icon(
               onPressed: busy ? null : google,
-              icon: const GoogleMark(size: 23),
+              icon: busyAction == 'google'
+                  ? const InlineLoader(color: kGreen, size: 20)
+                  : const GoogleMark(size: 23),
               label: const Text('المتابعة باستخدام Google (عميل)',
                   maxLines: 1, overflow: TextOverflow.ellipsis),
               style: OutlinedButton.styleFrom(
@@ -233,7 +243,9 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: 12),
             FilledButton.icon(
               onPressed: busy ? null : facebook,
-              icon: const Icon(Icons.facebook_rounded, size: 24),
+              icon: busyAction == 'facebook'
+                  ? const InlineLoader(size: 20)
+                  : const Icon(Icons.facebook_rounded, size: 24),
               label: const Text('المتابعة باستخدام Facebook (عميل)',
                   maxLines: 1, overflow: TextOverflow.ellipsis),
               style: FilledButton.styleFrom(
@@ -318,7 +330,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     : () => ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
                               content: Text(
-                                  'كلمنا واتساب وهنرجعلك حسابك، أو جرّب حسابات التجربة تحت')),
+                                  'كلمنا واتساب وهنساعدك ترجع حسابك بأمان')),
                         ),
                 child: const Text('نسيت كلمة السر؟',
                     style: TextStyle(
@@ -326,16 +338,11 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ),
             const SizedBox(height: 6),
-            FilledButton(
+            CircularLoaderButton(
+              busy: busyAction == 'form',
               onPressed: busy ? null : _submit,
-              child: Text(
-                  busy
-                      ? 'جاري الدخول...'
-                      : registerMode
-                          ? 'إنشاء حساب عميل'
-                          : 'تسجيل الدخول',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis),
+              label: registerMode ? 'إنشاء حساب عميل' : 'تسجيل الدخول',
+              busyLabel: registerMode ? 'جاري إنشاء الحساب' : 'جاري تسجيل الدخول',
             ),
             if (error != null)
               Padding(
@@ -363,22 +370,13 @@ class _LoginScreenState extends State<LoginScreen> {
                   style: const TextStyle(
                       fontWeight: FontWeight.w700, color: kGreenDark)),
             ),
-            const SizedBox(height: 18),
-            const SectionTitle(
-              title: 'حسابات للتجربة',
-              subtitle: 'دوس على أي حساب وهيدخلك على طول. كلمة السر للكل: 123456',
-            ),
-            for (final account in demoAccounts) ...[
-              _demoCard(account),
-              const SizedBox(height: 11),
-            ],
-            const SizedBox(height: 10),
+            const SizedBox(height: 14),
             const Text(
               'بمتابعتك أنت توافق على الشروط والأحكام والخصوصية',
               textAlign: TextAlign.center,
               style: TextStyle(color: kMuted, fontSize: 12.5),
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 16),
             _developersSection(),
           ],
         ),
@@ -390,7 +388,7 @@ class _LoginScreenState extends State<LoginScreen> {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(22),
         border: Border.all(color: kLine),
         boxShadow: kShadow,
       ),
@@ -401,7 +399,7 @@ class _LoginScreenState extends State<LoginScreen> {
           MaterialPageRoute(builder: (_) => const DevelopersScreen()),
         ),
         child: Padding(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 15),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -428,14 +426,14 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
               const _DeveloperName(name: 'زياد عماد', initial: 'ز'),
               const Padding(
-                padding: EdgeInsets.symmetric(vertical: 11),
+                padding: EdgeInsets.symmetric(vertical: 8),
                 child: Divider(height: 1),
               ),
               const _DeveloperName(name: 'محمد أشرف', initial: 'م'),
-              const SizedBox(height: 13),
+              const SizedBox(height: 10),
               const Text(
                 'دوس هنا عشان تعرف فريق تطوير التطبيق',
                 textAlign: TextAlign.center,
@@ -509,60 +507,6 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Widget _demoCard(DemoAccount account) {
-    final icon = switch (account.role) {
-      'admin' => Icons.admin_panel_settings_outlined,
-      'owner' => Icons.storefront_outlined,
-      _ => Icons.person_outline_rounded,
-    };
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kLine),
-        boxShadow: kShadow,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: busy ? null : () => _demoLogin(account),
-        child: Padding(
-          padding: const EdgeInsets.all(15),
-          child: Row(
-            children: [
-              Container(
-                width: 50,
-                height: 50,
-                decoration: BoxDecoration(
-                    color: kGreenSoft, borderRadius: BorderRadius.circular(15)),
-                child: Icon(icon, color: kGreenDark, size: 26),
-              ),
-              const SizedBox(width: 13),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(account.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            fontWeight: FontWeight.w800, fontSize: 15.5)),
-                    const SizedBox(height: 3),
-                    Text('${account.phone}  •  كلمة السر ${account.password}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style:
-                            const TextStyle(color: kMuted, fontSize: 13)),
-                  ],
-                ),
-              ),
-              const Icon(Icons.arrow_back_ios_new_rounded,
-                  size: 17, color: kMuted),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _DeveloperName extends StatelessWidget {
@@ -576,7 +520,7 @@ class _DeveloperName extends StatelessWidget {
     return Row(
       children: [
         CircleAvatar(
-          radius: 21,
+          radius: 20,
           backgroundColor: kGreenSoft,
           child: Text(
             initial,
@@ -588,17 +532,30 @@ class _DeveloperName extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 11),
         Expanded(
-          child: Text(
-            name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 16.5,
-              fontWeight: FontWeight.w900,
-              color: kInk,
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                  color: kInk,
+                  height: 1.25,
+                ),
+              ),
+              const Text(
+                'مطوّر تطبيق أشمون في جيبك',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: kMuted, height: 1.35),
+              ),
+            ],
           ),
         ),
       ],
