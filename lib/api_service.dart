@@ -26,13 +26,30 @@ class Api {
       ValueNotifier<AppUser?>(null);
   static final ValueNotifier<int> unreadNotifications = ValueNotifier<int>(0);
 
-  static Map<String, String> get _headers => {
+  // رقم جيل الجلسة: أي طلب شبكة بدأ بحساب وخلص بعد تبديل الحساب
+  // نتيجته بتترمي، عشان بيانات الحساب القديم ما تظهرش للحساب الجديد.
+  static int _sessionGeneration = 0;
+  static int get sessionGeneration => _sessionGeneration;
+  static bool isCurrentSession(int generation, int? userId) =>
+      generation == _sessionGeneration && currentUser.value?.id == userId;
+
+  static bool canAccessOrder(Order order, [AppUser? user]) {
+    final u = user ?? currentUser.value;
+    if (u == null) return false;
+    if (u.isAdmin) return true;
+    if (u.isOwner) return u.shopId == order.shopId;
+    if (order.customerUserId != null) return order.customerUserId == u.id;
+    return u.phone.isNotEmpty && order.customerPhone == u.phone;
+  }
+
+  static Map<String, String> _headersFor({bool authenticated = true}) => {
         'Content-Type': 'application/json',
         'Cache-Control': 'no-cache',
         'Pragma': 'no-cache',
-        if ((currentUser.value?.token ?? '').isNotEmpty)
+        if (authenticated && (currentUser.value?.token ?? '').isNotEmpty)
           'Authorization': 'Bearer ${currentUser.value!.token}',
       };
+  static Map<String, String> get _headers => _headersFor();
 
   // طلبات/حجوزات اتعملت محليًا في الوضع الاحتياطي، عشان الفلو يكمل من غير سيرفر.
   // طلب جاهز لمحل صاحب الحساب عشان يشوفه حتى من غير باك إند.
@@ -40,7 +57,7 @@ class Api {
     Order.fromJson({
       'id': 1, 'shopId': 1, 'shopName': 'سوبر ماركت النور',
       'shopPhone': '01000000000', 'delivery': true,
-      'customerName': 'أحمد محمد', 'customerPhone': '01011111111',
+      'customerUserId': 1, 'customerName': 'أحمد محمد', 'customerPhone': '01011111111',
       'address': 'شارع الجمهورية، بجوار صيدلية الشفاء، أشمون',
       'locationName': 'شارع الجمهورية، أشمون، المنوفية',
       'customerLat': 30.3075, 'customerLng': 30.9905,
@@ -81,10 +98,11 @@ class Api {
   }
 
   static Future<dynamic> _post(String p, Map<String, dynamic> b,
-          {Duration timeout = kApiTimeout}) =>
+          {Duration timeout = kApiTimeout, bool authenticated = true}) =>
       _send(
         () => http.post(Uri.parse('$kApiBase$p'),
-            headers: _headers, body: jsonEncode(b)),
+            headers: _headersFor(authenticated: authenticated),
+            body: jsonEncode(b)),
         timeout: timeout,
       );
 
@@ -94,6 +112,12 @@ class Api {
     if ((user.token ?? '').isEmpty) {
       throw Exception('السيرفر مرجعش توكن دخول، جرّب تسجل دخول تاني');
     }
+    final previousId = currentUser.value?.id;
+    if (previousId != null && previousId != user.id) {
+      _demoOrders.removeWhere((o) => o.customerUserId == previousId);
+    }
+    _sessionGeneration++;
+    unreadNotifications.value = 0;
     currentUser.value = user;
     demoMode.value = false;
     final prefs = await SharedPreferences.getInstance();
@@ -112,9 +136,22 @@ class Api {
         await prefs.remove(_sessionKey);
         return null;
       }
+      _sessionGeneration++;
+      unreadNotifications.value = 0;
       currentUser.value = user;
       try {
-        await _get('/auth/me');
+        final data = await _get('/auth/me');
+        final serverUser = AppUser.fromJson(
+            ((data as Map)['user'] as Map).cast<String, dynamic>(),
+            token: user.token);
+        if (serverUser.id != user.id ||
+            serverUser.role != user.role ||
+            serverUser.shopId != user.shopId) {
+          await logout();
+          return null;
+        }
+        currentUser.value = serverUser;
+        await prefs.setString(_sessionKey, jsonEncode(serverUser.toJson()));
       } catch (e) {
         if (e.toString().contains('سجّل دخول') ||
             e.toString().contains('خطأ 401')) {
@@ -135,7 +172,7 @@ class Api {
     Object? last;
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
-        return await _post(path, body, timeout: kAuthTimeout);
+        return await _post(path, body, timeout: kAuthTimeout, authenticated: false);
       } catch (e) {
         last = e;
         if (!_isConnectionError(e)) rethrow;
@@ -207,6 +244,11 @@ class Api {
   }
 
   static Future<void> logout() async {
+    final previousId = currentUser.value?.id;
+    if (previousId != null) {
+      _demoOrders.removeWhere((o) => o.customerUserId == previousId);
+    }
+    _sessionGeneration++;
     currentUser.value = null;
     unreadNotifications.value = 0;
     final prefs = await SharedPreferences.getInstance();
@@ -325,8 +367,20 @@ class Api {
 
   // items: منتجات/خدمات مختارة بالضغط [{productId, quantity}]، وnote اختيارية.
   static Future<Order> createOrder(Map<String, dynamic> b) async {
+    final user = currentUser.value;
+    if (user == null || !user.isUser || (user.token ?? '').isEmpty) {
+      throw Exception('سجّل دخول كعميل الأول عشان تعمل طلب');
+    }
+    final generation = _sessionGeneration;
     try {
-      return Order.fromJson(await _post('/orders', b));
+      final order = Order.fromJson(await _post('/orders', b));
+      if (!isCurrentSession(generation, user.id)) {
+        throw Exception('الحساب اتغير أثناء إرسال الطلب، راجع طلباتك من الحساب الصح');
+      }
+      if (!canAccessOrder(order, user)) {
+        throw Exception('الطلب اتسجل لحساب تاني، سجّل دخول من جديد وجرّب');
+      }
+      return order;
     } catch (e) {
       // خطأ تحقق من السيرفر (رسالة عربية) يظهر للمستخدم،
       // أما انقطاع الاتصال فيكمل محليًا في الوضع الاحتياطي.
@@ -379,6 +433,7 @@ class Api {
       'shopName': shop.name,
       'shopPhone': shop.phone,
       'delivery': shop.delivery,
+      'customerUserId': currentUser.value?.id,
       'customerName': b['customerName'] ?? '',
       'customerPhone': b['customerPhone'] ?? '',
       'address': b['address'] ?? '',
@@ -399,6 +454,9 @@ class Api {
   }
 
   static Future<List<Order>> orders({String? status, int? shopId}) async {
+    final user = currentUser.value;
+    if (user == null || (user.token ?? '').isEmpty) return const [];
+    final generation = _sessionGeneration;
     try {
       final q = <String>[
         if (status != null) 'status=$status',
@@ -408,11 +466,15 @@ class Api {
               as List)
           .map((e) => Order.fromJson(e))
           .toList();
-      return list.where((o) => o.delivery).toList();
+      if (!isCurrentSession(generation, user.id)) return const [];
+      return list
+          .where((o) => o.delivery && canAccessOrder(o, user))
+          .toList();
     } catch (_) {
+      if (!isCurrentSession(generation, user.id)) return const [];
       demoMode.value = true;
       return _demoOrders
-          .where((o) => o.delivery)
+          .where((o) => o.delivery && canAccessOrder(o, user))
           .where((o) => status == null || o.status == status)
           .where((o) => shopId == null || o.shopId == shopId)
           .toList();
@@ -422,17 +484,24 @@ class Api {
   // طلب واحد مباشرة من الباك إند لشاشة المتابعة، مع كسر أي كاش.
   // لو الباك إند وقع نرجع للنسخة المحلية بنفس الرقم.
   static Future<Order?> order(int id) async {
+    final user = currentUser.value;
+    if (user == null || (user.token ?? '').isEmpty) return null;
+    final generation = _sessionGeneration;
     try {
       final bust = DateTime.now().millisecondsSinceEpoch;
       final data = await _get('/orders/$id?t=$bust');
-      return Order.fromJson((data as Map).cast<String, dynamic>());
+      if (!isCurrentSession(generation, user.id)) return null;
+      final order = Order.fromJson((data as Map).cast<String, dynamic>());
+      return canAccessOrder(order, user) ? order : null;
     } catch (_) {
+      if (!isCurrentSession(generation, user.id)) return null;
       try {
         final list = await orders();
         final found = list.where((o) => o.id == id);
         if (found.isNotEmpty) return found.first;
       } catch (_) {}
-      final local = _demoOrders.where((o) => o.id == id);
+      final local =
+          _demoOrders.where((o) => o.id == id && canAccessOrder(o, user));
       return local.isEmpty ? null : local.first;
     }
   }
@@ -474,6 +543,7 @@ class Api {
       'shopName': o.shopName,
       'shopPhone': o.shopPhone,
       'delivery': o.delivery,
+      'customerUserId': o.customerUserId,
       'customerName': o.customerName,
       'customerPhone': o.customerPhone,
       'address': o.address,
@@ -539,12 +609,18 @@ class Api {
 
   // إشعارات داخل التطبيق: طلب جديد لصاحب المحل وتغيّر حالة للعميل.
   static Future<List<AppNotification>> notifications() async {
-    if ((currentUser.value?.token ?? '').isEmpty) return const [];
+    final user = currentUser.value;
+    if (user == null || (user.token ?? '').isEmpty) return const [];
+    final generation = _sessionGeneration;
     final data = await _get('/notifications');
+    if (!isCurrentSession(generation, user.id)) return const [];
     final map = (data as Map).cast<String, dynamic>();
     unreadNotifications.value = (map['unread'] as num?)?.toInt() ?? 0;
     return ((map['items'] ?? []) as List)
         .map((e) => AppNotification.fromJson((e as Map).cast<String, dynamic>()))
+        // دفاع إضافي: إشعار مربوط بحساب تاني لا يظهر أبدًا هنا.
+        .where((n) => n.userId == null || n.userId == user.id ||
+            (user.isOwner && n.type == 'new_order' && n.shopId == user.shopId))
         .toList();
   }
 
@@ -557,12 +633,20 @@ class Api {
   }
 
   static Future<void> markNotificationRead(int id) async {
+    final user = currentUser.value;
+    if (user == null) return;
+    final generation = _sessionGeneration;
     await _patch('/notifications/$id/read', {});
+    if (!isCurrentSession(generation, user.id)) return;
     if (unreadNotifications.value > 0) unreadNotifications.value--;
   }
 
   static Future<void> markAllNotificationsRead() async {
+    final user = currentUser.value;
+    if (user == null) return;
+    final generation = _sessionGeneration;
     await _post('/notifications/read-all', {});
+    if (!isCurrentSession(generation, user.id)) return;
     unreadNotifications.value = 0;
   }
 

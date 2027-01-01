@@ -456,13 +456,18 @@ function notifyOrderStatus(order, customerUser = null) {
 }
 function notificationBelongsTo(notification, user) {
   if (!user) return false;
-  if (notification.userId && Number(notification.userId) === Number(user.id)) return true;
-  const userPhone = normalizePhoneDigits(user.phone);
-  if (userPhone && notification.phone && notification.phone === userPhone) return true;
-  // صاحب المحل يشوف إشعارات طلبات محله حتى لو الإشعار اتعمل قبل ربط حسابه.
+  // صاحب المحل الحالي يشوف إشعارات طلبات محله.
   if (user.role === 'owner' && notification.type === 'new_order' &&
       Number(notification.shopId) === Number(user.shopId)) return true;
-  return false;
+  // لو الإشعار مربوط بحساب، الحساب ده بس يشوفه. رقم الموبايل المكتوب
+  // في الطلب ممكن يكون رقم شخص تاني، فلا يفتح الإشعار لحساب مختلف.
+  if (notification.userId != null) {
+    return Number(notification.userId) === Number(user.id);
+  }
+  // إشعارات قديمة من غير userId: العميل صاحب الرقم بس، ولحالة طلبه بس.
+  if (user.role !== 'user' || notification.type !== 'order_status') return false;
+  const userPhone = normalizePhoneDigits(user.phone);
+  return !!userPhone && !!notification.phone && notification.phone === userPhone;
 }
 function listNotifications(user, { unreadOnly = false, limit = 100 } = {}) {
   return notifications

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import '../api_service.dart';
 import '../models.dart';
 import '../theme.dart';
@@ -57,7 +58,7 @@ class _State extends State<AppShell> {
       pages = [
         const AdminScreen(),
         const ShopsScreen(),
-        const OrdersScreen(),
+        OrdersScreen(key: ValueKey('orders-${user.role}-${user.id}')),
         AccountScreen(user: user),
       ];
       destinations = const [
@@ -86,7 +87,7 @@ class _State extends State<AppShell> {
       pages = [
         const HomeScreen(),
         const ShopsScreen(),
-        const OrdersScreen(),
+        OrdersScreen(key: ValueKey('orders-${user.role}-${user.id}')),
         AccountScreen(user: user),
       ];
       destinations = const [
@@ -149,8 +150,14 @@ class AccountScreen extends StatelessWidget {
         ),
       );
 
-  void _logout(BuildContext context) {
-    Api.logout();
+  Future<void> _logout(BuildContext context) async {
+    // نستنى مسح الجلسة قبل فتح الدخول، عشان حساب جديد ما يتكتبش
+    // وبعدين يتمسح بعملية خروج قديمة لسه شغالة.
+    await Api.logout();
+    try {
+      await GoogleSignIn().signOut();
+    } catch (_) {}
+    if (!context.mounted) return;
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (_) => const LoginScreen()),

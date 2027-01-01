@@ -35,7 +35,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _enter(AppUser user) => Navigator.pushReplacement(
-      context, MaterialPageRoute(builder: (_) => AppShell(user: user)));
+      context, MaterialPageRoute(builder: (_) => AppShell(key: ValueKey('shell-${user.role}-${user.id}-${user.shopId}'), user: user)));
 
   Future<void> _submit() async {
     if (busy) return;
@@ -97,10 +97,14 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       const serverClientId =
           String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID', defaultValue: '595380875883-qjo14mb7itkb4odhjfp6a1mgqpmn52u8.apps.googleusercontent.com');
-      final account = await GoogleSignIn(
+      final googleSignIn = GoogleSignIn(
         scopes: const ['email', 'profile'],
         serverClientId: serverClientId.isEmpty ? null : serverClientId,
-      ).signIn();
+      );
+      // اقفل اختيار جوجل القديم عشان الحساب الجديد ما يدخلش تلقائيًا
+      // بحساب الشخص اللي كان مسجل قبل كده على نفس الموبايل.
+      await googleSignIn.signOut();
+      final account = await googleSignIn.signIn();
       if (account == null) {
         if (mounted) setState(() => busyAction = null);
         return;

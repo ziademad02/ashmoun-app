@@ -135,6 +135,7 @@ class OrderItem {
 class Order {
   final int id;
   final int shopId;
+  final int? customerUserId;
   final String shopName;
   final String shopPhone;
   final bool delivery; // الطلبات للتوصيل فقط
@@ -154,10 +155,13 @@ class Order {
   final double shopLng;
   final double customerLat;
   final double customerLng;
+  final bool hasShopLocation;
+  final bool hasCustomerLocation;
   final String createdAt;
   Order.fromJson(Map<String, dynamic> j)
       : id = j['id'],
         shopId = j['shopId'],
+        customerUserId = (j['customerUserId'] as num?)?.toInt(),
         shopName = j['shopName'] ?? '',
         shopPhone = j['shopPhone'] ?? '',
         delivery = _bool(j['delivery']),
@@ -193,23 +197,44 @@ class Order {
                     _shopCoords[j['shopId']]?.$2 ??
                     ashmounCenter.$2) +
                 0.006),
+        hasShopLocation = _coord(j['shopLat']) != null && _coord(j['shopLng']) != null,
+        hasCustomerLocation =
+            _coord(j['customerLat']) != null && _coord(j['customerLng']) != null,
         createdAt = j['createdAt'] ?? '';
 
-  // العنوان اللي يظهر للعميل والمحل والإدارة: اسم مكان GPS الأول.
-  String get displayAddress => locationName.isNotEmpty
-      ? locationName
-      : address.isNotEmpty
-          ? address
-          : '${customerLat.toStringAsFixed(5)}, ${customerLng.toStringAsFixed(5)}';
+  // العنوان اللي يظهر للعميل والمحل والإدارة: العنوان المكتوب الدقيق
+  // واسم مكان GPS مع بعض، مش المحافظة لوحدها لو فيه تفاصيل تانية.
+  String get displayAddress {
+    final written = address.trim();
+    final gps = locationName.trim();
+    final coords =
+        '${customerLat.toStringAsFixed(5)}, ${customerLng.toStringAsFixed(5)}';
+    final genericGps = gps.isEmpty ||
+        gps == 'محافظة المنوفية' ||
+        gps == 'المنوفية' ||
+        gps == 'مصر';
+    if (written.isNotEmpty && gps.isNotEmpty && !genericGps &&
+        written != gps && !written.contains(gps) && !gps.contains(written)) {
+      return '$written، $gps';
+    }
+    if (written.isNotEmpty && !genericGps) return written;
+    if (written.isNotEmpty) return '$written، نقطة التوصيل: $coords';
+    if (!genericGps) return gps;
+    if (gps.isNotEmpty) return '$gps، نقطة التوصيل: $coords';
+    return coords;
+  }
 
   Order copyWith({String? status, double? total, String? rejectReason}) {
     return Order.fromJson({
-      'id': id, 'shopId': shopId, 'shopName': shopName,
+      'id': id, 'shopId': shopId, 'customerUserId': customerUserId,
+      'shopName': shopName,
       'shopPhone': shopPhone, 'delivery': delivery,
       'customerName': customerName, 'customerPhone': customerPhone,
       'address': address, 'locationName': locationName,
-      'shopLat': shopLat, 'shopLng': shopLng,
-      'customerLat': customerLat, 'customerLng': customerLng,
+      'shopLat': hasShopLocation ? shopLat : null,
+      'shopLng': hasShopLocation ? shopLng : null,
+      'customerLat': hasCustomerLocation ? customerLat : null,
+      'customerLng': hasCustomerLocation ? customerLng : null,
       'createdAt': createdAt,
       'items': items.map((i) => {
             'productId': i.productId, 'name': i.name, 'price': i.price,
@@ -273,6 +298,7 @@ class AppUser {
 
 class AppNotification {
   final int id;
+  final int? userId;
   final int? shopId;
   final int? orderId;
   final String type;
@@ -283,6 +309,7 @@ class AppNotification {
   final String createdAt;
   const AppNotification({
     required this.id,
+    this.userId,
     this.shopId,
     this.orderId,
     required this.type,
@@ -294,6 +321,7 @@ class AppNotification {
   });
   factory AppNotification.fromJson(Map<String, dynamic> j) => AppNotification(
         id: (j['id'] as num?)?.toInt() ?? 0,
+        userId: (j['userId'] as num?)?.toInt(),
         shopId: (j['shopId'] as num?)?.toInt(),
         orderId: (j['orderId'] as num?)?.toInt(),
         type: j['type']?.toString() ?? '',
@@ -306,6 +334,7 @@ class AppNotification {
   bool get isRead => readAt != null && readAt!.isNotEmpty;
   AppNotification copyWith({String? readAt}) => AppNotification(
         id: id,
+        userId: userId,
         shopId: shopId,
         orderId: orderId,
         type: type,

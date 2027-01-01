@@ -40,9 +40,24 @@ class _ShopScreenState extends State<ShopScreen> {
 
   bool get _delivery => widget.shop.delivery;
 
+  late final int? _accountId = Api.currentUser.value?.id;
+
+  void _onAccountChanged() {
+    if (!mounted || Api.currentUser.value?.id == _accountId) return;
+    setState(() {
+      quantities.clear();
+      _reviewComment.clear();
+      _reviewStars = 0;
+      _reviewError = null;
+      _reviewSuccess = null;
+    });
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
   @override
   void initState() {
     super.initState();
+    Api.currentUser.addListener(_onAccountChanged);
     _products = Api.products(widget.shop.id);
     _loadReviews();
     // جاي من البحث على منتج توصيل: ضيفه للطلب فورًا، العميل يكمل بس.
@@ -88,6 +103,7 @@ class _ShopScreenState extends State<ShopScreen> {
 
   @override
   void dispose() {
+    Api.currentUser.removeListener(_onAccountChanged);
     _reviewComment.dispose();
     super.dispose();
   }

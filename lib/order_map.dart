@@ -35,17 +35,30 @@ class _OrderMapState extends State<OrderMap> {
   LatLng get _shop => LatLng(order.shopLat, order.shopLng);
   LatLng get _customer => LatLng(order.customerLat, order.customerLng);
 
+  // ما نرسمش نقطة متخيلة: المحل/العميل يظهروا بس لو إحداثياتهم
+  // الحقيقية محفوظة مع الطلب، والدليفري بس لو بيشارك موقعه فعلًا.
   List<LatLng> get _route => <LatLng>[
-        _shop,
+        if (order.hasShopLocation) _shop,
         if (driverPoint != null) driverPoint!,
-        _customer,
+        if (order.hasCustomerLocation) _customer,
       ];
+  LatLng get _center => _route.isEmpty
+      ? const LatLng(30.3020, 30.9850)
+      : _route.first;
 
   // نظبط الكاميرا بعد ما الخريطة تاخد مقاسها الحقيقي، عشان نقطتين
   // المحل والعميل (وماركراتهم) يبانوا جوه الخريطة مش على الحواف.
   void _fit() {
     if (!_ready || !mounted) return;
     final points = _route;
+    if (points.isEmpty) {
+      _controller.move(_center, 13);
+      return;
+    }
+    if (points.length == 1) {
+      _controller.move(points.first, 15);
+      return;
+    }
     var bounds = LatLngBounds.fromPoints(points);
     // لو النقط قريبة أوي/نفس المكان، نوسع الحدود حبة.
     if ((bounds.north - bounds.south).abs() < 0.002 ||
@@ -94,7 +107,7 @@ class _OrderMapState extends State<OrderMap> {
             child: FlutterMap(
               mapController: _controller,
               options: MapOptions(
-                initialCenter: route.first,
+                initialCenter: _center,
                 initialZoom: 13,
                 onMapReady: () {
                   _ready = true;
@@ -108,24 +121,27 @@ class _OrderMapState extends State<OrderMap> {
                 TileLayer(
                   urlTemplate:
                       'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'com.ashmoun.app',
+                  userAgentPackageName: 'com.example.ashmoun_app',
                 ),
-                PolylineLayer(polylines: [
-                  Polyline(
-                    points: route,
-                    strokeWidth: 4.5,
-                    color: kGreen,
-                    borderStrokeWidth: 1.5,
-                    borderColor: Colors.white,
-                  ),
-                ]),
+                if (route.length > 1)
+                  PolylineLayer(polylines: [
+                    Polyline(
+                      points: route,
+                      strokeWidth: 4.5,
+                      color: kGreen,
+                      borderStrokeWidth: 1.5,
+                      borderColor: Colors.white,
+                    ),
+                  ]),
                 MarkerLayer(markers: [
-                  _marker(_shop, Icons.storefront_rounded, kGreenDeep,
-                      order.shopName.isEmpty ? 'المحل' : order.shopName),
-                  _marker(_customer, Icons.home_rounded, kGold,
-                      order.customerName.isEmpty
-                          ? 'العميل'
-                          : order.customerName),
+                  if (order.hasShopLocation)
+                    _marker(_shop, Icons.storefront_rounded, kGreenDeep,
+                        order.shopName.isEmpty ? 'المحل' : order.shopName),
+                  if (order.hasCustomerLocation)
+                    _marker(_customer, Icons.home_rounded, kGold,
+                        order.customerName.isEmpty
+                            ? 'العميل'
+                            : order.customerName),
                   if (driverPoint != null)
                     _marker(driverPoint!, Icons.delivery_dining_rounded,
                         kEmerald, 'الدليفري'),
@@ -140,10 +156,15 @@ class _OrderMapState extends State<OrderMap> {
                 spacing: 14,
                 runSpacing: 6,
                 children: [
-                  _legend(Icons.storefront_rounded, kGreenDeep,
-                      order.shopName.isEmpty ? 'المحل' : order.shopName),
-                  _legend(Icons.home_rounded, kGold,
-                      order.displayAddress.isEmpty ? 'عنوان العميل' : order.displayAddress),
+                  if (order.hasShopLocation)
+                    _legend(Icons.storefront_rounded, kGreenDeep,
+                        order.shopName.isEmpty ? 'المحل' : order.shopName),
+                  _legend(
+                      Icons.home_rounded,
+                      kGold,
+                      order.hasCustomerLocation
+                          ? order.displayAddress
+                          : 'عنوان التوصيل: ${order.displayAddress} (نقطة GPS مش محفوظة)'),
                   if (driverPoint != null)
                     _legend(Icons.delivery_dining_rounded, kEmerald,
                         'موقع الدليفري دلوقتي'),

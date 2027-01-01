@@ -18,9 +18,19 @@ class _State extends State<NotificationsScreen> {
   late Future<List<AppNotification>> _future;
   Timer? _timer;
 
+  late final int? _accountId = Api.currentUser.value?.id;
+
+  void _onAccountChanged() {
+    if (!mounted || Api.currentUser.value?.id == _accountId) return;
+    _timer?.cancel();
+    setState(() => _future = Future.value(const <AppNotification>[]));
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
   @override
   void initState() {
     super.initState();
+    Api.currentUser.addListener(_onAccountChanged);
     _future = Api.notifications();
     _timer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (mounted) setState(() => _future = Api.notifications());
@@ -29,6 +39,7 @@ class _State extends State<NotificationsScreen> {
 
   @override
   void dispose() {
+    Api.currentUser.removeListener(_onAccountChanged);
     _timer?.cancel();
     super.dispose();
   }
@@ -237,6 +248,7 @@ class _NotificationBellState extends State<NotificationBell> {
 
   @override
   void dispose() {
+    Api.currentUser.removeListener(_onAccountChanged);
     _timer?.cancel();
     super.dispose();
   }

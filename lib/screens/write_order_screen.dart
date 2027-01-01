@@ -46,9 +46,26 @@ class _State extends State<WriteOrderScreen> {
   double get _total => widget.selected
       .fold(0.0, (a, e) => a + e.product.price * e.quantity);
 
+  late final int? _accountId = Api.currentUser.value?.id;
+
+  void _onAccountChanged() {
+    if (!mounted || Api.currentUser.value?.id == _accountId) return;
+    setState(() {
+      name.clear();
+      phone.clear();
+      address.clear();
+      note.clear();
+      customerLat = null;
+      customerLng = null;
+      locationName = null;
+    });
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
   @override
   void initState() {
     super.initState();
+    Api.currentUser.addListener(_onAccountChanged);
     final user = Api.currentUser.value;
     if (user != null) {
       name.text = user.name;
@@ -60,6 +77,7 @@ class _State extends State<WriteOrderScreen> {
 
   @override
   void dispose() {
+    Api.currentUser.removeListener(_onAccountChanged);
     name.dispose();
     phone.dispose();
     address.dispose();
@@ -68,6 +86,10 @@ class _State extends State<WriteOrderScreen> {
   }
 
   Future<void> send() async {
+    if (Api.currentUser.value?.id != _accountId) {
+      _onAccountChanged();
+      return;
+    }
     if (name.text.trim().isEmpty || phone.text.trim().isEmpty) {
       _msg('اكتب اسمك ورقم موبايلك');
       return;

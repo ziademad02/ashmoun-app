@@ -42,7 +42,7 @@ class _SplashScreenState extends State<SplashScreen>
           pageBuilder: (_, __, ___) =>
               user == null
                   ? const OnboardingScreen()
-                  : AppShell(user: user),
+                  : AppShell(key: ValueKey('shell-${user.role}-${user.id}-${user.shopId}'), user: user),
           transitionsBuilder: (_, anim, __, child) => FadeTransition(
             opacity: anim,
             child: SlideTransition(

@@ -21,8 +21,18 @@ test('owner login token accepts order; no token gets 401', async () => {
     assert.equal(login.body.user.role, 'owner');
     assert.equal(login.body.user.shopId, 1);
 
-    const created = await json(await fetch(`${base}/orders`, {
+    const customer = await json(await fetch(`${base}/auth/login`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone: '01011111111', password: '123456', role: 'user' }),
+    }));
+    assert.equal(customer.status, 200);
+
+    const created = await json(await fetch(`${base}/orders`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${customer.body.token}`,
+      },
       body: JSON.stringify({
         shopId: 1, customerName: 'اختبار', customerPhone: '01011111111',
         address: 'أشمون', items: [{ productId: 1, quantity: 1 }],

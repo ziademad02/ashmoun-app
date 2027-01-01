@@ -154,9 +154,12 @@ class LocationService {
           .take(4)
           .toList();
       if (segments.length > 1) return segments.join('، ');
-      return display;
+      // اسم عام لوحده (محافظة/بلد) مش عنوان؛ نضيف نقطة GPS الدقيقة.
+      return '$display، نقطة التوصيل: ${coordsLabel(point)}';
     }
-    if (parts.isNotEmpty) return parts.join('، ');
+    if (parts.isNotEmpty) {
+      return '${parts.join('، ')}، نقطة التوصيل: ${coordsLabel(point)}';
+    }
     return coordsLabel(point);
   }
 

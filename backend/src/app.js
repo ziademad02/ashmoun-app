@@ -90,23 +90,42 @@ app.patch('/api/notifications/:id/read', auth.requireRole('user','owner','admin'
   wrap(req=>store.markNotificationRead(req.user, req.params.id)));
 app.post('/api/notifications/read-all', auth.requireRole('user','owner','admin'),
   wrap(req=>store.markAllNotificationsRead(req.user)));
-// صاحب المحل يشوف طلبات محله بس (حتى لو طلب shopId تاني)، والإدارة/العميل حسب الفلتر.
-app.get('/api/orders', wrap(req=>{
-  const shopId = req.user && req.user.role==='owner' ? req.user.shopId : req.query.shopId;
-  return store.listOrders({shopId, status:req.query.status});
-}));
-// طلب واحد مباشرة لشاشة متابعة العميل (polling كل 5 ثواني).
-app.get('/api/orders/:id', wrap(req=>{
+// عزل الحسابات: العميل يشوف طلباته بس، وصاحب المحل طلبات محله بس،
+// والإدارة تشوف الكل. الطلبات القديمة من غير customerUserId بتتربط
+// برقم موبايل صاحب الحساب، لكن أي طلب جديد بياخد id الحساب من التوكن.
+const canAccessOrder = (user, order) => {
+  if (!user || !order) return false;
+  if (user.role === 'admin') return true;
+  if (user.role === 'owner') return Number(user.shopId) === Number(order.shopId);
+  if (user.role !== 'user') return false;
+  if (order.customerUserId != null) {
+    return Number(order.customerUserId) === Number(user.id);
+  }
+  return !!user.phone && !!order.customerPhone &&
+    auth.normalizePhone(user.phone) === auth.normalizePhone(order.customerPhone);
+};
+const findAccessibleOrder = (req) => {
   const order = store.orders.find(o=>o.id===Number(req.params.id));
   if (!order) { const e=new Error('الطلب مش موجود'); e.status=404; throw e; }
-  if (req.user && req.user.role==='owner' && Number(req.user.shopId)!==Number(order.shopId)) {
-    const e=new Error('الطلب ده مش لمحلك'); e.status=403; throw e;
+  if (!canAccessOrder(req.user, order)) {
+    const e=new Error('الطلب ده مش تابع لحسابك'); e.status=403; throw e;
   }
   return order;
+};
+app.get('/api/orders', auth.requireRole('user','owner','admin'), wrap(req=>{
+  const shopId = req.user.role==='owner' ? req.user.shopId : req.query.shopId;
+  return store.listOrders({shopId, status:req.query.status})
+    .filter(order => canAccessOrder(req.user, order));
 }));
-app.post('/api/orders', wrap(req=>{
+// طلب واحد مباشرة لشاشة متابعة العميل (polling كل 8 ثواني).
+app.get('/api/orders/:id', auth.requireRole('user','owner','admin'),
+  wrap(req=>findAccessibleOrder(req)));
+app.post('/api/orders', auth.requireRole('user'), wrap(req=>{
   const body = { ...(req.body || {}) };
-  if (req.user && req.user.role === 'user') body.customerUserId = req.user.id;
+  // ما نثقش في customerUserId جاي من العميل؛ الحساب من التوكن بس.
+  body.customerUserId = req.user.id;
+  if (!String(body.customerName || '').trim()) body.customerName = req.user.name;
+  if (!String(body.customerPhone || '').trim()) body.customerPhone = req.user.phone || '';
   const order = store.createOrder(body, percent());
   const shop = store.shops.find(s=>s.id===order.shopId);
   const owner = auth.users.find(u=>u.role==='owner' && u.isActive !== false &&
@@ -126,8 +145,14 @@ app.patch('/api/orders/:id/status', auth.requireRole('owner','admin'), wrap(req=
   }
   return updated;
 }));
-app.post('/api/orders/:id/location', wrap(req=>store.setOrderLocation(req.params.id,req.body.lat,req.body.lng)));
-app.get('/api/orders/:id/location', wrap(req=>store.locations[req.params.id]||null));
+app.post('/api/orders/:id/location', auth.requireRole('owner','admin'), wrap(req=>{
+  findAccessibleOrder(req);
+  return store.setOrderLocation(req.params.id,req.body.lat,req.body.lng);
+}));
+app.get('/api/orders/:id/location', auth.requireRole('user','owner','admin'), wrap(req=>{
+  findAccessibleOrder(req);
+  return store.locations[req.params.id]||null;
+}));
 // إنشاء محلات حقيقية وأصحابها ومنتجاتها من لوحة الإدارة.
 app.post('/api/admin/shops', auth.requireRole('admin'), wrap(req=>{
   const body = req.body || {};
@@ -175,7 +200,7 @@ app.get('/api/admin/overview', auth.requireRole('admin'), wrap(()=>store.adminOv
 app.get('/api/admin/users', auth.requireRole('admin'), wrap(()=>auth.listUsers()));
 app.get('/api/admin/products', auth.requireRole('admin'), wrap(()=>store.adminOverview(auth.users, percent()).products));
 // رفع صورة مضغوطة على Cloudinary المجاني (يحتاج مفاتيحك في .env)
-app.post('/api/upload', async (req,res)=>{
+app.post('/api/upload', auth.requireRole('owner','admin'), async (req,res)=>{
   if(!process.env.CLOUDINARY_CLOUD_NAME) return res.status(501).json({error:'Cloudinary لسه مش متربط'});
   try{ const cloudinary=require('cloudinary').v2;
     cloudinary.config({cloud_name:process.env.CLOUDINARY_CLOUD_NAME,api_key:process.env.CLOUDINARY_API_KEY,api_secret:process.env.CLOUDINARY_API_SECRET});

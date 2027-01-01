@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../api_service.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -22,9 +23,23 @@ class _CartScreenState extends State<CartScreen> {
   final _note = TextEditingController();
   final _address = TextEditingController();
 
+  late final int? _accountId = Api.currentUser.value?.id;
+
+  void _onAccountChanged() {
+    if (!mounted || Api.currentUser.value?.id == _accountId) return;
+    setState(() {
+      _quantities.clear();
+      _products.clear();
+      _note.clear();
+      _address.clear();
+    });
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
   @override
   void initState() {
     super.initState();
+    Api.currentUser.addListener(_onAccountChanged);
     _quantities = {
       for (final e in widget.selected) e.product.id: e.quantity,
     };
@@ -33,6 +48,7 @@ class _CartScreenState extends State<CartScreen> {
 
   @override
   void dispose() {
+    Api.currentUser.removeListener(_onAccountChanged);
     _note.dispose();
     _address.dispose();
     super.dispose();
@@ -58,6 +74,10 @@ class _CartScreenState extends State<CartScreen> {
   }
 
   void _confirm() {
+    if (Api.currentUser.value?.id != _accountId) {
+      _onAccountChanged();
+      return;
+    }
     if (_items.isEmpty && _note.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('اختر منتجًا أو اكتب طلبك في الملحوظة')),

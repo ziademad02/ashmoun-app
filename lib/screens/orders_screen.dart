@@ -18,7 +18,19 @@ class _State extends State<OrdersScreen> {
   @override
   void initState() {
     super.initState();
+    Api.currentUser.addListener(_onAccountChanged);
     _orders = Api.orders();
+  }
+
+  void _onAccountChanged() {
+    if (!mounted) return;
+    setState(() => _orders = Api.orders());
+  }
+
+  @override
+  void dispose() {
+    Api.currentUser.removeListener(_onAccountChanged);
+    super.dispose();
   }
 
   @override

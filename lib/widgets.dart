@@ -1012,8 +1012,22 @@ class OrderItemsList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (order.items.isEmpty) {
-      return Text(order.text.isEmpty ? order.summary : order.text,
-          style: const TextStyle(height: 1.6));
+      // طلبات قديمة اتحفظت كنص بس: نفك النص لصفوف منتجات بدل سطر واحد.
+      final raw = (order.text.isEmpty ? order.summary : order.text).trim();
+      if (raw.isEmpty) return const SizedBox.shrink();
+      final parts = raw
+          .split(RegExp(r'[،,;؛\n]+'))
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+      return Column(
+        children: [
+          for (var i = 0; i < parts.length; i++) ...[
+            if (i > 0) const Divider(height: 18),
+            _textRow(parts[i]),
+          ],
+        ],
+      );
     }
     return Column(
       children: [
@@ -1024,6 +1038,38 @@ class OrderItemsList extends StatelessWidget {
       ],
     );
   }
+  Widget _textRow(String text) {
+    final match = RegExp(r'^(.*?)\s*[×xX]\s*(\d+)\s*$').firstMatch(text);
+    final name = (match?.group(1) ?? text).trim();
+    final quantity = match?.group(2) ?? '1';
+    final size = compact ? 44.0 : 54.0;
+    return Row(
+      children: [
+        ShopThumb(
+            icon: Icons.shopping_bag_outlined, size: size, radius: 13),
+        const SizedBox(width: 11),
+        Expanded(
+          child: Text(name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                  fontWeight: FontWeight.w800, fontSize: 15)),
+        ),
+        const SizedBox(width: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(
+              color: kGreenSoft, borderRadius: BorderRadius.circular(999)),
+          child: Text('×$quantity',
+              style: const TextStyle(
+                  color: kGreenDark,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 12.5)),
+        ),
+      ],
+    );
+  }
+
   Widget _row(OrderItem item) {
     final size = compact ? 44.0 : 54.0;
     return Row(
