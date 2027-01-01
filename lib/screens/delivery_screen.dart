@@ -439,7 +439,7 @@ class _State extends State<DeliveryScreen> {
         ],
       );
 
-  Widget _moneyRows(Order order) => Column(
+  Widget _moneyRows(Order order, {bool readOnly = false}) => Column(
         children: [
           _moneyRow('حق المحل', order.total == null ? 'لسه هيتحدد' : money(order.total!)),
           _moneyRow(readOnly ? 'أجر التوصيل' : 'أجرك', money(order.deliveryFee), strong: true),
@@ -476,7 +476,7 @@ class _State extends State<DeliveryScreen> {
             Text(order.note, style: const TextStyle(color: kMuted, height: 1.5)),
           ],
           const Divider(height: 24),
-          _moneyRows(order),
+          _moneyRows(order, readOnly: readOnly),
           const SizedBox(height: 8),
           Text(
               readOnly
@@ -534,7 +534,7 @@ class _State extends State<DeliveryScreen> {
             _row(Icons.location_on_outlined, order.displayAddress),
           ],
           const Divider(height: 24),
-          _moneyRows(order),
+          _moneyRows(order, readOnly: readOnly),
           const SizedBox(height: 12),
           OrderMap(order: order, height: 180),
           const SizedBox(height: 12),
