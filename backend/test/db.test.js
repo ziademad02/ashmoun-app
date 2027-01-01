@@ -136,3 +136,38 @@ test('fast accept: PATCH status refreshes orders/notifications and persists one 
   assert.deepEqual(writes[0].params, ['accepted', null, 155, 15.5, 1]);
   db._resetForTests();
 });
+
+test('fast auth: login persists nothing, register persists only the user', async () => {
+  const queries = [];
+  const fakePool = {
+    async query(sql, params) {
+      const q = String(sql);
+      queries.push({ sql: q, params });
+      if (/FROM categories/.test(q)) return [[{ id: 1, name: 'سوبر ماركت', icon: 'cart', image_url: null, delivery: 1 }]];
+      if (/FROM shops/.test(q)) return [[{ id: 1, category_id: 1, owner_id: 2, name: 'سوبر ماركت النور', description: '', phone: '01000000000', image_url: null, delivery: 1, is_open: 1, area: '', eta_minutes: 30, delivery_fee: 15, lat: 30.3042, lng: 30.9845 }]];
+      return [[]];
+    },
+  };
+  db._resetForTests();
+  await db.init({ pool: fakePool });
+  const runMiddleware = (method, url, body) => new Promise((resolve) => {
+    let sent = null;
+    const req = { method, url };
+    const res = { statusCode: 200, json(b) { sent = b; return this; } };
+    db.middleware(req, res, () => { res.json(body); setTimeout(() => resolve(sent), 30); });
+  });
+  queries.length = 0;
+  const loginSent = await runMiddleware('POST', '/api/auth/login', { token: 'x', user: { id: 1 } });
+  assert.deepEqual(loginSent, { token: 'x', user: { id: 1 } });
+  assert.equal(queries.filter((q) => /^(UPDATE|INSERT|DELETE)/i.test(q.sql.trim())).length, 0,
+    'login must not upsert all tables');
+  queries.length = 0;
+  const auth = require('../src/auth');
+  const reg = auth.register({ name: 'عميل سرعة', phone: '01098765432', password: 'Test1234' });
+  const regSent = await runMiddleware('POST', '/api/auth/register', reg);
+  assert.equal(regSent.user.id, reg.user.id);
+  const writes = queries.filter((q) => /^(UPDATE|INSERT|DELETE)/i.test(q.sql.trim()));
+  assert.equal(writes.length, 1, 'register writes one row only');
+  assert.match(writes[0].sql, /INSERT INTO users/);
+  db._resetForTests();
+});

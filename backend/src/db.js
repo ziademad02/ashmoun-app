@@ -271,6 +271,47 @@ async function persistOrder(orderId) {
   return run;
 }
 
+// حفظ مستخدم واحد بس (تسجيل/جوجل) بدل upsert لكل الجداول.
+// الحفظ الكامل كان بيخلي الدخول والتسجيل 12-18 ثانية على TiDB.
+async function persistUser(userId) {
+  if (!enabled || !pool) return false;
+  const u = auth.users.find((x) => x.id === Number(userId));
+  if (!u) return false;
+  const run = persistChain.then(async () => {
+    try {
+      await pool.query(
+        'INSERT INTO users (id,name,phone,email,password_hash,password_salt,role,shop_id,google_id,is_active,seed_key) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name),phone=VALUES(phone),email=VALUES(email),password_hash=VALUES(password_hash),password_salt=VALUES(password_salt),role=VALUES(role),shop_id=VALUES(shop_id),google_id=VALUES(google_id),is_active=VALUES(is_active),seed_key=VALUES(seed_key)',
+        [u.id, u.name, u.phone || null, u.email || null, u.passwordHash, u.salt, u.role, u.shopId || null, u.googleId || null, u.isActive === false ? 0 : 1, u.seedKey || null]);
+      return true;
+    } catch (e) {
+      console.error('MySQL persistUser failed:', e.message);
+      return false;
+    }
+  });
+  persistChain = run.catch(() => false);
+  return run;
+}
+
+// حفظ تقييم واحد بس بدل كل الجداول.
+async function persistReview(reviewId) {
+  if (!enabled || !pool) return false;
+  const r = store.reviews.find((x) => x.id === Number(reviewId));
+  if (!r) return false;
+  const run = persistChain.then(async () => {
+    try {
+      await pool.query(
+        'INSERT INTO reviews (id,shop_id,user_id,customer_name,stars,comment) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE shop_id=VALUES(shop_id),user_id=VALUES(user_id),customer_name=VALUES(customer_name),stars=VALUES(stars),comment=VALUES(comment)',
+        [r.id, r.shopId, r.userId || null, r.customerName, r.stars, r.comment || '']);
+      return true;
+    } catch (e) {
+      console.error('MySQL persistReview failed:', e.message);
+      return false;
+    }
+  });
+  persistChain = run.catch(() => false);
+  return run;
+}
+
 async function persistNotifications() {
   if (!enabled || !pool) return false;
   try {
@@ -406,7 +447,19 @@ function middleware(req, res, next) {
         const done = () => originalJson(body);
         if (res.statusCode < 400) {
           const createOrder = req.method === 'POST' && path === '/api/orders';
-          const save = statusMatch ? Promise.all([persistOrderStatus(statusMatch[1]), persistNotifications()]).then((r) => r.every(Boolean))
+          // الدخول لا يغيّر أي بيانات: من غير حفظ خالص (كان upsert لكل
+          // الجداول وبياخد 12-18 ثانية). التسجيل/جوجل: المستخدم بس.
+          // التقييم: التقييم بس. قراءة الإشعارات: الإشعارات بس.
+          const isLogin = req.method === 'POST' && path === '/api/auth/login';
+          const isRegisterOrGoogle = req.method === 'POST' &&
+            (path === '/api/auth/register' || path === '/api/auth/google');
+          const isReview = req.method === 'POST' && /^\/api\/shops\/\d+\/reviews$/.test(path);
+          const isNotificationRead = path.startsWith('/api/notifications');
+          const save = isLogin ? Promise.resolve(true)
+            : isRegisterOrGoogle ? persistUser(body && body.user && body.user.id)
+            : isReview ? persistReview(body && body.id)
+            : isNotificationRead ? persistNotifications()
+            : statusMatch ? Promise.all([persistOrderStatus(statusMatch[1]), persistNotifications()]).then((r) => r.every(Boolean))
             : locationMatch ? persistOrderLocation(locationMatch[1])
             : createOrder ? persistOrder(body && body.id)
             : persist();
@@ -433,7 +486,7 @@ function middleware(req, res, next) {
 }
 
 module.exports = {
-  init, persist, persistOrder, persistOrderStatus, persistOrderLocation, persistNotifications, refresh, refreshOrders, refreshNotifications, middleware, CREATE_TABLES,
+  init, persist, persistUser, persistReview, persistOrder, persistOrderStatus, persistOrderLocation, persistNotifications, refresh, refreshOrders, refreshNotifications, middleware, CREATE_TABLES,
   get enabled() { return enabled; },
   _resetForTests() { pool = null; initPromise = null; enabled = false; persistChain = Promise.resolve(); },
 };
