@@ -52,14 +52,14 @@ ThemeData appTheme([ServerUiTheme server = ServerUiTheme.normal]) => ThemeData(
         labelSmall: TextStyle(
             fontSize: 11.5, fontWeight: FontWeight.w700, color: kMuted),
       ),
-      appBarTheme: const AppBarTheme(
+      appBarTheme: AppBarTheme(
         backgroundColor: server.background,
         foregroundColor: kInk,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: true,
-        titleTextStyle:
-            TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: kInk),
+        titleTextStyle: const TextStyle(
+            fontSize: 18, fontWeight: FontWeight.w800, color: kInk),
       ),
       cardTheme: CardThemeData(
         color: kCard,
