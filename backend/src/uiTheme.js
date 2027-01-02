@@ -1,7 +1,7 @@
 // Server-driven UI: السيرفر يقرر الثيم والبانر والألوان والزينة،
 // والتطبيق يعرضها من غير تحديث APK. الافتراضي بسيط وعادي دائمًا؛
-// التلقائي (كريسماس/رمضان حسب التاريخ) اختيار صريح من الإدارة.
-const MODES = ['normal', 'auto', 'christmas', 'ramadan'];
+// التلقائي (كريسماس/رمضان/عيد حسب التاريخ) اختيار صريح من الإدارة.
+const MODES = ['normal', 'auto', 'christmas', 'ramadan', 'eid'];
 let mode = 'normal';
 
 const THEMES = {
@@ -9,19 +9,46 @@ const THEMES = {
     id: 'normal', name: 'العادي',
     colors: { primary: '#0B6B45', deep: '#06402B', accent: '#C79A3B', background: '#FBF6EA', surface: '#FFFFFF', soft: '#DFF0E4' },
     banner: { badge: 'أشمون في جيبك', title: 'محلات وخدمات أشمون في مكان واحد', subtitle: 'اطلب وتابع طلبك لحد باب البيت', action: 'اطلب دلوقتي' },
-    decorations: [],
+    decorations: [], pattern: 'none', animation: null,
   },
   christmas: {
     id: 'christmas', name: 'الكريسماس',
     colors: { primary: '#A61C1C', deep: '#14532D', accent: '#D4AF37', background: '#FFF8EE', surface: '#FFFFFF', soft: '#FDE8E8' },
     banner: { badge: 'موسم الأعياد', title: 'عيد ميلاد مجيد', subtitle: 'طلباتك وخدمات أشمون توصلك لحد البيت في الأعياد', action: 'اطلب دلوقتي' },
-    decorations: ['snow', 'tree', 'star', 'gift'],
+    decorations: ['snow', 'tree', 'star', 'gift', 'lights'],
+    pattern: 'snowfall',
+    animation: {
+      heroUrl: 'https://assets-v2.lottiefiles.com/a/f6ff8ae4-1166-11ee-96a3-2702a3b4416e/Us0VrJPkUT.json',
+      overlayUrl: null,
+      sourceUrl: 'https://lottiefiles.com/free-animation/christmas-tree-t7sATvM27r',
+      author: 'Tomislav', license: 'Lottie Simple License',
+    },
   },
   ramadan: {
     id: 'ramadan', name: 'رمضان',
     colors: { primary: '#0F766E', deep: '#172554', accent: '#D4A017', background: '#FFF9E9', surface: '#FFFFFF', soft: '#E0F2F1' },
     banner: { badge: 'رمضان كريم', title: 'رمضان كريم من أشمون في جيبك', subtitle: 'فطارك وسحورك وحاجتك توصلك لحد باب البيت', action: 'اطلب دلوقتي' },
-    decorations: ['crescent', 'lantern', 'star'],
+    decorations: ['crescent', 'lantern', 'star', 'hanging-lanterns'],
+    pattern: 'lanterns',
+    animation: {
+      heroUrl: 'https://assets-v2.lottiefiles.com/a/5af7aa28-9a0f-40a3-bbae-cd6b71267eca/pVWVKo1DGh.json',
+      overlayUrl: 'https://assets-v2.lottiefiles.com/a/e5ba4b71-7af1-44bc-8487-5aff49df4be0/kJc7y9uZhG.json',
+      sourceUrl: 'https://lottiefiles.com/free-animation/ramadan-lantern-swinging-with-candle-glow-pVWVKo1DGh',
+      author: 'Ashraf Ainia', license: 'Lottie Simple License',
+    },
+  },
+  eid: {
+    id: 'eid', name: 'العيد',
+    colors: { primary: '#047857', deep: '#123524', accent: '#E8B84B', background: '#FFF8E8', surface: '#FFFFFF', soft: '#DDF3E4' },
+    banner: { badge: 'عيد مبارك', title: 'عيد سعيد من أشمون في جيبك', subtitle: 'حلويات العيد وطلباتك وخدمات أشمون توصلك لحد البيت', action: 'اطلب دلوقتي' },
+    decorations: ['crescent', 'star', 'confetti', 'fireworks'],
+    pattern: 'confetti',
+    animation: {
+      heroUrl: 'https://assets-v2.lottiefiles.com/a/fd98aa48-1189-11ee-9775-b757c5dffc02/cWjbxunYrE.json',
+      overlayUrl: 'https://assets-v2.lottiefiles.com/a/cdf5db66-116c-11ee-95fa-b3513980c3e9/N5xQRcxE6a.json',
+      sourceUrl: 'https://lottiefiles.com/free-animation/eid-mubarak-MmMivrqoqi',
+      author: 'Abdul Latif / LottieFiles', license: 'Lottie Simple License',
+    },
   },
 };
 
@@ -68,6 +95,8 @@ function autoThemeFor(date = new Date()) {
   // موسم الكريسماس في مصر: من 20 ديسمبر لعيد الميلاد القبطي 7 يناير.
   if ((p.month === 12 && p.day >= 20) || (p.month === 1 && p.day <= 7)) return 'christmas';
   const h = hijriFromGregorian(p);
+  // العيد: الفطر 1-3 شوال، والأضحى 10-13 ذي الحجة.
+  if ((h.month === 10 && h.day <= 3) || (h.month === 12 && h.day >= 10 && h.day <= 13)) return 'eid';
   // رمضان كله + آخر أسبوع من شعبان (داخلين على رمضان).
   if (h.month === 9 || (h.month === 8 && h.day >= 24)) return 'ramadan';
   return 'normal';
@@ -90,7 +119,7 @@ function resolve(date = new Date()) {
 function setMode(value) {
   const next = String(value || '').trim().toLowerCase();
   if (!MODES.includes(next)) {
-    const e = new Error('اختار شكل التطبيق: عادي أو تلقائي أو كريسماس أو رمضان');
+    const e = new Error('اختار شكل التطبيق: عادي أو تلقائي أو كريسماس أو رمضان أو العيد');
     e.status = 400; throw e;
   }
   mode = next;

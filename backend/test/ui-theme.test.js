@@ -15,7 +15,7 @@ test('ui-theme: default is simple normal even in christmas season', () => {
   assert.equal(r.colors.primary, '#0B6B45');
 });
 
-test('ui-theme: auto dates christmas, ramadan, normal', () => {
+test('ui-theme: auto dates christmas, ramadan, eid, normal', () => {
   assert.equal(uiTheme.autoThemeFor(at('2026-12-19')), 'normal');
   assert.equal(uiTheme.autoThemeFor(at('2026-12-20')), 'christmas');
   assert.equal(uiTheme.autoThemeFor(at('2026-12-25')), 'christmas');
@@ -27,7 +27,10 @@ test('ui-theme: auto dates christmas, ramadan, normal', () => {
   assert.equal(uiTheme.autoThemeFor(at('2026-02-12')), 'ramadan');
   assert.equal(uiTheme.autoThemeFor(at('2026-02-18')), 'ramadan');
   assert.equal(uiTheme.autoThemeFor(at('2026-03-19')), 'ramadan');
-  assert.equal(uiTheme.autoThemeFor(at('2026-03-20')), 'normal');
+  assert.equal(uiTheme.autoThemeFor(at('2026-03-20')), 'eid'); // 1 شوال 1447 حسابيًا
+  assert.equal(uiTheme.autoThemeFor(at('2026-03-22')), 'eid');
+  assert.equal(uiTheme.autoThemeFor(at('2026-03-23')), 'normal');
+  assert.equal(uiTheme.autoThemeFor(at('2026-05-27')), 'eid'); // عيد الأضحى حسابيًا
   assert.equal(uiTheme.autoThemeFor(at('2027-06-01')), 'normal');
 });
 
@@ -37,9 +40,14 @@ test('ui-theme: admin modes and invalid mode', () => {
   assert.ok(uiTheme.resolve().decorations.includes('snow'));
   assert.equal(uiTheme.setMode('ramadan').banner.title.includes('رمضان'), true);
   assert.equal(uiTheme.setMode('auto').mode, 'auto');
-  assert.throws(() => uiTheme.setMode('eid'), /شكل التطبيق/);
+  const eid = uiTheme.setMode('eid');
+  assert.equal(eid.theme, 'eid');
+  assert.ok(eid.banner.title.includes('عيد'));
+  assert.ok(eid.animation.heroUrl.startsWith('https://assets-v2.lottiefiles.com/'));
+  assert.equal(eid.pattern, 'confetti');
+  assert.throws(() => uiTheme.setMode('bogus'), /شكل التطبيق/);
   uiTheme.restore('bogus');
-  assert.equal(uiTheme.mode, 'auto');
+  assert.equal(uiTheme.mode, 'eid');
   uiTheme._resetForTests();
 });
 
@@ -81,6 +89,7 @@ test('ui-theme api: public read, admin switch, customer forbidden', async () => 
     assert.equal(set.status, 200, JSON.stringify(set.body));
     assert.equal(set.body.theme, 'ramadan');
     assert.ok(set.body.decorations.includes('crescent'));
+    assert.ok(set.body.animation.heroUrl.includes('lottiefiles.com'));
 
     const after = await call(base, '/ui-theme');
     assert.equal(after.body.theme, 'ramadan');
@@ -97,7 +106,7 @@ test('ui-theme api: public read, admin switch, customer forbidden', async () => 
     assert.equal(forbidden.status, 403);
 
     const bad = await call(base, '/admin/ui-theme', {
-      method: 'PUT', token: admin.body.token, body: { mode: 'eid' },
+      method: 'PUT', token: admin.body.token, body: { mode: 'bogus' },
     });
     assert.equal(bad.status, 400);
 

@@ -657,7 +657,7 @@ class Api {
     }
   }
 
-  // الأدمن يبدل شكل التطبيق: normal | auto | christmas | ramadan.
+  // الأدمن يبدل شكل التطبيق: normal | auto | christmas | ramadan | eid.
   static Future<ServerUiTheme> adminSetUiTheme(String mode) async {
     final data = await _put('/admin/ui-theme', {'mode': mode},
         timeout: kAuthTimeout);

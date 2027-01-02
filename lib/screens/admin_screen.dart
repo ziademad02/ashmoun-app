@@ -116,7 +116,7 @@ class _State extends State<AdminScreen> {
 
 
   // تبديل ثيم التطبيق من السيرفر: عادي (الافتراضي البسيط) / تلقائي
-  // حسب التاريخ / كريسماس / رمضان. بيطبق على كل العملاء عند فتح
+  // حسب التاريخ / كريسماس / رمضان / عيد. بيطبق على كل العملاء عند فتح
   // التطبيق أو تحديث الرئيسية، من غير APK جديد.
   Widget _uiThemeCard() {
     return ValueListenableBuilder<ServerUiTheme>(
@@ -126,7 +126,8 @@ class _State extends State<AdminScreen> {
           ('normal', 'العادي', Icons.home_outlined),
           ('auto', 'تلقائي', Icons.calendar_month_outlined),
           ('christmas', 'الكريسماس', Icons.park_outlined),
-          ('ramadan', 'رمضان', Icons.nightlight_outlined),
+          ('ramadan', 'رمضان', Icons.lightbulb_outline_rounded),
+          ('eid', 'العيد', Icons.celebration_outlined),
         ];
         return Container(
           padding: const EdgeInsets.all(14),
@@ -159,9 +160,25 @@ class _State extends State<AdminScreen> {
               ]),
               const SizedBox(height: 4),
               const Text(
-                'التلقائي: كريسماس من 20 ديسمبر ل7 يناير، ورمضان في شهر رمضان وآخر أسبوع من شعبان.',
+                'التلقائي: كريسماس من 20 ديسمبر ل7 يناير، ورمضان في شهر رمضان وآخر أسبوع من شعبان، والعيد في الفطر والأضحى.',
                 style: TextStyle(color: kMuted, fontSize: 12.5, height: 1.5),
               ),
+              if (theme.isSeasonal) ...[
+                const SizedBox(height: 8),
+                Row(children: [
+                  SizedBox(
+                      width: 72,
+                      height: 72,
+                      child: SeasonalLottie(theme: theme, size: 72)),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'معاينة الأنيميشن اللي العميل هيشوفه في البانر، مع زينة متحركة حوالين الشاشة.',
+                      style: TextStyle(color: kMuted, fontSize: 12.5, height: 1.5),
+                    ),
+                  ),
+                ]),
+              ],
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,

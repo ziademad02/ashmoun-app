@@ -37,6 +37,16 @@
 - **لوحة الإدارة** تقدر تنشئ محلًا حقيقيًا مع حساب صاحبه في خطوة واحدة، أو
   صاحب محل لمحل موجود، أو منتج/خدمة لأي محل.
 
+## شكل التطبيق الموسمي
+- الإدارة تبدل من لوحتها بين العادي (الافتراضي) والتلقائي والكريسماس
+  ورمضان والعيد، والسيرفر يبعت الألوان والبانر ورابط الأنيميشن لكل
+  العملاء من غير APK جديد بعد أول نسخة فيها مشغل Lottie.
+- أنيميشنات LottieFiles المجانية المستخدمة تحت Lottie Simple License:
+  Christmas tree by Tomislav، وRamadan Lantern Swinging with Candle Glow
+  وHanging Ramadan Lanterns Background by Ashraf Ainia، وEid Mubarak
+  animations by Abdul Latif وLottieFiles. حوالينها زينة Flutter من عندنا:
+  ثلج وأسلاك نور، فوانيس بتتهز ونجوم، وكونفيتي للعيد.
+
 ## التقنية
 - **Flutter** للتطبيق (أندرويد وآيفون من كود واحد)
 - **Express** باك إند + قاعدة بياناتنا **MySQL** (بياناتك بتاعتك)

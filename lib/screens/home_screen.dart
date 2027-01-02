@@ -448,35 +448,78 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // بانر موسمي من السيرفر (كريسماس/رمضان): نفس مقاس بانر العرض،
-  // بألوان وزينة الثيم. العادي يفضل بانر العرض البسيط زي ما هو.
+  // بانر موسمي من السيرفر: تدرج غني + أنيميشن LottieFiles + زينة
+  // Flutter خفيفة (دوائر/أقواس). العادي يفضل بانر العرض البسيط.
   Widget _seasonalBanner(ServerUiTheme t) {
-    final icon = t.theme == 'ramadan'
-        ? Icons.nightlight_round
-        : Icons.park_rounded;
+    final narrow = MediaQuery.sizeOf(context).width < 360;
     return Material(
-      color: t.deep,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => setState(() {
           categoryId = 3;
           _reloadShops();
         }),
-        child: SizedBox(
-          height: 118,
-          child: Row(children: [
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 8, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Row(children: [
+        child: Container(
+          height: 142,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [t.deep, t.primary, t.deep],
+              begin: AlignmentDirectional.topStart,
+              end: AlignmentDirectional.bottomEnd,
+            ),
+          ),
+          child: Stack(children: [
+            // أقواس ودوائر ذهبية خفيفة ورا النص والأنيميشن.
+            PositionedDirectional(
+              start: -34,
+              top: -52,
+              child: Container(
+                width: 132,
+                height: 132,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                      color: t.accent.withValues(alpha: 0.38), width: 18),
+                ),
+              ),
+            ),
+            PositionedDirectional(
+              end: 54,
+              bottom: -64,
+              child: Container(
+                width: 128,
+                height: 128,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.08),
+                ),
+              ),
+            ),
+            if (t.overlayAnimationUrl != null)
+              PositionedDirectional(
+                start: 0,
+                top: 0,
+                bottom: 0,
+                width: narrow ? 150 : 190,
+                child: IgnorePointer(
+                  child: Opacity(
+                    opacity: 0.34,
+                    child: SeasonalLottie(theme: t, size: 190, overlay: true),
+                  ),
+                ),
+              ),
+            Row(children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 6, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 2),
+                            horizontal: 9, vertical: 3),
                         decoration: BoxDecoration(
                           color: t.accent,
                           borderRadius: BorderRadius.circular(999),
@@ -486,52 +529,55 @@ class _HomeScreenState extends State<HomeScreen> {
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                                 fontSize: 11,
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w900,
                                 color: kInk)),
                       ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(t.bannerTitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 6),
+                      Text(t.bannerTitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 18,
+                              height: 1.25,
+                              fontWeight: FontWeight.w900)),
+                      const SizedBox(height: 4),
+                      Text(t.bannerSubtitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12.5,
+                              height: 1.35)),
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 13, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Text(t.bannerAction,
+                              style: TextStyle(
+                                  color: t.deep,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w900)),
+                          const SizedBox(width: 4),
+                          Icon(Icons.arrow_back_rounded,
+                              color: t.deep, size: 16),
+                        ]),
                       ),
-                    ]),
-                    const SizedBox(height: 5),
-                    Text(t.bannerSubtitle,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            color: Colors.white70, fontSize: 12.5)),
-                    const SizedBox(height: 7),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(t.bannerAction,
-                          style: TextStyle(
-                              color: t.deep,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800)),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-            SizedBox(
-              width: MediaQuery.sizeOf(context).width < 360 ? 76 : 96,
-              height: 118,
-              child: ColoredBox(
-                color: t.primary,
-                child: Icon(icon, color: t.accent, size: 52),
+              SizedBox(
+                width: narrow ? 104 : 132,
+                height: 142,
+                child: SeasonalLottie(theme: t, size: narrow ? 104 : 132),
               ),
-            ),
+            ]),
           ]),
         ),
       ),

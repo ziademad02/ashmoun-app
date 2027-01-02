@@ -11,7 +11,7 @@ void main() {
     expect(appTheme().scaffoldBackgroundColor, ServerUiTheme.normal.background);
   });
 
-  test('parses christmas and ramadan server payloads', () {
+  test('parses christmas, ramadan and eid server payloads', () {
     final christmas = ServerUiTheme.fromJson({
       'mode': 'auto',
       'theme': 'christmas',
@@ -36,6 +36,22 @@ void main() {
     // لون غلط أو بانر ناقص يرجع للعادي بدل ما يكسر التطبيق.
     expect(ramadan.primary, ServerUiTheme.normal.primary);
     expect(ramadan.bannerTitle, ServerUiTheme.normal.bannerTitle);
+
+    final eid = ServerUiTheme.fromJson({
+      'mode': 'eid',
+      'theme': 'eid',
+      'name': 'العيد',
+      'pattern': 'confetti',
+      'animation': {
+        'heroUrl': 'https://assets-v2.lottiefiles.com/a/x/eid.json',
+        'overlayUrl': 'http://insecure.example/eid.json',
+      },
+      'decorations': ['confetti', 'fireworks'],
+    });
+    expect(eid.isSeasonal, isTrue);
+    expect(eid.pattern, 'confetti');
+    expect(eid.animationUrl, contains('lottiefiles.com'));
+    expect(eid.overlayAnimationUrl, isNull);
   });
 
   testWidgets('seasonal decorations render, normal renders nothing',
@@ -43,7 +59,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(
       home: Scaffold(body: SeasonalDecorations(theme: ServerUiTheme.normal)),
     ));
-    expect(find.byType(Icon), findsNothing);
+    expect(find.byType(CustomPaint), findsNothing);
 
     final ramadan = ServerUiTheme.fromJson({
       'mode': 'ramadan',
@@ -53,6 +69,6 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: SeasonalDecorations(theme: ramadan)),
     ));
-    expect(find.byType(Icon), findsNWidgets(3));
+    expect(find.byType(CustomPaint), findsOneWidget);
   });
 }
