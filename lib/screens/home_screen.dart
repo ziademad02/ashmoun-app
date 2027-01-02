@@ -4,6 +4,7 @@ import '../models.dart';
 import '../theme.dart';
 import '../search_util.dart';
 import '../widgets.dart';
+import '../ui_theme.dart';
 import 'notifications_screen.dart';
 import 'rides_coming_soon_screen.dart';
 import 'shop_screen.dart';
@@ -82,10 +83,13 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return RefreshIndicator(
-      onRefresh: () async => setState(() {
-        _categories = Api.categories();
-        _reloadShops();
-      }),
+      onRefresh: () async {
+        Api.fetchUiTheme();
+        setState(() {
+          _categories = Api.categories();
+          _reloadShops();
+        });
+      },
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
         children: [
@@ -96,7 +100,10 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 10),
             _popularChips(),
             const SizedBox(height: 14),
-            _offerBanner(),
+            ValueListenableBuilder<ServerUiTheme>(
+              valueListenable: Api.uiTheme,
+              builder: (_, __, ___) => _offerBanner(),
+            ),
             const SizedBox(height: 14),
             _sectionRow('خدمة جديدة'),
             const SizedBox(height: 10),
@@ -441,8 +448,100 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  // بانر موسمي من السيرفر (كريسماس/رمضان): نفس مقاس بانر العرض،
+  // بألوان وزينة الثيم. العادي يفضل بانر العرض البسيط زي ما هو.
+  Widget _seasonalBanner(ServerUiTheme t) {
+    final icon = t.theme == 'ramadan'
+        ? Icons.nightlight_round
+        : Icons.park_rounded;
+    return Material(
+      color: t.deep,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => setState(() {
+          categoryId = 3;
+          _reloadShops();
+        }),
+        child: SizedBox(
+          height: 118,
+          child: Row(children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 8, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Row(children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: t.accent,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(t.bannerBadge,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: kInk)),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(t.bannerTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800)),
+                      ),
+                    ]),
+                    const SizedBox(height: 5),
+                    Text(t.bannerSubtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            color: Colors.white70, fontSize: 12.5)),
+                    const SizedBox(height: 7),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(t.bannerAction,
+                          style: TextStyle(
+                              color: t.deep,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            SizedBox(
+              width: MediaQuery.sizeOf(context).width < 360 ? 76 : 96,
+              height: 118,
+              child: ColoredBox(
+                color: t.primary,
+                child: Icon(icon, color: t.accent, size: 52),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
   // بانر عرض صغير: سطرين وزرار، مش واخد نص الشاشة.
   Widget _offerBanner() {
+    final serverTheme = Api.uiTheme.value;
+    if (serverTheme.isSeasonal) return _seasonalBanner(serverTheme);
     return Material(
       color: kGreenDeep,
       borderRadius: BorderRadius.circular(16),

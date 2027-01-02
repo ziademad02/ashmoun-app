@@ -6,6 +6,7 @@ const db = require('./db');
 const { searchAll } = require('./search');
 const { createRateLimiter } = require('./rateLimit');
 const { sendPrivacy } = require('./privacy');
+const uiTheme = require('./uiTheme');
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
@@ -69,6 +70,18 @@ app.get('/api/auth/me', auth.requireRole('user','owner','admin','delivery'), wra
 app.get('/api/auth/providers', wrap(()=>({
   google: !!String(process.env.GOOGLE_CLIENT_ID || '').trim(),
 })));
+// Server-driven UI: الثيم والبانر والألوان والزينة من السيرفر.
+// الافتراضي عادي وبسيط؛ الأدمن يختار تلقائي/كريسماس/رمضان.
+app.get('/api/ui-theme', wrap(()=>uiTheme.resolve()));
+app.put('/api/admin/ui-theme', auth.requireRole('admin'), wrapAsync(async req=>{
+  const previous = uiTheme.mode;
+  const result = uiTheme.setMode((req.body || {}).mode);
+  if (db.enabled && !(await db.persistUiTheme())) {
+    uiTheme.restore(previous);
+    const e=new Error('السيرفر ما قدرش يحفظ شكل التطبيق، جرّب تاني'); e.status=503; throw e;
+  }
+  return result;
+}));
 app.get('/api/categories', wrap(()=>store.categories));
 app.get('/api/shops', wrap(req=>store.listShops(req.query)));
 // بحث فوري: منتجات من كل المحلات + المحلات، بتطبيع عربي ذكي.

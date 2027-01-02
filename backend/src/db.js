@@ -1,5 +1,6 @@
 const store = require('./store');
 const auth = require('./auth');
+const uiTheme = require('./uiTheme');
 
 // حفظ دائم في MySQL بـ mysql2 لما DATABASE_URL موجودة.
 // - من غير DATABASE_URL: شغل في الذاكرة زي ما هو (تجربة محلية / Vercel من غير قاعدة).
@@ -21,6 +22,7 @@ const CREATE_TABLES = [
   `CREATE TABLE IF NOT EXISTS order_items (id INT AUTO_INCREMENT PRIMARY KEY, order_id INT, product_id INT, product_name VARCHAR(200), price DECIMAL(10,2), quantity INT, line_total DECIMAL(10,2), image_url TEXT, INDEX(order_id))`,
   `CREATE TABLE IF NOT EXISTS notifications (id INT PRIMARY KEY, user_id INT NULL, phone VARCHAR(30), shop_id INT NULL, order_id INT NULL, type VARCHAR(40), title VARCHAR(200), body TEXT, status VARCHAR(30) NULL, read_at TIMESTAMP NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(user_id), INDEX(phone), INDEX(shop_id), INDEX(order_id))`,
   `CREATE TABLE IF NOT EXISTS order_locations (order_id INT PRIMARY KEY, lat DOUBLE, lng DOUBLE, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)`,
+  `CREATE TABLE IF NOT EXISTS app_settings (setting_key VARCHAR(80) PRIMARY KEY, setting_value TEXT, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)`,
 ];
 
 function makePool(url) {
@@ -85,11 +87,14 @@ async function upsertAll(p) {
       'INSERT INTO order_locations (order_id,lat,lng) VALUES (?,?,?) ON DUPLICATE KEY UPDATE lat=VALUES(lat),lng=VALUES(lng)',
       [Number(orderId), loc.lat, loc.lng]);
   }
+  await p.query(
+    'INSERT INTO app_settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)',
+    ['ui_theme_mode', uiTheme.mode]);
 }
 
 const num = (v) => (v == null ? null : Number(v));
 async function loadAll(p) {
-  const [[cats], [users], [shops], [products], [reviews], [items], [orders], [notifications], [locs]] =
+  const [[cats], [users], [shops], [products], [reviews], [items], [orders], [notifications], [locs], [settings]] =
     await Promise.all([
       p.query('SELECT * FROM categories ORDER BY id'),
       p.query('SELECT * FROM users ORDER BY id'),
@@ -100,7 +105,10 @@ async function loadAll(p) {
       p.query('SELECT * FROM orders ORDER BY id DESC'),
       p.query('SELECT * FROM notifications ORDER BY id DESC'),
       p.query('SELECT * FROM order_locations'),
+      p.query('SELECT * FROM app_settings').catch(() => [[]]),
     ]);
+  const themeRow = (Array.isArray(settings) ? settings : []).find((r) => r.setting_key === 'ui_theme_mode');
+  if (themeRow) uiTheme.restore(themeRow.setting_value);
   if (!cats.length) return false; // قاعدة فاضية: هنبذر من الذاكرة
   store.categories.splice(0, store.categories.length, ...cats.map((c) => ({
     id: c.id, name: c.name, icon: c.icon, imageUrl: c.image_url,
@@ -652,6 +660,19 @@ async function deleteProduct(productId) {
   }
 }
 
+async function persistUiTheme() {
+  if (!enabled || !pool) return false;
+  try {
+    await pool.query(
+      'INSERT INTO app_settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)',
+      ['ui_theme_mode', uiTheme.mode]);
+    return true;
+  } catch (e) {
+    console.error('MySQL persistUiTheme failed:', e.message);
+    return false;
+  }
+}
+
 // كتابة التعديلات راجعة للقاعدة بعد أي عملية كتابة. من غير قاعدة: لا شيء.
 async function persist() {
   if (!enabled || !pool) return false;
@@ -715,7 +736,7 @@ function middleware(req, res, next) {
           const isNotificationRead = path.startsWith('/api/notifications');
           const handlerPersisted =
             createOrder || statusMatch ||
-            path.startsWith('/api/delivery/') ||
+            path.startsWith('/api/delivery/') || path === '/api/admin/ui-theme' ||
             /^\/api\/shops\/\d+\/products\/\d+$/.test(path) ||
             /^\/api\/shops\/\d+\/hours$/.test(path);
           const save = isLogin ? Promise.resolve(true)
@@ -757,7 +778,7 @@ function middleware(req, res, next) {
 }
 
 module.exports = {
-  init, persist, insertNotificationRows, insertOrderAtomic, claimOrderAtomic, transitionOrderAtomic, persistShop, persistProduct, deleteProduct, persistUser, persistReview, persistOrder, persistOrderStatus, persistOrderLocation, persistNotifications, refresh, refreshOrders, refreshNotifications, middleware, CREATE_TABLES,
+  init, persist, persistUiTheme, insertNotificationRows, insertOrderAtomic, claimOrderAtomic, transitionOrderAtomic, persistShop, persistProduct, deleteProduct, persistUser, persistReview, persistOrder, persistOrderStatus, persistOrderLocation, persistNotifications, refresh, refreshOrders, refreshNotifications, middleware, CREATE_TABLES,
   get enabled() { return enabled; },
   _resetForTests() { pool = null; initPromise = null; enabled = false; persistChain = Promise.resolve(); },
 };

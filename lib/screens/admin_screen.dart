@@ -3,6 +3,7 @@ import '../api_service.dart';
 import '../search_util.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../ui_theme.dart';
 
 // لوحة إدارة المنصة كاملة وسهلة: ملخص وإيرادات وعمولة وحالات،
 // وطلبات وتوصيل لكل محل ولكل صاحب محل، ومحلات ومنتجات ومستخدمين،
@@ -20,6 +21,7 @@ class _State extends State<AdminScreen> {
   String statusFilter = 'all';
   String query = '';
   final Set<int> _busyProducts = {};
+  bool _themeBusy = false;
   final _search = TextEditingController();
 
   static const _sections = [
@@ -46,7 +48,10 @@ class _State extends State<AdminScreen> {
     _reload();
   }
 
-  void _reload() => _overview = Api.adminOverview();
+  void _reload() {
+    _overview = Api.adminOverview();
+    Api.fetchUiTheme();
+  }
 
   @override
   void dispose() {
@@ -80,6 +85,10 @@ class _State extends State<AdminScreen> {
             return ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
               children: [
+                _heading('شكل التطبيق', 'ثيم من السيرفر لكل العملاء من غير تحديث'),
+                const SizedBox(height: 10),
+                _uiThemeCard(),
+                const SizedBox(height: 20),
                 _heading('إنشاء سريع', 'اعمل حساب أو محل أو منتج من مكان واحد'),
                 const SizedBox(height: 10),
                 _createActions(data),
@@ -105,6 +114,99 @@ class _State extends State<AdminScreen> {
     );
   }
 
+
+  // تبديل ثيم التطبيق من السيرفر: عادي (الافتراضي البسيط) / تلقائي
+  // حسب التاريخ / كريسماس / رمضان. بيطبق على كل العملاء عند فتح
+  // التطبيق أو تحديث الرئيسية، من غير APK جديد.
+  Widget _uiThemeCard() {
+    return ValueListenableBuilder<ServerUiTheme>(
+      valueListenable: Api.uiTheme,
+      builder: (context, theme, _) {
+        const options = [
+          ('normal', 'العادي', Icons.home_outlined),
+          ('auto', 'تلقائي', Icons.calendar_month_outlined),
+          ('christmas', 'الكريسماس', Icons.park_outlined),
+          ('ramadan', 'رمضان', Icons.nightlight_outlined),
+        ];
+        return Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: kLine),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                Icon(Icons.palette_outlined, color: theme.primary, size: 22),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'الشكل الحالي: ${theme.name}'
+                    '${theme.mode == 'auto' ? ' (تلقائي حسب التاريخ)' : ''}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 15, fontWeight: FontWeight.w900),
+                  ),
+                ),
+                if (_themeBusy)
+                  const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2.4)),
+              ]),
+              const SizedBox(height: 4),
+              const Text(
+                'التلقائي: كريسماس من 20 ديسمبر ل7 يناير، ورمضان في شهر رمضان وآخر أسبوع من شعبان.',
+                style: TextStyle(color: kMuted, fontSize: 12.5, height: 1.5),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final (value, label, icon) in options)
+                    ChoiceChip(
+                      avatar: Icon(icon,
+                          size: 17,
+                          color: theme.mode == value
+                              ? theme.primary
+                              : kMuted),
+                      label: Text(label,
+                          style: const TextStyle(fontWeight: FontWeight.w800)),
+                      selected: theme.mode == value,
+                      showCheckmark: false,
+                      onSelected: _themeBusy
+                          ? null
+                          : (_) => _setUiTheme(value, label),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _setUiTheme(String mode, String label) async {
+    if (Api.uiTheme.value.mode == mode) return;
+    setState(() => _themeBusy = true);
+    try {
+      final theme = await Api.adminSetUiTheme(mode);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('شكل التطبيق بقى «${theme.name}» لكل العملاء')));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    } finally {
+      if (mounted) setState(() => _themeBusy = false);
+    }
+  }
 
   Widget _heading(String title, String subtitle) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,

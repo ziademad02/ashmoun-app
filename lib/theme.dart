@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'ui_theme.dart';
 
 // هوية «أشمون في جيبك»: أخضر غابات عميق + كريمي دافئ + ذهبي هادئ.
 // تصميم راقٍ للكبار: مساحات سخية، حدود رفيعة، ظلال خفيفة، من غير إيموجي
@@ -25,17 +26,17 @@ const kShadow = [
   BoxShadow(color: Color(0x140C3B2E), blurRadius: 18, offset: Offset(0, 6)),
 ];
 
-ThemeData appTheme() => ThemeData(
+ThemeData appTheme([ServerUiTheme server = ServerUiTheme.normal]) => ThemeData(
       useMaterial3: true,
       fontFamily: 'Cairo',
       fontFamilyFallback: const ['Tajawal', 'Noto Sans Arabic', 'Roboto', 'sans-serif'],
-      scaffoldBackgroundColor: kCream,
+      scaffoldBackgroundColor: server.background,
       colorScheme: ColorScheme.fromSeed(
-        seedColor: kGreen,
-        surface: kCream,
-        primary: kGreen,
+        seedColor: server.primary,
+        surface: server.background,
+        primary: server.primary,
         onPrimary: Colors.white,
-        secondary: kGold,
+        secondary: server.accent,
       ),
       textTheme: const TextTheme(
         displaySmall: TextStyle(
@@ -52,7 +53,7 @@ ThemeData appTheme() => ThemeData(
             fontSize: 11.5, fontWeight: FontWeight.w700, color: kMuted),
       ),
       appBarTheme: const AppBarTheme(
-        backgroundColor: kCream,
+        backgroundColor: server.background,
         foregroundColor: kInk,
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -71,7 +72,7 @@ ThemeData appTheme() => ThemeData(
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: kGreen,
+          backgroundColor: server.primary,
           foregroundColor: Colors.white,
           elevation: 0,
           minimumSize: const Size.fromHeight(56),
@@ -84,7 +85,7 @@ ThemeData appTheme() => ThemeData(
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: kGreenDark,
+          foregroundColor: server.primary,
           backgroundColor: Colors.white,
           minimumSize: const Size.fromHeight(56),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
@@ -112,12 +113,12 @@ ThemeData appTheme() => ThemeData(
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: kGreen, width: 1.6),
+          borderSide: BorderSide(color: server.primary, width: 1.6),
         ),
       ),
       chipTheme: ChipThemeData(
         backgroundColor: Colors.white,
-        selectedColor: kGreenSoft,
+        selectedColor: server.soft,
         side: const BorderSide(color: kLine),
         labelStyle: const TextStyle(fontWeight: FontWeight.w700, color: kInk),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
@@ -126,25 +127,25 @@ ThemeData appTheme() => ThemeData(
         backgroundColor: Colors.white,
         elevation: 0,
         height: 68,
-        indicatorColor: kGreenSoft,
+        indicatorColor: server.soft,
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => TextStyle(
             fontSize: 12.5,
             fontWeight:
                 states.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w600,
-            color: states.contains(WidgetState.selected) ? kGreenDark : kMuted,
+            color: states.contains(WidgetState.selected) ? server.primary : kMuted,
           ),
         ),
         iconTheme: WidgetStateProperty.resolveWith(
           (states) => IconThemeData(
             size: 24,
-            color: states.contains(WidgetState.selected) ? kGreenDark : kMuted,
+            color: states.contains(WidgetState.selected) ? server.primary : kMuted,
           ),
         ),
       ),
       dividerTheme: const DividerThemeData(color: kLine, thickness: 1),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: kGreenDeep,
+        backgroundColor: server.deep,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),

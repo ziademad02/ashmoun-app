@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'demo_data.dart';
 import 'models.dart';
 import 'search_util.dart';
+import 'ui_theme.dart';
 
 // الباك إند المنشور مجانيًا على Vercel. كل نداءات التطبيق بتروح له.
 // للتجربة المحلية: --dart-define=API_BASE=http://10.0.2.2:3000/api
@@ -30,6 +31,9 @@ class Api {
   static final ValueNotifier<int> unreadNotifications = ValueNotifier<int>(0);
   // يزيد بعد حفظ طلب جديد عشان «طلباتي» تحدث فورًا من غير إعادة فتح.
   static final ValueNotifier<int> ordersRevision = ValueNotifier<int>(0);
+  // ثيم السيرفر (Server-driven UI). الافتراضي العادي البسيط.
+  static final ValueNotifier<ServerUiTheme> uiTheme =
+      ValueNotifier<ServerUiTheme>(ServerUiTheme.normal);
 
   // رقم جيل الجلسة: أي طلب شبكة بدأ بحساب وخلص بعد تبديل الحساب
   // نتيجته بتترمي، عشان بيانات الحساب القديم ما تظهرش للحساب الجديد.
@@ -183,6 +187,14 @@ class Api {
           {Duration timeout = kApiTimeout}) =>
       _send(
         () => http.patch(Uri.parse('$kApiBase$p'),
+            headers: _headers, body: jsonEncode(b)),
+        timeout: timeout,
+      );
+
+  static Future<dynamic> _put(String p, Map<String, dynamic> b,
+          {Duration timeout = kApiTimeout}) =>
+      _send(
+        () => http.put(Uri.parse('$kApiBase$p'),
             headers: _headers, body: jsonEncode(b)),
         timeout: timeout,
       );
@@ -630,6 +642,29 @@ class Api {
       if (manualOpen != null) 'manualOpen': manualOpen,
     }, timeout: kOrderTimeout);
     return Shop.fromJson((data as Map).cast<String, dynamic>());
+  }
+
+  // جلب ثيم السيرفر. لو وقع، نفضل على العادي البسيط من غير ما نعطل التطبيق.
+  static Future<ServerUiTheme> fetchUiTheme() async {
+    try {
+      final data = await _get('/ui-theme');
+      final theme =
+          ServerUiTheme.fromJson((data as Map).cast<String, dynamic>());
+      uiTheme.value = theme;
+      return theme;
+    } catch (_) {
+      return uiTheme.value;
+    }
+  }
+
+  // الأدمن يبدل شكل التطبيق: normal | auto | christmas | ramadan.
+  static Future<ServerUiTheme> adminSetUiTheme(String mode) async {
+    final data = await _put('/admin/ui-theme', {'mode': mode},
+        timeout: kAuthTimeout);
+    final theme =
+        ServerUiTheme.fromJson((data as Map).cast<String, dynamic>());
+    uiTheme.value = theme;
+    return theme;
   }
 
   // إنشاء بيانات حقيقية من لوحة الإدارة (بدون fallback محلي).
