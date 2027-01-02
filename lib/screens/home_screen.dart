@@ -5,6 +5,7 @@ import '../theme.dart';
 import '../search_util.dart';
 import '../widgets.dart';
 import 'notifications_screen.dart';
+import 'rides_coming_soon_screen.dart';
 import 'shop_screen.dart';
 
 // الرئيسية عملية زي تطبيقات التوصيل: موقع + بحث، بانر عرض صغير،
@@ -96,6 +97,10 @@ class _HomeScreenState extends State<HomeScreen> {
             _popularChips(),
             const SizedBox(height: 14),
             _offerBanner(),
+            const SizedBox(height: 14),
+            _sectionRow('خدمة جديدة'),
+            const SizedBox(height: 10),
+            const RidesComingSoonCard(),
             const SizedBox(height: 18),
             _sectionRow('التصنيفات',
                 actionLabel: categoryId == null ? null : 'عرض الكل',
