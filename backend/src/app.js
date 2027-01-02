@@ -78,6 +78,33 @@ app.post('/api/shops/:id/products', auth.requireRole('owner','admin'), wrap(req=
   if (req.user.role==='owner' && Number(req.user.shopId)!==Number(req.params.id)) { const e=new Error('تقدر تدير منتجات محلك بس'); e.status=403; throw e; }
   return store.addProduct(req.params.id,req.body);
 }));
+const assertCanManageShopProducts = (req, shopId) => {
+  if (req.user.role==='owner' && Number(req.user.shopId)!==Number(shopId)) {
+    const e=new Error('تقدر تدير منتجات محلك بس'); e.status=403; throw e;
+  }
+};
+app.patch('/api/shops/:id/products/:productId', auth.requireRole('owner','admin'), wrapAsync(async req=>{
+  assertCanManageShopProducts(req, req.params.id);
+  const existing = store.products.find(p=>p.id===Number(req.params.productId) && p.shopId===Number(req.params.id));
+  const before = existing ? { ...existing } : null;
+  const product = store.updateProduct(req.params.id, req.params.productId, req.body || {});
+  if (db.enabled && !(await db.persistProduct(product.id))) {
+    if (before) Object.assign(product, before);
+    const e=new Error('السيرفر ما قدرش يحفظ تعديل المنتج، جرّب تاني'); e.status=503; throw e;
+  }
+  return product;
+}));
+app.delete('/api/shops/:id/products/:productId', auth.requireRole('owner','admin'), wrapAsync(async req=>{
+  assertCanManageShopProducts(req, req.params.id);
+  const index = store.products.findIndex(p=>p.id===Number(req.params.productId) && p.shopId===Number(req.params.id));
+  const deleted = store.deleteProduct(req.params.id, req.params.productId);
+  if (db.enabled && !(await db.deleteProduct(deleted.id))) {
+    const { deleted: _deleted, ...product } = deleted;
+    store.products.splice(Math.max(0, index), 0, product);
+    const e=new Error('السيرفر ما قدرش يحذف المنتج، جرّب تاني'); e.status=503; throw e;
+  }
+  return deleted;
+}));
 // مواعيد المحل: صاحب المحل لمحله بس، والإدارة لأي محل.
 // العميل ما يقدرش يطلب والمحل قافل (فحص في createOrder + transaction).
 app.patch('/api/shops/:id/hours', auth.requireRole('owner','admin'), wrapAsync(async req=>{

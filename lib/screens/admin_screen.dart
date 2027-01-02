@@ -19,6 +19,7 @@ class _State extends State<AdminScreen> {
   String roleFilter = 'all';
   String statusFilter = 'all';
   String query = '';
+  final Set<int> _busyProducts = {};
   final _search = TextEditingController();
 
   static const _sections = [
@@ -26,7 +27,7 @@ class _State extends State<AdminScreen> {
     ('shops', 'المحلات', Icons.storefront_outlined),
     ('delivery', 'الدليفري', Icons.delivery_dining_outlined),
     ('owners', 'أصحاب المحلات', Icons.person_outline_rounded),
-    ('products', 'المنتجات', Icons.shopping_bag_outlined),
+    ('products', 'صفحة المنتجات', Icons.shopping_bag_outlined),
     ('users', 'الحسابات', Icons.people_outline_rounded),
   ];
   static const _statuses = [
@@ -89,7 +90,7 @@ class _State extends State<AdminScreen> {
                 const SizedBox(height: 12),
                 _statusRow(_map(data['statusCounts'])),
                 const SizedBox(height: 20),
-                _heading('الأقسام', 'طلبات ومحلات ودليفري وحسابات'),
+                _heading('الأقسام', 'طلبات ومحلات وصفحة المنتجات ودليفري وحسابات'),
                 const SizedBox(height: 10),
                 _searchField(),
                 const SizedBox(height: 12),
@@ -463,17 +464,28 @@ class _State extends State<AdminScreen> {
     }
   }
 
-  Future<void> _showProductForm(Map<String, dynamic> data) async {
+  Future<void> _showProductForm(Map<String, dynamic> data,
+      {Map<String, dynamic>? product}) async {
     final shops = _list(data['perShop']);
-    var shopId = shops.isEmpty ? null : (shops.first['id'] as num).toInt();
-    final name = TextEditingController();
-    final price = TextEditingController();
-    final image = TextEditingController();
+    var shopId = product == null
+        ? (shops.isEmpty ? null : (shops.first['id'] as num).toInt())
+        : (product['shopId'] as num?)?.toInt();
+    final existingImage = _str(product?['imageUrl']);
+    final name = TextEditingController(text: _str(product?['name']));
+    final price = TextEditingController(
+        text: product == null ? '' : _num(product['price']).toStringAsFixed(
+            _num(product['price']) == _num(product['price']).roundToDouble()
+                ? 0
+                : 2));
+    final image = TextEditingController(
+        text: existingImage.startsWith('http') ? existingImage : '');
     try {
       await _openForm(
-        title: 'إضافة منتج / خدمة',
+        title: product == null ? 'إضافة منتج / خدمة' : 'تعديل منتج / خدمة',
         sectionAfter: 'products',
-        success: 'المنتج اتضاف بنجاح',
+        success: product == null
+            ? 'المنتج اتضاف في صفحة المنتجات'
+            : 'اتحفظ تعديل المنتج',
         fields: (setSheetState) => [
           DropdownButtonFormField<int>(
             value: shopId,
@@ -488,7 +500,9 @@ class _State extends State<AdminScreen> {
                   child: Text(_str(shop['name']), maxLines: 1, overflow: TextOverflow.ellipsis),
                 ),
             ],
-            onChanged: (v) => setSheetState(() => shopId = v),
+            onChanged: product == null
+                ? (v) => setSheetState(() => shopId = v)
+                : null,
           ),
           const SizedBox(height: 12),
           _formField(name, 'اسم المنتج / الخدمة', icon: Icons.shopping_bag_outlined),
@@ -497,18 +511,78 @@ class _State extends State<AdminScreen> {
         ],
         submit: () async {
           if (shopId == null) throw Exception('اختار المحل');
-          await Api.adminCreateProduct({
-            'shopId': shopId,
-            'name': name.text.trim(),
-            'price': num.tryParse(price.text.trim()),
-            'imageUrl': image.text.trim(),
-          });
+          final parsedPrice =
+              double.tryParse(price.text.trim().replaceAll(',', '.'));
+          if (name.text.trim().length < 2 || parsedPrice == null) {
+            throw Exception('اكتب اسم المنتج وسعره صح');
+          }
+          final imageUrl =
+              image.text.trim().isEmpty ? existingImage : image.text.trim();
+          if (product == null) {
+            await Api.adminCreateProduct({
+              'shopId': shopId,
+              'name': name.text.trim(),
+              'price': parsedPrice,
+              'imageUrl': imageUrl,
+            });
+          } else {
+            await Api.updateProduct(shopId!, (product['id'] as num).toInt(),
+                name.text.trim(), parsedPrice,
+                imageUrl.isEmpty ? null : imageUrl);
+          }
         },
       );
     } finally {
       for (final c in [name, price, image]) {
         c.dispose();
       }
+    }
+  }
+
+  Future<void> _deleteProduct(Map<String, dynamic> product) async {
+    final productId = (product['id'] as num?)?.toInt();
+    final shopId = (product['shopId'] as num?)?.toInt();
+    if (productId == null || shopId == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('حذف المنتج؟'),
+        content: Text(
+            'هيتشال «${_str(product['name'])}» من صفحة المنتجات ومش هيظهر للعملاء.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(backgroundColor: kRed),
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || _busyProducts.contains(productId)) {
+      return;
+    }
+    setState(() => _busyProducts.add(productId));
+    try {
+      await Api.deleteProduct(shopId, productId);
+      if (!mounted) return;
+      setState(() {
+        section = 'products';
+        _reload();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('اتحذف المنتج')));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(e.toString().replaceFirst(
+                'Exception: ', 'ما اتحذفش: '))));
+      }
+    } finally {
+      if (mounted) setState(() => _busyProducts.remove(productId));
     }
   }
 
@@ -674,7 +748,7 @@ class _State extends State<AdminScreen> {
       case 'owners':
         return _ownerCards(_list(data['perOwner']));
       case 'products':
-        return _productCards(_list(data['products']));
+        return _productCards(_list(data['products']), data);
       case 'users':
         return _userCards(_list(data['users']), data);
       default:
@@ -1148,13 +1222,26 @@ class _State extends State<AdminScreen> {
     ];
   }
 
-  List<Widget> _productCards(List<Map<String, dynamic>> products) {
+  List<Widget> _productCards(
+      List<Map<String, dynamic>> products, Map<String, dynamic> data) {
     final list = products
         .where((p) =>
             _match('${p['name']} ${p['shopName']} ${p['categoryName']}'))
         .toList();
-    if (list.isEmpty) return [_empty('مفيش منتجات بالبحث ده')];
     return [
+      _heading('صفحة المنتجات',
+          '${products.length} منتج وخدمة • كل اللي اتضاف هنا وتقدر تعدّل أو تحذف'),
+      const SizedBox(height: 10),
+      FilledButton.icon(
+        onPressed: () => _showProductForm(data),
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('إضافة منتج / خدمة'),
+      ),
+      const SizedBox(height: 12),
+      if (list.isEmpty)
+        _empty(query.isEmpty
+            ? 'لسه مفيش منتجات، ضيف أول منتج وهيظهر هنا'
+            : 'مفيش منتجات بالبحث ده'),
       for (final p in list) ...[
         _card([
           Row(
@@ -1172,7 +1259,7 @@ class _State extends State<AdminScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(_str(p['name']),
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                             fontSize: 15.5, fontWeight: FontWeight.w800)),
@@ -1193,6 +1280,39 @@ class _State extends State<AdminScreen> {
                         color: kGreen,
                         fontSize: 15.5,
                         fontWeight: FontWeight.w800)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 11),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _busyProducts.contains((p['id'] as num?)?.toInt())
+                      ? null
+                      : () => _showProductForm(data, product: p),
+                  icon: const Icon(Icons.edit_outlined, size: 19),
+                  label: const Text('تعديل'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _busyProducts.contains((p['id'] as num?)?.toInt())
+                      ? null
+                      : () => _deleteProduct(p),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: kRed,
+                    side: const BorderSide(color: kRed),
+                  ),
+                  icon: _busyProducts.contains((p['id'] as num?)?.toInt())
+                      ? const InlineLoader(size: 18)
+                      : const Icon(Icons.delete_outline_rounded, size: 19),
+                  label: Text(
+                      _busyProducts.contains((p['id'] as num?)?.toInt())
+                          ? 'بيتحذف...'
+                          : 'حذف'),
+                ),
               ),
             ],
           ),

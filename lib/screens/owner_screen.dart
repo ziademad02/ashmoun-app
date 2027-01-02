@@ -35,6 +35,7 @@ class _State extends State<OwnerScreen> {
   // وتفضل ظاهرة لحد ما السيرفر يأكد نفس الحالة، وتتراجع لو فشل.
   final Map<int, Order> _optimistic = {};
   final Set<int> _busyOrders = {};
+  final Set<int> _busyProducts = {};
   final Map<int, String> _saveErrors = {};
   String _filter = 'all';
 
@@ -155,10 +156,14 @@ class _State extends State<OwnerScreen> {
     );
   }
 
-  Future<void> _addProduct() async {
-    final name = TextEditingController();
-    final price = TextEditingController();
-    String? imageData;
+  Future<void> _addProduct() => _showProductForm();
+
+  Future<void> _showProductForm({Product? product}) async {
+    final name = TextEditingController(text: product?.name ?? '');
+    final price = TextEditingController(
+        text: product == null ? '' : product.price.toStringAsFixed(
+            product.price == product.price.roundToDouble() ? 0 : 2));
+    String? imageData = product?.imageUrl;
     final itemLabel = _delivery ? 'منتج' : 'خدمة';
     await showModalBottomSheet<void>(
       context: context,
@@ -176,7 +181,7 @@ class _State extends State<OwnerScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('$itemLabel جديد',
+              Text(product == null ? '$itemLabel جديد' : 'تعديل $itemLabel',
                   style: const TextStyle(
                       fontSize: 22, fontWeight: FontWeight.w800)),
               const SizedBox(height: 7),
@@ -209,7 +214,7 @@ class _State extends State<OwnerScreen> {
                     ? Icons.add_a_photo_outlined
                     : Icons.check_circle_outlined),
                 label: Text(
-                    imageData == null ? 'اختيار صورة' : 'تم اختيار الصورة',
+                    imageData == null ? 'اختيار صورة' : 'تغيير الصورة',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis),
               ),
@@ -245,8 +250,13 @@ class _State extends State<OwnerScreen> {
                     return;
                   }
                   try {
-                    await Api.addProduct(shopId, name.text.trim(),
-                        parsedPrice, imageData);
+                    if (product == null) {
+                      await Api.addProduct(shopId, name.text.trim(),
+                          parsedPrice, imageData);
+                    } else {
+                      await Api.updateProduct(shopId, product.id,
+                          name.text.trim(), parsedPrice, imageData);
+                    }
                   } catch (e) {
                     if (sheetContext.mounted) {
                       ScaffoldMessenger.of(sheetContext).showSnackBar(SnackBar(
@@ -257,12 +267,17 @@ class _State extends State<OwnerScreen> {
                   }
                   if (sheetContext.mounted) Navigator.pop(sheetContext);
                   if (mounted) {
-                    setState(_reload);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('اتحفظ المنتج')));
+                    setState(() {
+                      _filter = 'products';
+                      _reload();
+                    });
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                        content: Text(product == null
+                            ? 'اتحفظ المنتج في صفحة المنتجات'
+                            : 'اتحفظ تعديل المنتج')));
                   }
                 },
-                child: Text('حفظ $itemLabel',
+                child: Text(product == null ? 'حفظ $itemLabel' : 'حفظ التعديل',
                     maxLines: 1, overflow: TextOverflow.ellipsis),
               ),
             ],
@@ -273,13 +288,57 @@ class _State extends State<OwnerScreen> {
     );
   }
 
+  Future<void> _deleteProduct(Product product) async {
+    final itemLabel = _delivery ? 'المنتج' : 'الخدمة';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('حذف $itemLabel؟'),
+        content: Text('هيتشال «${product.name}» من صفحة المنتجات ومش هيظهر للعملاء.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(backgroundColor: kRed),
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || _busyProducts.contains(product.id)) {
+      return;
+    }
+    setState(() => _busyProducts.add(product.id));
+    try {
+      await Api.deleteProduct(shopId, product.id);
+      if (!mounted) return;
+      setState(() {
+        _filter = 'products';
+        _reload();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('اتحذف $itemLabel')));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(e.toString().replaceFirst(
+                'Exception: ', 'ما اتحذفش: '))));
+      }
+    } finally {
+      if (mounted) setState(() => _busyProducts.remove(product.id));
+    }
+  }
+
   String get _filterTitle => switch (_filter) {
         'new' => 'طلبات جديدة',
         'preparing' => 'جاري التجهيز',
         'out' => 'خرجت للتوصيل',
         'delivered' => 'تم تسليمها',
         'rejected' => 'مرفوضة',
-        'products' => _delivery ? 'منتجاتك' : 'خدماتك',
+        'products' => _delivery ? 'صفحة المنتجات' : 'صفحة الخدمات',
         'info' => 'بيانات المحل',
         _ => 'صفحة صاحب المحل',
       };
@@ -325,6 +384,10 @@ class _State extends State<OwnerScreen> {
           padding: EdgeInsets.fromLTRB(
               width < 360 ? 12 : 16, 12, width < 360 ? 12 : 16, 104),
           children: [
+            if (_filter == 'all') ...[
+              _productsShortcut(),
+              const SizedBox(height: 14),
+            ],
             if (_showInfo) ...[
               _shopPicker(),
               const SizedBox(height: 14),
@@ -349,16 +412,81 @@ class _State extends State<OwnerScreen> {
             ],
             if (_showProducts) ...[
               SectionTitle(
-                title: _delivery ? 'منتجاتك' : 'خدماتك',
+                title: _delivery ? 'صفحة المنتجات' : 'صفحة الخدمات',
                 subtitle: _delivery
-                    ? 'هذه المنتجات يختارها العميل بالضغط'
-                    : 'هذه الخدمات تظهر في الدليل للعرض فقط',
+                    ? 'كل منتجاتك اللي ضفتها هنا، عدّل أو احذف أي منتج'
+                    : 'كل خدماتك اللي ضفتها هنا، عدّل أو احذف أي خدمة',
               ),
+              FilledButton.icon(
+                onPressed: _addProduct,
+                icon: const Icon(Icons.add_rounded),
+                label: Text(_delivery ? 'إضافة منتج جديد' : 'إضافة خدمة جديدة'),
+              ),
+              const SizedBox(height: 12),
               _productList(),
             ],
           ],
         ),
       ),
+    );
+  }
+
+  Widget _productsShortcut() {
+    return FutureBuilder<List<Product>>(
+      future: _products,
+      builder: (context, snap) {
+        final count = snap.data?.length;
+        return Material(
+          color: kGreenDeep,
+          borderRadius: BorderRadius.circular(20),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: () => setState(() => _filter = 'products'),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: const Icon(Icons.shopping_bag_rounded,
+                        color: Colors.white, size: 28),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(_delivery ? 'صفحة المنتجات' : 'صفحة الخدمات',
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w900)),
+                        const SizedBox(height: 3),
+                        Text(
+                          count == null
+                              ? 'شوف اللي ضفته وعدّل أو احذف'
+                              : '$count ${_delivery ? 'منتج' : 'خدمة'} • شوف وعدّل واحذف',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              color: kMint, fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_left_rounded,
+                      color: Colors.white, size: 30),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -436,9 +564,9 @@ class _State extends State<OwnerScreen> {
                   ],
                   (
                     key: 'products',
-                    title: _delivery ? 'المنتجات' : 'الخدمات',
+                    title: _delivery ? 'صفحة المنتجات' : 'صفحة الخدمات',
                     subtitle: _delivery
-                        ? 'منتجات محلك وأسعارها'
+                        ? 'كل منتجاتك: إضافة وتعديل وحذف'
                         : 'خدماتك المعروضة في الدليل',
                     icon: Icons.shopping_bag_outlined,
                     badge: productSnap.data?.length,
@@ -1248,23 +1376,49 @@ return const SkeletonList(message: 'بنجيب طلبات التوصيل الل�
     return FutureBuilder<List<Product>>(
       future: _products,
       builder: (context, snap) {
+        if (snap.hasError) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'مش قادرين نجيب ${_delivery ? 'المنتجات' : 'الخدمات'} دلوقتي',
+                style: const TextStyle(color: kRed, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: () => setState(_reload),
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('جرّب تاني'),
+              ),
+            ],
+          );
+        }
         if (!snap.hasData) {
-          return const Padding(
-            padding: EdgeInsets.all(24),
-            child: SkeletonList(message: 'بنجيب طلبات التوصيل اللي جاتلك...'),
+          return Padding(
+            padding: const EdgeInsets.all(24),
+            child: SkeletonList(
+                message: 'بنجيب ${_delivery ? 'منتجاتك' : 'خدماتك'}...'),
           );
         }
         if (snap.data!.isEmpty) {
-          return Text(
-            _delivery
-                ? 'لم تضف منتجات بعد، اضغط «منتج جديد» بالأسفل'
-                : 'لم تضف خدمات بعد، اضغط «خدمة جديدة» بالأسفل',
-            style: const TextStyle(color: kMuted, height: 1.6),
+          return Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: kLine),
+            ),
+            child: Text(
+              _delivery
+                  ? 'لسه ما ضفتش منتجات. اضغط «إضافة منتج جديد» وهيظهر هنا في صفحة المنتجات.'
+                  : 'لسه ما ضفتش خدمات. اضغط «إضافة خدمة جديدة» وهتظهر هنا في صفحة الخدمات.',
+              style: const TextStyle(color: kMuted, height: 1.6),
+            ),
           );
         }
         return Column(
           children: [
-            for (final p in snap.data!) ...[
+            for (final product in snap.data!) ...[
               Container(
                 decoration: BoxDecoration(
                   color: Colors.white,
@@ -1272,30 +1426,68 @@ return const SkeletonList(message: 'بنجيب طلبات التوصيل الل�
                   border: Border.all(color: kLine),
                 ),
                 padding: const EdgeInsets.all(13),
-                child: Row(
+                child: Column(
                   children: [
-                    ShopThumb(
-                      imageUrl: p.imageUrl,
-                      icon: _delivery
-                          ? Icons.shopping_bag_outlined
-                          : Icons.storefront_outlined,
-                      size: 54,
+                    Row(
+                      children: [
+                        ShopThumb(
+                          imageUrl: product.imageUrl,
+                          icon: _delivery
+                              ? Icons.shopping_bag_outlined
+                              : Icons.storefront_outlined,
+                          size: 54,
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Text(product.name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w800)),
+                        ),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 84),
+                          child: Text(money(product.price),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.end,
+                              style: const TextStyle(
+                                  color: kGreen, fontWeight: FontWeight.w900)),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Text(p.name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w700)),
-                    ),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 84),
-                      child: Text(money(p.price),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.end,
-                          style: const TextStyle(
-                              color: kGreen, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 11),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _busyProducts.contains(product.id)
+                                ? null
+                                : () => _showProductForm(product: product),
+                            icon: const Icon(Icons.edit_outlined, size: 19),
+                            label: const Text('تعديل'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _busyProducts.contains(product.id)
+                                ? null
+                                : () => _deleteProduct(product),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: kRed,
+                              side: const BorderSide(color: kRed),
+                            ),
+                            icon: _busyProducts.contains(product.id)
+                                ? const InlineLoader(size: 18)
+                                : const Icon(Icons.delete_outline_rounded,
+                                    size: 19),
+                            label: Text(_busyProducts.contains(product.id)
+                                ? 'بيتحذف...'
+                                : 'حذف'),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

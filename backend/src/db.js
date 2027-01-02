@@ -641,6 +641,17 @@ async function persistProduct(productId) {
   }
 }
 
+async function deleteProduct(productId) {
+  if (!enabled || !pool) return false;
+  try {
+    await pool.query('DELETE FROM products WHERE id=?', [Number(productId)]);
+    return true;
+  } catch (e) {
+    console.error('MySQL deleteProduct failed:', e.message);
+    return false;
+  }
+}
+
 // كتابة التعديلات راجعة للقاعدة بعد أي عملية كتابة. من غير قاعدة: لا شيء.
 async function persist() {
   if (!enabled || !pool) return false;
@@ -705,6 +716,7 @@ function middleware(req, res, next) {
           const handlerPersisted =
             createOrder || statusMatch ||
             path.startsWith('/api/delivery/') ||
+            /^\/api\/shops\/\d+\/products\/\d+$/.test(path) ||
             /^\/api\/shops\/\d+\/hours$/.test(path);
           const save = isLogin ? Promise.resolve(true)
             : handlerPersisted ? Promise.resolve(true)
@@ -745,7 +757,7 @@ function middleware(req, res, next) {
 }
 
 module.exports = {
-  init, persist, insertNotificationRows, insertOrderAtomic, claimOrderAtomic, transitionOrderAtomic, persistShop, persistProduct, persistUser, persistReview, persistOrder, persistOrderStatus, persistOrderLocation, persistNotifications, refresh, refreshOrders, refreshNotifications, middleware, CREATE_TABLES,
+  init, persist, insertNotificationRows, insertOrderAtomic, claimOrderAtomic, transitionOrderAtomic, persistShop, persistProduct, deleteProduct, persistUser, persistReview, persistOrder, persistOrderStatus, persistOrderLocation, persistNotifications, refresh, refreshOrders, refreshNotifications, middleware, CREATE_TABLES,
   get enabled() { return enabled; },
   _resetForTests() { pool = null; initPromise = null; enabled = false; persistChain = Promise.resolve(); },
 };

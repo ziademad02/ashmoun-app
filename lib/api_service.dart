@@ -187,6 +187,13 @@ class Api {
         timeout: timeout,
       );
 
+  static Future<dynamic> _delete(String p,
+          {Duration timeout = kApiTimeout}) =>
+      _send(
+        () => http.delete(Uri.parse('$kApiBase$p'), headers: _headers),
+        timeout: timeout,
+      );
+
 
   // دخول بحساب ودور: user / owner / admin.
   // لا يوجد دخول محلي احتياطي؛ لازم الباك إند يتحقق ويرجع توكن.
@@ -517,6 +524,20 @@ class Api {
         '/shops/$shopId/products',
         {'name': name, 'price': price, 'imageUrl': imageUrl},
         timeout: kOrderTimeout));
+  }
+
+  static Future<Product> updateProduct(
+      int shopId, int productId, String name, double price,
+      String? imageUrl) async {
+    return Product.fromJson(await _patch(
+        '/shops/$shopId/products/$productId',
+        {'name': name, 'price': price, 'imageUrl': imageUrl},
+        timeout: kOrderTimeout));
+  }
+
+  static Future<void> deleteProduct(int shopId, int productId) async {
+    await _delete('/shops/$shopId/products/$productId',
+        timeout: kOrderTimeout);
   }
 
   // إشعارات داخل التطبيق: طلب جديد لصاحب المحل وتغيّر حالة للعميل.

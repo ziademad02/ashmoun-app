@@ -924,26 +924,53 @@ function createShop(body = {}, ownerId = null) {
   return shopWithRating(shop);
 }
 
-function addProduct(shopId, b = {}) {
-  const shop = shops.find((s) => s.id === Number(shopId));
-  if (!shop) throw new Error('المحل مش موجود');
-  const name = String(b.name || '').trim().replace(/\s+/g, ' ');
+function validateProductFields(b = {}, current = {}) {
+  const name = String(b.name ?? current.name ?? '').trim().replace(/\s+/g, ' ');
   if (name.length < 2 || name.length > 120) throw new Error('اكتب اسم المنتج أو الخدمة');
-  const price = Number(b.price);
+  const price = Number(b.price ?? current.price);
   if (!Number.isFinite(price) || price < 0 || price > 1000000) throw new Error('اكتب السعر صح');
-  const imageUrl = String(b.imageUrl || '').trim();
+  const imageUrl = String(
+    Object.prototype.hasOwnProperty.call(b, 'imageUrl') ? (b.imageUrl || '') : (current.imageUrl || ''),
+  ).trim();
   const isDataImage = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(imageUrl);
   if (imageUrl && !/^https?:\/\//i.test(imageUrl) && !isDataImage) throw new Error('رابط صورة المنتج غير صحيح');
   if (isDataImage && imageUrl.length > 220000) throw new Error('صورة المنتج كبيرة، اختار صورة أصغر');
+  return { name, price: Math.round(price * 100) / 100, imageUrl: imageUrl || null };
+}
+
+function addProduct(shopId, b = {}) {
+  const shop = shops.find((s) => s.id === Number(shopId));
+  if (!shop) {
+    const e = new Error('المحل مش موجود'); e.status = 404; throw e;
+  }
   const p = {
     id: nextProductId++,
     shopId: Number(shopId),
-    name,
-    price: Math.round(price * 100) / 100,
-    imageUrl: imageUrl || null,
+    ...validateProductFields(b),
   };
   products.push(p);
   return p;
+}
+
+function findProduct(shopId, productId) {
+  const product = products.find((p) =>
+    p.id === Number(productId) && p.shopId === Number(shopId));
+  if (!product) {
+    const e = new Error('المنتج مش موجود في المحل ده'); e.status = 404; throw e;
+  }
+  return product;
+}
+
+function updateProduct(shopId, productId, b = {}) {
+  const product = findProduct(shopId, productId);
+  Object.assign(product, validateProductFields(b, product));
+  return product;
+}
+
+function deleteProduct(shopId, productId) {
+  const product = findProduct(shopId, productId);
+  products.splice(products.indexOf(product), 1);
+  return { ...product, deleted: true };
 }
 
 function listReviews(shopId) {
@@ -1030,6 +1057,8 @@ module.exports = {
   adminSummary,
   adminOverview,
   addProduct,
+  updateProduct,
+  deleteProduct,
   listReviews,
   addReview,
   createShop,
