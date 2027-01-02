@@ -932,7 +932,9 @@ function addProduct(shopId, b = {}) {
   const price = Number(b.price);
   if (!Number.isFinite(price) || price < 0 || price > 1000000) throw new Error('اكتب السعر صح');
   const imageUrl = String(b.imageUrl || '').trim();
-  if (imageUrl && !/^https?:\/\//i.test(imageUrl)) throw new Error('رابط صورة المنتج غير صحيح');
+  const isDataImage = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(imageUrl);
+  if (imageUrl && !/^https?:\/\//i.test(imageUrl) && !isDataImage) throw new Error('رابط صورة المنتج غير صحيح');
+  if (isDataImage && imageUrl.length > 220000) throw new Error('صورة المنتج كبيرة، اختار صورة أصغر');
   const p = {
     id: nextProductId++,
     shopId: Number(shopId),

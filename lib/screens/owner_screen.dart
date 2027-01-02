@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../api_service.dart';
@@ -157,7 +158,7 @@ class _State extends State<OwnerScreen> {
   Future<void> _addProduct() async {
     final name = TextEditingController();
     final price = TextEditingController();
-    String? imagePath;
+    String? imageData;
     final itemLabel = _delivery ? 'منتج' : 'خدمة';
     await showModalBottomSheet<void>(
       context: context,
@@ -190,15 +191,25 @@ class _State extends State<OwnerScreen> {
                 onPressed: () async {
                   final x = await ImagePicker().pickImage(
                       source: ImageSource.gallery,
-                      imageQuality: 60,
-                      maxWidth: 800);
-                  if (x != null) setSheet(() => imagePath = x.path);
+                      imageQuality: 45,
+                      maxWidth: 500);
+                  if (x != null) {
+                    final bytes = await x.readAsBytes();
+                    final ext = x.name.split('.').last.toLowerCase();
+                    final mime = ext == 'png'
+                        ? 'png'
+                        : ext == 'webp'
+                            ? 'webp'
+                            : 'jpeg';
+                    setSheet(() => imageData =
+                        'data:image/$mime;base64,${base64Encode(bytes)}');
+                  }
                 },
-                icon: Icon(imagePath == null
+                icon: Icon(imageData == null
                     ? Icons.add_a_photo_outlined
                     : Icons.check_circle_outlined),
                 label: Text(
-                    imagePath == null ? 'اختيار صورة' : 'تم اختيار الصورة',
+                    imageData == null ? 'اختيار صورة' : 'تم اختيار الصورة',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis),
               ),
@@ -225,11 +236,31 @@ class _State extends State<OwnerScreen> {
               const SizedBox(height: 20),
               FilledButton(
                 onPressed: () async {
-                  if (name.text.trim().isEmpty) return;
-                  await Api.addProduct(shopId, name.text.trim(),
-                      double.tryParse(price.text) ?? 0, imagePath);
+                  final parsedPrice =
+                      double.tryParse(price.text.trim().replaceAll(',', '.'));
+                  if (name.text.trim().length < 2 || parsedPrice == null) {
+                    ScaffoldMessenger.of(sheetContext).showSnackBar(
+                        const SnackBar(
+                            content: Text('اكتب اسم المنتج وسعره صح')));
+                    return;
+                  }
+                  try {
+                    await Api.addProduct(shopId, name.text.trim(),
+                        parsedPrice, imageData);
+                  } catch (e) {
+                    if (sheetContext.mounted) {
+                      ScaffoldMessenger.of(sheetContext).showSnackBar(SnackBar(
+                          content: Text(e.toString().replaceFirst(
+                              'Exception: ', 'ما اتحفظش: '))));
+                    }
+                    return;
+                  }
                   if (sheetContext.mounted) Navigator.pop(sheetContext);
-                  if (mounted) setState(_reload);
+                  if (mounted) {
+                    setState(_reload);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('اتحفظ المنتج')));
+                  }
                 },
                 child: Text('حفظ $itemLabel',
                     maxLines: 1, overflow: TextOverflow.ellipsis),

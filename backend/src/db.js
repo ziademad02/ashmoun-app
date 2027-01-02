@@ -15,7 +15,7 @@ const CREATE_TABLES = [
   `CREATE TABLE IF NOT EXISTS categories (id INT PRIMARY KEY, name VARCHAR(100), icon VARCHAR(40), image_url TEXT, delivery TINYINT DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS users (id INT PRIMARY KEY, name VARCHAR(150), phone VARCHAR(30) UNIQUE, email VARCHAR(190) UNIQUE, password_hash VARCHAR(255), password_salt VARCHAR(64), role VARCHAR(20) DEFAULT 'user', shop_id INT NULL, google_id VARCHAR(80) NULL, is_active TINYINT DEFAULT 1, seed_key VARCHAR(30) NULL, is_available TINYINT DEFAULT 1, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(role), INDEX(shop_id))`,
   `CREATE TABLE IF NOT EXISTS shops (id INT PRIMARY KEY, category_id INT, owner_id INT NULL, name VARCHAR(200), description TEXT, phone VARCHAR(30), image_url TEXT, delivery TINYINT DEFAULT 0, is_open TINYINT DEFAULT 1, opening_time VARCHAR(5) DEFAULT '09:00', closing_time VARCHAR(5) DEFAULT '23:00', area VARCHAR(150), eta_minutes INT NULL, delivery_fee DECIMAL(10,2) NULL, lat DOUBLE NULL, lng DOUBLE NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`,
-  `CREATE TABLE IF NOT EXISTS products (id INT PRIMARY KEY, shop_id INT, name VARCHAR(200), price DECIMAL(10,2), image_url TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(shop_id))`,
+  `CREATE TABLE IF NOT EXISTS products (id INT PRIMARY KEY, shop_id INT, name VARCHAR(200), price DECIMAL(10,2), image_url MEDIUMTEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(shop_id))`,
   `CREATE TABLE IF NOT EXISTS reviews (id INT PRIMARY KEY, shop_id INT, user_id INT NULL, customer_name VARCHAR(100), stars INT, comment TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(shop_id))`,
   `CREATE TABLE IF NOT EXISTS orders (id INT PRIMARY KEY, shop_id INT, customer_user_id INT NULL, shop_name VARCHAR(200), shop_phone VARCHAR(30), type VARCHAR(20) DEFAULT 'order', delivery TINYINT DEFAULT 1, customer_name VARCHAR(100), customer_phone VARCHAR(30), address TEXT, location_name TEXT, customer_lat DOUBLE NULL, customer_lng DOUBLE NULL, shop_lat DOUBLE NULL, shop_lng DOUBLE NULL, order_text TEXT, note TEXT, status VARCHAR(30) DEFAULT 'pending', reject_reason VARCHAR(30) NULL, total DECIMAL(10,2) NULL, commission DECIMAL(10,2) DEFAULT 0, delivery_fee DECIMAL(10,2) DEFAULT 0, delivery_user_id INT NULL, delivery_name VARCHAR(150) NULL, delivery_phone VARCHAR(30) NULL, accepted_at TIMESTAMP NULL, picked_up_at TIMESTAMP NULL, delivered_at TIMESTAMP NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(shop_id), INDEX(status), INDEX(delivery_user_id))`,
   `CREATE TABLE IF NOT EXISTS order_items (id INT AUTO_INCREMENT PRIMARY KEY, order_id INT, product_id INT, product_name VARCHAR(200), price DECIMAL(10,2), quantity INT, line_total DECIMAL(10,2), image_url TEXT, INDEX(order_id))`,
@@ -218,6 +218,8 @@ async function init(options = {}) {
         'ALTER TABLE users MODIFY id INT AUTO_INCREMENT',
         'ALTER TABLE shops MODIFY id INT AUTO_INCREMENT',
         'ALTER TABLE products MODIFY id INT AUTO_INCREMENT',
+        'ALTER TABLE products MODIFY image_url MEDIUMTEXT',
+        'ALTER TABLE order_items MODIFY image_url MEDIUMTEXT',
         'ALTER TABLE reviews MODIFY id INT AUTO_INCREMENT',
       ]) { try { await pool.query(sql); } catch (_) {} }
       // أي عمود ناقص في جداول قديمة يضاف مرة واحدة (فحص واحد بدل

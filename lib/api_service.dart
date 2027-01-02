@@ -511,21 +511,12 @@ class Api {
 
   static Future<Product> addProduct(
       int shopId, String name, double price, String? imageUrl) async {
-    try {
-      return Product.fromJson(await _post('/shops/$shopId/products',
-          {'name': name, 'price': price, 'imageUrl': imageUrl}));
-    } catch (_) {
-      demoMode.value = true;
-      final product = Product.fromJson({
-        'id': _nextDemoProductId++,
-        'shopId': shopId,
-        'name': name,
-        'price': price,
-        'imageUrl': null,
-      });
-      _demoAddedProducts.add(product);
-      return product;
-    }
+    // لا fallback محلي هنا: لو السيرفر رفض، صاحب المحل لازم يشوف السبب
+    // بدل ما المنتج يظهر لحظة ويختفي بعد التحديث.
+    return Product.fromJson(await _post(
+        '/shops/$shopId/products',
+        {'name': name, 'price': price, 'imageUrl': imageUrl},
+        timeout: kOrderTimeout));
   }
 
   // إشعارات داخل التطبيق: طلب جديد لصاحب المحل وتغيّر حالة للعميل.

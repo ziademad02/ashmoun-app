@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'models.dart';
@@ -386,17 +387,31 @@ class ShopThumb extends StatelessWidget {
       alignment: Alignment.center,
       child: Icon(icon, size: size * 0.42, color: kGreenDark),
     );
-    if (imageUrl == null || !imageUrl!.startsWith('http')) return fallback;
+    if (imageUrl == null ||
+        (!imageUrl!.startsWith('http') &&
+            !imageUrl!.startsWith('data:image/'))) {
+      return fallback;
+    }
+    final image = imageUrl!.startsWith('data:image/')
+        ? Image.memory(
+            base64Decode(imageUrl!.split(',').last),
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            cacheWidth: (size * 3).round(),
+            errorBuilder: (_, __, ___) => fallback,
+          )
+        : Image.network(
+            imageUrl!,
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            cacheWidth: (size * 3).round(),
+            errorBuilder: (_, __, ___) => fallback,
+          );
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
-      child: Image.network(
-        imageUrl!,
-        width: size,
-        height: size,
-        fit: BoxFit.cover,
-        cacheWidth: (size * 3).round(),
-        errorBuilder: (_, __, ___) => fallback,
-      ),
+      child: image,
     );
   }
 }

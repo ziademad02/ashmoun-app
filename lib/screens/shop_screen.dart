@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../api_service.dart';
 import '../models.dart';
@@ -529,7 +530,16 @@ return const SkeletonList(message: 'بنجيب منتجات المحل...');
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (p.imageUrl != null && p.imageUrl!.startsWith('http'))
+                  if (p.imageUrl != null &&
+                      p.imageUrl!.startsWith('data:image/'))
+                    Image.memory(
+                      base64Decode(p.imageUrl!.split(',').last),
+                      fit: BoxFit.cover,
+                      cacheWidth: 480,
+                      errorBuilder: (_, __, ___) => _thumbFallback(),
+                    )
+                  else if (p.imageUrl != null &&
+                      p.imageUrl!.startsWith('http'))
                     Image.network(
                       p.imageUrl!,
                       fit: BoxFit.cover,
