@@ -9,14 +9,14 @@ for (const id of [1, 2, 5]) {
   const shop = store.shops.find((x) => x.id === id);
   shop.openingTime = '00:00'; shop.closingTime = '00:00'; shop.manualOpen = true;
 }
-const inside = { customerLat: 30.302, customerLng: 30.985 };
+const inside = { customerLat: 30.302, customerLng: 30.985, address: 'شارع الجمهورية، أشمون' };
 const driver = { id: 9001, name: 'دليفري اختبار', phone: '01090000001', role: 'delivery', isAvailable: true };
 
 test('commission', () => assert.equal(commissionFor(200, 10), 20));
 
 test('order flow + commission (text only, backward compatible)', () => {
   const o = store.createOrder(
-    { shopId: 1, customerName: 'زياد', customerPhone: '0100', ...inside, text: 'سكر وشاي' },
+    { shopId: 1, customerName: 'زياد', customerPhone: '0100', ...inside, address: 'شارع الجمهورية، أشمون', text: 'سكر وشاي' },
     10,
   );
   assert.equal(o.status, 'pending');
@@ -34,7 +34,7 @@ test('tap-to-order: items total computed from product prices', () => {
       shopId: 1,
       customerName: 'زياد',
       customerPhone: '0100', ...inside,
-      address: 'أشمون',
+      address: 'شارع الجمهورية، أشمون',
       items: [
         { productId: 1, quantity: 2 }, // سكر 35 ×2 = 70
         { productId: 4, quantity: 1 }, // شاي 65
@@ -206,7 +206,7 @@ test('listing shop: no order, no booking, no tracking', () => {
 test('delivery order carries delivery flag and rejects non-delivery status', () => {
   const o = store.createOrder({
     shopId: 5, customerName: 'أ', customerPhone: '0100', ...inside,
-    address: 'أشمون',
+    address: 'شارع الجمهورية، أشمون',
     items: [{ productId: 9, quantity: 1 }],
   }, 10);
   assert.equal(o.delivery, true);
@@ -257,7 +257,7 @@ test('owner shop has a seeded pending delivery order with map coords', () => {
 test('new order carries shop/customer coords and full delivery flow to delivered', () => {
   const o = store.createOrder({
     shopId: 1, customerName: 'عميل', customerPhone: '01011111111',
-    address: 'أشمون', customerLat: 30.31, customerLng: 30.99,
+    address: 'شارع الجمهورية، أشمون', customerLat: 30.31, customerLng: 30.99,
     items: [{ productId: 1, quantity: 1 }],
   }, 10);
   assert.equal(o.customerLat, 30.31);

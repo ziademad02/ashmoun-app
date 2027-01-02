@@ -199,7 +199,9 @@ class _State extends State<LocationPickerScreen> {
                     _error ??
                         (_resolving
                             ? 'بنجيب اسم المكان من الخريطة...'
-                            : 'العنوان: ${_placeName ?? 'أشمون'}${_accuracy == null ? '' : ' (دقة ±${_accuracy!.round()} متر)'}'),
+                            : LocationService.isDetailedAddress(_placeName)
+                                ? 'العنوان: $_placeName${_accuracy == null ? '' : ' (دقة ±${_accuracy!.round()} متر)'}'
+                                : 'الموقع اتحدد على الخريطة، وهتكتب الشارع أو علامة مميزة في آخر خطوة'),
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,

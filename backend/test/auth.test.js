@@ -38,7 +38,7 @@ test('owner cannot accept order (delivery does); no token gets 401', async () =>
       },
       body: JSON.stringify({
         shopId: 1, customerName: 'اختبار', customerPhone: '01011111111',
-        address: 'أشمون', customerLat: 30.302, customerLng: 30.985, items: [{ productId: 1, quantity: 1 }],
+        address: 'شارع الجمهورية، أشمون', customerLat: 30.302, customerLng: 30.985, items: [{ productId: 1, quantity: 1 }],
       }),
     }));
     assert.equal(created.status, 200);

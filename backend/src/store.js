@@ -254,6 +254,60 @@ function validCoord(v, min, max) {
   return v != null && Number.isFinite(n) && n >= min && n <= max && n !== 0 ? n : null;
 }
 
+// عنوان التوصيل لازم يكون شارع/منطقة/علامة، مش «أشمون» لوحدها.
+// أشمون كبيرة، والدليفري محتاج يعرف فين بالظبط جوه المدينة.
+function cleanAddressPart(value) {
+  return String(value || '')
+    .replace(/،?\s*نقطة التوصيل:\s*-?\d+\.\d+\s*,\s*-?\d+\.\d+/g, '')
+    .replace(/^-?\d+\.\d+\s*,\s*-?\d+\.\d+$/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 300);
+}
+function normalizeAddressText(value) {
+  return cleanAddressPart(value)
+    .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .replace(/[،,؛;.\-_/()]/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+}
+const VAGUE_ADDRESSES = new Set([
+  '', 'اشمون', 'مدينه اشمون', 'مركز اشمون', 'محافظه المنوفيه',
+  'المنوفيه', 'مصر', 'موقعك المحدد في اشمون',
+  'موقع العميل المحدد في اشمون', 'موقع العميل المحدد على الخريطه في اشمون',
+]);
+function isDetailedAddress(value) {
+  const normalized = normalizeAddressText(value);
+  if (VAGUE_ADDRESSES.has(normalized)) return false;
+  const detail = normalized.split(' ')
+    .filter((w) => !['اشمون', 'المنوفيه', 'محافظه', 'مصر', 'مركز', 'مدينه'].includes(w))
+    .join(' ').trim();
+  return detail.replace(/[\d\s]/g, '').length >= 3;
+}
+function mergeDetailedAddress(address, locationName) {
+  const written = cleanAddressPart(address);
+  const gps = cleanAddressPart(locationName);
+  const writtenDetailed = isDetailedAddress(written);
+  const gpsDetailed = isDetailedAddress(gps);
+  let full = '';
+  if (writtenDetailed && gpsDetailed) {
+    const w = normalizeAddressText(written);
+    const g = normalizeAddressText(gps);
+    if (w.includes(g)) full = written;
+    else if (g.includes(w)) full = gps;
+    else full = `${written}، ${gps}`;
+  } else if (writtenDetailed) full = written;
+  else if (gpsDetailed) full = gps;
+  if (full && !normalizeAddressText(full).includes('اشمون')) full = `${full}، أشمون`;
+  return full.slice(0, 300);
+}
+function displayAddressForOrder(order) {
+  const full = mergeDetailedAddress(order && order.address, order && order.locationName);
+  if (full) return full;
+  return order && order.customerLat != null && order.customerLng != null
+    ? 'موقع العميل المحدد على الخريطة في أشمون'
+    : 'أشمون';
+}
+
 function createOrder(body, commissionPercent = 10, now = new Date()) {
   const note = String(body.note || '').trim();
   const text = String(body.text || '').trim();
@@ -270,6 +324,11 @@ function createOrder(body, commissionPercent = 10, now = new Date()) {
     const label = shopHoursLabel(shop);
     const err = new Error(`المحل قافل دلوقتي${label ? `، مواعيده ${label}` : ''}. اطلب لما يفتح`);
     err.status = 409; err.code = 'SHOP_CLOSED'; throw err;
+  }
+  const fullAddress = mergeDetailedAddress(body.address, body.locationName);
+  if (!fullAddress) {
+    const err = new Error('اكتب الشارع أو المنطقة أو علامة مميزة في عنوان التوصيل، «أشمون» لوحدها مش كفاية عشان الدليفري يوصلك');
+    err.status = 400; err.code = 'ADDRESS_TOO_VAGUE'; throw err;
   }
   const items = buildOrderItems(shop.id, body.items);
   if (!items.length && !note && !text) {
@@ -292,9 +351,13 @@ function createOrder(body, commissionPercent = 10, now = new Date()) {
     customerUserId: Number(body.customerUserId) || null,
     customerName: body.customerName,
     customerPhone: body.customerPhone,
-    address: body.address || '',
-    // اسم المكان من GPS (Nominatim) أو إحداثيات لو معرفناش الاسم.
-    locationName: String(body.locationName || '').trim().slice(0, 300),
+    // العنوان الكامل المحفوظ: الشارع المكتوب و/أو اسم مكان GPS الدقيق.
+    // لو واحد فيهم «أشمون» بس والتاني فيه شارع، الشارع هو اللي يتحفظ ويظهر.
+    address: fullAddress,
+    displayAddress: fullAddress,
+    locationName: isDetailedAddress(body.locationName)
+      ? cleanAddressPart(body.locationName)
+      : fullAddress,
     shopLat: shop.lat ?? null,
     shopLng: shop.lng ?? null,
     // موقع العميل لو التطبيق بعته، وإلا نقطة قريبة من المحل في أشمون للخريطة.
@@ -452,6 +515,9 @@ function publicOrderForDelivery(order, driverId) {
   const shop = shops.find((x) => x.id === Number(order.shopId));
   const base = {
     ...order,
+    address: displayAddressForOrder(order),
+    locationName: displayAddressForOrder(order),
+    displayAddress: displayAddressForOrder(order),
     shopArea: shop ? shop.area || '' : '',
     shopLat: order.shopLat ?? (shop ? shop.lat : null),
     shopLng: order.shopLng ?? (shop ? shop.lng : null),
@@ -465,6 +531,7 @@ function publicOrderForDelivery(order, driverId) {
     ...base,
     customerName: '', customerPhone: '', address: '',
     locationName: shop ? shop.area || '' : '',
+    displayAddress: shop ? shop.area || '' : '',
     customerLat: null, customerLng: null,
     deliveryName: '', deliveryPhone: '',
   };
@@ -627,7 +694,9 @@ function adminOverview(users = [], commissionPercent = 10) {
       categoryName: shop ? ((categoryOf(shop) || {}).name || '') : '',
       ownerName: owner ? owner.name : '',
       ownerPhone: owner ? owner.phone : '',
-      locationName: o.locationName || o.address || '',
+      address: displayAddressForOrder(o),
+      locationName: displayAddressForOrder(o),
+      displayAddress: displayAddressForOrder(o),
     };
   });
   const enrichedProducts = products.map((p) => {
@@ -964,6 +1033,7 @@ module.exports = {
   createShop,
   parseTimeToMinutes, cairoMinutes, cairoDateKey, isShopOpenAt, shopHoursLabel, updateShopHours,
   ORDER_TRANSITIONS, ASHMOUN_BOUNDARY, isInsideAshmoun, assertInsideAshmoun, claimOrder, advanceDeliveryOrder, publicOrderForDelivery, deliveryDashboard, adminDeliveryDashboard, deliveryEarnings,
+  isDetailedAddress, mergeDetailedAddress, displayAddressForOrder,
   createNotification,
   notifyNewOrder,
   notifyDeliveryClaim,

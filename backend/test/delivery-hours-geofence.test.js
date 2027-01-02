@@ -9,7 +9,7 @@ const geofence = require('../src/geofence');
 const suffix = String(Date.now()).slice(-7);
 let phoneSeq = 0;
 const nextPhone = () => `010${String(phoneSeq++).padStart(3, '0')}${suffix.slice(-5)}`;
-const inside = { customerLat: 30.302, customerLng: 30.985 };
+const inside = { customerLat: 30.302, customerLng: 30.985 , address: 'شارع الجمهورية، أشمون' };
 
 function makeShop(hours = {}) {
   const shop = store.createShop({
@@ -95,7 +95,7 @@ test('shop hours: normal, overnight, boundaries, manual close and 24h', () => {
 test('closed shop and outside/missing location cannot create order', () => {
   const { shop, product } = makeShop({ openingTime: '09:00', closingTime: '10:00' });
   const base = {
-    shopId: shop.id, customerName: 'عميل', customerPhone: '01011111111',
+    shopId: shop.id, customerName: 'عميل', customerPhone: '01011111111', address: 'شارع الجمهورية، أشمون',
     items: [{ productId: product.id, quantity: 1 }],
   };
   // 12:00 القاهرة = 10:00Z، بعد الإغلاق.

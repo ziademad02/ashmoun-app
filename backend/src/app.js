@@ -135,11 +135,19 @@ app.get('/api/orders', auth.requireRole('user','owner','admin','delivery'), wrap
   return store.listOrders({shopId, status:req.query.status})
     .filter(order => canAccessOrder(req.user, order))
     .map(order => req.user.role === 'delivery'
-      ? store.publicOrderForDelivery(order, req.user.id) : order);
+      ? store.publicOrderForDelivery(order, req.user.id)
+      : { ...order, address: store.displayAddressForOrder(order),
+          locationName: store.displayAddressForOrder(order),
+          displayAddress: store.displayAddressForOrder(order) });
 }));
 // طلب واحد مباشرة لشاشة متابعة العميل (polling كل 8 ثواني).
 app.get('/api/orders/:id', auth.requireRole('user','owner','admin','delivery'),
-  wrap(req=>findAccessibleOrder(req)));
+  wrap(req=>{
+    const order = findAccessibleOrder(req);
+    return { ...order, address: store.displayAddressForOrder(order),
+      locationName: store.displayAddressForOrder(order),
+      displayAddress: store.displayAddressForOrder(order) };
+  }));
 app.post('/api/orders', auth.requireRole('user'), wrapAsync(async req=>{
   const body = { ...(req.body || {}) };
   // ما نثقش في customerUserId جاي من العميل؛ الحساب من التوكن بس.

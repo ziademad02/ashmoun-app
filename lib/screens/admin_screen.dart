@@ -802,9 +802,11 @@ class _State extends State<AdminScreen> {
           _line(Icons.person_outlined,
               '${_str(o['customerName'])} • ${_str(o['customerPhone'])}'),
           _line(Icons.location_on_outlined,
-              _str(o['locationName']).isNotEmpty
-                  ? _str(o['locationName'])
-                  : _str(o['address'])),
+              _str(o['displayAddress']).isNotEmpty
+                  ? _str(o['displayAddress'])
+                  : (_str(o['address']).length >= _str(o['locationName']).length
+                      ? _str(o['address'])
+                      : _str(o['locationName']))),
           _line(Icons.shopping_bag_outlined, _str(o['text'])),
           if (_str(o['note']).isNotEmpty)
             _line(Icons.edit_note_outlined, _str(o['note'])),

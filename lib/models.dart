@@ -231,22 +231,62 @@ class Order {
             _coord(j['customerLat']) != null && _coord(j['customerLng']) != null,
         createdAt = j['createdAt'] ?? '';
 
-  // العنوان اللي يظهر للعميل والمحل والإدارة: العنوان المكتوب الدقيق
-  // واسم مكان GPS مع بعض، مش المحافظة لوحدها لو فيه تفاصيل تانية.
+  // العنوان اللي يظهر للعميل والدليفري والمحل والإدارة: الشارع الكامل.
+  // «أشمون» لوحدها عنوان عام وما تغطيش أبدًا على شارع مكتوب أو GPS دقيق.
   String get displayAddress {
     String clean(String value) => value
         .replaceAll(RegExp(r'،?\s*نقطة التوصيل:\s*-?\d+\.\d+\s*,\s*-?\d+\.\d+'), '')
         .replaceAll(RegExp(r'^-?\d+\.\d+\s*,\s*-?\d+\.\d+$'), '')
+        .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
+    String normalize(String value) => clean(value)
+        .replaceAll(RegExp(r'[أإآ]'), 'ا')
+        .replaceAll('ة', 'ه')
+        .replaceAll('ى', 'ي')
+        .replaceAll(RegExp(r'[،,؛;.\-_/()]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    bool detailed(String value) {
+      final n = normalize(value);
+      const vague = {
+        '', 'اشمون', 'مدينه اشمون', 'مركز اشمون', 'محافظه المنوفيه',
+        'المنوفيه', 'مصر', 'موقعك المحدد في اشمون',
+        'موقع العميل المحدد في اشمون',
+        'موقع العميل المحدد على الخريطه في اشمون',
+      };
+      if (vague.contains(n)) return false;
+      final detail = n
+          .split(' ')
+          .where((w) => !{'اشمون', 'المنوفيه', 'محافظه', 'مصر', 'مركز', 'مدينه'}.contains(w))
+          .join(' ')
+          .replaceAll(RegExp(r'[\d\s]'), '');
+      return detail.length >= 3;
+    }
+
     final written = clean(address);
     final gps = clean(locationName);
-    final genericGps = gps.isEmpty || gps == 'محافظة المنوفية' || gps == 'المنوفية' || gps == 'مصر';
-    if (written.isNotEmpty && gps.isNotEmpty && !genericGps && written != gps && !written.contains(gps) && !gps.contains(written)) {
-      return '$written، $gps';
+    String full = '';
+    if (detailed(written) && detailed(gps)) {
+      final w = normalize(written);
+      final g = normalize(gps);
+      if (w.contains(g)) {
+        full = written;
+      } else if (g.contains(w)) {
+        full = gps;
+      } else {
+        full = '$written، $gps';
+      }
+    } else if (detailed(written)) {
+      full = written;
+    } else if (detailed(gps)) {
+      full = gps;
     }
-    if (written.isNotEmpty) return written;
-    if (!genericGps) return gps;
-    return hasCustomerLocation ? 'موقعك المحدد في أشمون' : 'أشمون';
+    if (full.isNotEmpty) {
+      return normalize(full).contains('اشمون') ? full : '$full، أشمون';
+    }
+    return hasCustomerLocation
+        ? 'موقع العميل المحدد على الخريطة في أشمون'
+        : 'أشمون';
   }
 
   Order copyWith({String? status, double? total, String? rejectReason}) {

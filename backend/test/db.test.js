@@ -38,7 +38,7 @@ test('mysql: auto-create tables and seed with injected pool', async () => {
 
   // كتابة طلب جديد تتحفظ في القاعدة
   const order = store.createOrder({
-    shopId: 1, customerName: 'زياد', customerPhone: '01011111111', customerLat: 30.302, customerLng: 30.985,
+    shopId: 1, customerName: 'زياد', customerPhone: '01011111111', address: 'شارع الجمهورية، أشمون', customerLat: 30.302, customerLng: 30.985,
     items: [{ productId: 1, quantity: 1 }],
   }, 10);
   queries.length = 0;

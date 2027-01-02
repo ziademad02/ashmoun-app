@@ -118,8 +118,13 @@ class _State extends State<WriteOrderScreen> {
       _msg(locationError);
       return;
     }
-    if (address.text.trim().isEmpty) {
-      _msg('اكتب عنوان التوصيل أو حدد موقعك عشان يتملى لوحده');
+    if (!LocationService.isDetailedAddress(address.text) &&
+        LocationService.isDetailedAddress(locationName)) {
+      // GPS جاب الشارع والخانة فيها «أشمون» بس: الشارع هو العنوان.
+      address.text = locationName!.trim();
+    }
+    if (!LocationService.isDetailedAddress(address.text)) {
+      _msg('اكتب الشارع أو المنطقة أو علامة مميزة، «أشمون» لوحدها مش كفاية عشان الدليفري يوصلك');
       return;
     }
     setState(() => busy = true);
@@ -170,7 +175,11 @@ class _State extends State<WriteOrderScreen> {
 
   // العنوان التلقائي يتحدث مع كل تحديد أدق، بس ما نمسحش عنوان كتبه العميل.
   void _applyAutoAddress(String name) {
-    if (name.trim().isEmpty || name.trim() == 'محافظة المنوفية') return;
+    // ما نملاش الخانة بعنوان عام؛ العميل يكتب الشارع/علامة بنفسه.
+    if (!LocationService.isDetailedAddress(name)) {
+      if (address.text == _autoAddress) address.clear();
+      return;
+    }
     if (!_addressEdited || address.text.trim().isEmpty || address.text == _autoAddress) {
       _autoAddress = name;
       address.text = name;
@@ -392,7 +401,9 @@ class _State extends State<WriteOrderScreen> {
                   ? 'بنحدد موقعك عشان العنوان يتملى لوحده ونتأكد إنه داخل أشمون. لو GPS مش شغال اختر مكانك من الخريطة.'
                   : resolvingPlace
                       ? 'بنجيب اسم مكانك من الخريطة...'
-                      : 'موقعك: ${locationName ?? 'موقعك المحدد في أشمون'}${locationAccuracy == null ? '' : ' (دقة ±${locationAccuracy!.round()} متر)'} وهيتحفظ مع الطلب.${(locationAccuracy ?? 0) > 100 ? ' الدقة ضعيفة، اختر مكانك من الخريطة أدق.' : ''}',
+                      : LocationService.isDetailedAddress(locationName)
+                          ? 'موقعك: $locationName${locationAccuracy == null ? '' : ' (دقة ±${locationAccuracy!.round()} متر)'} وهيتحفظ مع الطلب.${(locationAccuracy ?? 0) > 100 ? ' الدقة ضعيفة، اختر مكانك من الخريطة أدق.' : ''}'
+                          : 'حددنا موقعك على الخريطة، اكتب الشارع أو علامة مميزة في العنوان عشان الدليفري يوصلك.',
               key: ValueKey('$customerLat-$locationName-$resolvingPlace-$_locationError'),
               textAlign: TextAlign.center,
               style: TextStyle(

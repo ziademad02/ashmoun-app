@@ -39,7 +39,7 @@ test('orders are isolated per customer account', async () => {
       method: 'POST',
       body: {
         shopId: 1, customerName: 'من غير حساب', customerPhone: '01099999999',
-        address: 'أشمون', items: [{ productId: 2, quantity: 1 }],
+        address: 'شارع الجمهورية، أشمون', items: [{ productId: 2, quantity: 1 }],
       },
     });
     assert.equal(unauthenticated.status, 401);

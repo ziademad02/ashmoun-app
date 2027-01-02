@@ -85,7 +85,7 @@ test('admin creates real shop owner product; notifications flow owner and custom
         shopId: created.body.shop.id,
         customerName: 'عميل إشعارات',
         customerPhone,
-        address: 'أشمون', customerLat: 30.302, customerLng: 30.985,
+        address: 'شارع الجمهورية، أشمون', customerLat: 30.302, customerLng: 30.985,
         items: [{ productId: product.body.id, quantity: 2 }],
       },
     });

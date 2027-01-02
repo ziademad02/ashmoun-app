@@ -181,13 +181,62 @@ class LocationService {
         clean == 'Monufia Governorate';
   }
 
-  static bool _isVaguePlaceName(String name) {
-    final clean = name.trim();
-    return clean.isEmpty ||
-        clean == 'أشمون' ||
-        clean == 'محافظة المنوفية' ||
-        clean == 'المنوفية' ||
-        clean == 'موقعك المحدد في أشمون';
+  static bool _isVaguePlaceName(String name) => !isDetailedAddress(name);
+
+  // عنوان ينفع الدليفري يوصل بيه: شارع/منطقة/علامة، مش مدينة بس.
+  static bool isDetailedAddress(String? value) {
+    final normalized = (value ?? '')
+        .trim()
+        .replaceAll(RegExp(r'[أإآ]'), 'ا')
+        .replaceAll('ة', 'ه')
+        .replaceAll('ى', 'ي')
+        .replaceAll(RegExp(r'[،,؛;.\-_/()]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    const vague = {
+      '', 'اشمون', 'مدينه اشمون', 'مركز اشمون', 'محافظه المنوفيه',
+      'المنوفيه', 'مصر', 'موقعك المحدد في اشمون',
+      'موقع العميل المحدد في اشمون',
+      'موقع العميل المحدد على الخريطه في اشمون',
+    };
+    if (vague.contains(normalized)) return false;
+    final detail = normalized
+        .split(' ')
+        .where((w) =>
+            !{'اشمون', 'المنوفيه', 'محافظه', 'مصر', 'مركز', 'مدينه'}.contains(w))
+        .join(' ')
+        .replaceAll(RegExp(r'[\d\s]'), '');
+    return detail.length >= 3;
+  }
+
+  // أقرب شارع مسمى من OpenStreetMap لو Nominatim رجع المدينة بس.
+  static String? nearestRoadName(Map<String, dynamic> data, LatLng point) {
+    String? bestName;
+    var bestDistance = double.infinity;
+    for (final raw in (data['elements'] as List? ?? const [])) {
+      if (raw is! Map) continue;
+      final element = raw.cast<String, dynamic>();
+      final tags = (element['tags'] as Map?)?.cast<String, dynamic>() ?? {};
+      final name = (tags['name:ar'] ?? tags['name'] ?? '').toString().trim();
+      if (!isDetailedAddress(name)) continue;
+      final center = (element['center'] as Map?)?.cast<String, dynamic>();
+      final lat = (center?['lat'] as num?)?.toDouble() ??
+          (element['lat'] as num?)?.toDouble();
+      final lng = (center?['lon'] as num?)?.toDouble() ??
+          (element['lon'] as num?)?.toDouble();
+      if (lat == null || lng == null) continue;
+      final dLat = lat - point.latitude;
+      final dLng = lng - point.longitude;
+      final distance = dLat * dLat + dLng * dLng;
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        bestName = name;
+      }
+    }
+    if (bestName == null) return null;
+    return bestName.contains('أشمون') || bestName.contains('اشمون')
+        ? bestName
+        : '$bestName، أشمون';
   }
 
   // اسم المكان الدقيق من إحداثيات GPS عبر OpenStreetMap Nominatim.
@@ -214,10 +263,32 @@ class LocationService {
             jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
         final name = composePlaceName(data, point);
         if (!_isVaguePlaceName(name)) return name;
-        if (zoom == 16) return name;
       } catch (_) {
         continue;
       }
+    }
+    // Nominatim ساعات يرجع «أشمون» بس. نجرب أقرب شارع مسمى حوالين
+    // النقطة من OpenStreetMap قبل ما نطلب من العميل يكتب العنوان بنفسه.
+    try {
+      final query = '[out:json][timeout:5];'
+          'way["highway"]["name"](around:300,${point.latitude},${point.longitude});'
+          'out tags center 20;';
+      final r = await http
+          .post(Uri.https('overpass-api.de', '/api/interpreter'),
+              headers: const {
+                'User-Agent': 'AshmounInYourPocket/1.0 (com.ashmoun.app)',
+                'Content-Type': 'application/x-www-form-urlencoded',
+              },
+              body: {'data': query})
+          .timeout(const Duration(seconds: 8));
+      if (r.statusCode == 200) {
+        final data =
+            jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
+        final road = nearestRoadName(data, point);
+        if (road != null) return road;
+      }
+    } catch (_) {
+      // العميل يقدر يكتب الشارع/علامة مميزة في خانة العنوان.
     }
     return 'أشمون';
   }
