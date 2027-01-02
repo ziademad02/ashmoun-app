@@ -220,6 +220,40 @@ async function init(options = {}) {
         'ALTER TABLE products MODIFY id INT AUTO_INCREMENT',
         'ALTER TABLE reviews MODIFY id INT AUTO_INCREMENT',
       ]) { try { await pool.query(sql); } catch (_) {} }
+      // أي عمود ناقص في جداول قديمة يضاف مرة واحدة (فحص واحد بدل
+      // عشرات الـ ALTER في كل cold start). عمود ناقص واحد كان كفاية
+      // يوقع حفظ الطلب كله بـ 503.
+      try {
+        const REQUIRED_COLUMNS = {
+          shops: { owner_id: 'INT NULL', eta_minutes: 'INT NULL', delivery_fee: 'DECIMAL(10,2) NULL' },
+          orders: {
+            shop_name: 'VARCHAR(200)', shop_phone: 'VARCHAR(30)',
+            type: "VARCHAR(20) DEFAULT 'order'", delivery: 'TINYINT DEFAULT 1',
+            customer_name: 'VARCHAR(100)', customer_phone: 'VARCHAR(30)',
+            address: 'TEXT', order_text: 'TEXT', note: 'TEXT',
+            status: "VARCHAR(30) DEFAULT 'pending'", reject_reason: 'VARCHAR(30) NULL',
+            total: 'DECIMAL(10,2) NULL', commission: 'DECIMAL(10,2) DEFAULT 0',
+          },
+          notifications: {
+            user_id: 'INT NULL', phone: 'VARCHAR(30)', shop_id: 'INT NULL',
+            order_id: 'INT NULL', type: 'VARCHAR(40)', title: 'VARCHAR(200)',
+            body: 'TEXT', status: 'VARCHAR(30) NULL', read_at: 'TIMESTAMP NULL',
+          },
+          users: { email: 'VARCHAR(190) NULL', shop_id: 'INT NULL' },
+          reviews: { user_id: 'INT NULL' },
+          order_items: { image_url: 'TEXT' },
+        };
+        const [existing] = await pool.query(
+          'SELECT TABLE_NAME AS t, COLUMN_NAME AS c FROM information_schema.columns WHERE TABLE_SCHEMA = DATABASE()');
+        const have = new Set((existing || []).map((r) => `${r.t}.${r.c}`));
+        for (const [table, cols] of Object.entries(REQUIRED_COLUMNS)) {
+          for (const [col, def] of Object.entries(cols)) {
+            if (!have.has(`${table}.${col}`)) {
+              try { await pool.query(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`); } catch (_) {}
+            }
+          }
+        }
+      } catch (_) {}
       const loaded = await loadAll(pool);
       if (!loaded) await upsertAll(pool); // بذرة أول مرة
       enabled = true;
@@ -418,80 +452,112 @@ async function refreshOrders() {
 }
 
 
+// ملحوظة مهمة: TiDB بيرفض ALTER ... MODIFY id AUTO_INCREMENT على جداول
+// موجودة، فالإدخال من غير id كان بيقع بـ «Field 'id' doesn't have a
+// default value» والطلب ما يتحفظش (503). عشان كده كل إدخال بـ id صريح،
+// ولو نسخة serverless تانية خدت نفس الرقم نعيد برقم أكبر من MAX(id).
+const isDupEntry = (e) => e && (e.code === 'ER_DUP_ENTRY' || e.errno === 1062);
+
 async function insertNotificationRows(list, executor = pool) {
   if (!enabled || !executor || !list?.length) return true;
   try {
     for (const n of list) {
-      const [result] = await executor.query(
-        'INSERT INTO notifications (user_id,phone,shop_id,order_id,type,title,body,status,read_at) VALUES (?,?,?,?,?,?,?,?,?)',
-        [n.userId || null, n.phone || '', n.shopId || null, n.orderId || null, n.type, n.title, n.body, n.status || null, n.readAt ? new Date(n.readAt) : null]);
-      if (result && result.insertId) n.id = result.insertId;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await executor.query(
+            'INSERT INTO notifications (id,user_id,phone,shop_id,order_id,type,title,body,status,read_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+            [n.id, n.userId || null, n.phone || '', n.shopId || null, n.orderId || null, n.type, n.title, n.body, n.status || null, n.readAt ? new Date(n.readAt) : null]);
+          break;
+        } catch (e) {
+          if (!isDupEntry(e) || attempt >= 7) throw e;
+          const [rows] = await executor.query(
+            'SELECT COALESCE(MAX(id),0)+1 AS nextId FROM notifications');
+          n.id = Number(rows && rows[0] && rows[0].nextId) || n.id + 1;
+        }
+      }
     }
     if (store.setNextIds) store.setNextIds({ notification: Math.max(...list.map((n) => n.id || 0)) + 1 });
     return true;
   } catch (e) {
-    console.error('MySQL insertNotificationRows failed:', e.message);
+    console.error('MySQL insertNotificationRows failed:', e.code || '', e.sqlMessage || e.message);
     return false;
   }
 }
 
 // إنشاء طلب في transaction: قفل صف المحل يمنع سباق «المحل قفل
-// في نفس لحظة الطلب»، وAUTO_INCREMENT يمنع تصادم أرقام الطلبات.
+// في نفس لحظة الطلب». الـ id صريح (TiDB بيرفض AUTO_INCREMENT على جدول
+// موجود) ولو حصل تصادم رقم مع نسخة تانية نعيد المحاولة برقم جديد.
 async function insertOrderAtomic(order, notificationList = []) {
   if (!enabled || !pool) return true;
   if (!pool.getConnection) return persistOrder(order.id);
-  const conn = await pool.getConnection();
-  try {
-    await conn.beginTransaction();
-    const [shopRows] = await conn.query(
-      'SELECT id,is_open,opening_time,closing_time,delivery_fee FROM shops WHERE id=? FOR UPDATE', [order.shopId]);
-    const shopRow = shopRows && shopRows[0];
-    if (!shopRow) { const e = new Error('المحل مش موجود'); e.status = 404; throw e; }
-    const open = store.isShopOpenAt({
-      manualOpen: !!shopRow.is_open,
-      openingTime: shopRow.opening_time || '09:00',
-      closingTime: shopRow.closing_time || '23:00',
-    });
-    if (!open) {
-      const e = new Error('المحل قافل دلوقتي، اطلب لما يفتح');
-      e.status = 409; e.code = 'SHOP_CLOSED'; throw e;
-    }
-    order.deliveryFee = Math.round(Number(shopRow.delivery_fee || order.deliveryFee || 0) * 100) / 100;
-    const [result] = await conn.query(
-      `INSERT INTO orders (shop_id,customer_user_id,shop_name,shop_phone,type,delivery,customer_name,customer_phone,address,location_name,customer_lat,customer_lng,shop_lat,shop_lng,order_text,note,status,reject_reason,total,commission,delivery_fee,delivery_user_id,delivery_name,delivery_phone)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      [order.shopId, order.customerUserId || null, order.shopName || '', order.shopPhone || '', order.type || 'order', 1,
-       order.customerName, order.customerPhone, order.address || '', order.locationName || '',
-       order.customerLat ?? null, order.customerLng ?? null, order.shopLat ?? null, order.shopLng ?? null,
-       order.text || '', order.note || '', order.status, order.rejectReason || null, order.total ?? null,
-       order.commission || 0, order.deliveryFee || 0, null, '', '']);
-    order.id = result.insertId;
-    if (store.setNextIds) store.setNextIds({ order: order.id + 1 });
-    for (const item of order.items || []) {
+  let lastError = null;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      const [shopRows] = await conn.query(
+        'SELECT id,is_open,opening_time,closing_time,delivery_fee FROM shops WHERE id=? FOR UPDATE', [order.shopId]);
+      const shopRow = shopRows && shopRows[0];
+      if (!shopRow) { const e = new Error('المحل مش موجود'); e.status = 404; throw e; }
+      const open = store.isShopOpenAt({
+        manualOpen: !!shopRow.is_open,
+        openingTime: shopRow.opening_time || '09:00',
+        closingTime: shopRow.closing_time || '23:00',
+      });
+      if (!open) {
+        const e = new Error('المحل قافل دلوقتي، اطلب لما يفتح');
+        e.status = 409; e.code = 'SHOP_CLOSED'; throw e;
+      }
+      order.deliveryFee = Math.round(Number(shopRow.delivery_fee || order.deliveryFee || 0) * 100) / 100;
+      if (attempt > 0) {
+        const [rows] = await conn.query(
+          'SELECT COALESCE(MAX(id),0)+1 AS nextId FROM orders');
+        order.id = Number(rows && rows[0] && rows[0].nextId) || order.id + 1;
+        const [nrows] = await conn.query(
+          'SELECT COALESCE(MAX(id),0)+1 AS nextId FROM notifications');
+        let nextNotificationId = Number(nrows && nrows[0] && nrows[0].nextId) || 1;
+        for (const n of notificationList) n.id = nextNotificationId++;
+      }
       await conn.query(
-        'INSERT INTO order_items (order_id,product_id,product_name,price,quantity,line_total,image_url) VALUES (?,?,?,?,?,?,?)',
-        [order.id, item.productId, item.name, item.price, item.quantity, item.lineTotal, item.imageUrl || null]);
+        `INSERT INTO orders (id,shop_id,customer_user_id,shop_name,shop_phone,type,delivery,customer_name,customer_phone,address,location_name,customer_lat,customer_lng,shop_lat,shop_lng,order_text,note,status,reject_reason,total,commission,delivery_fee,delivery_user_id,delivery_name,delivery_phone)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        [order.id, order.shopId, order.customerUserId || null, order.shopName || '', order.shopPhone || '', order.type || 'order', 1,
+         order.customerName, order.customerPhone, order.address || '', order.locationName || '',
+         order.customerLat ?? null, order.customerLng ?? null, order.shopLat ?? null, order.shopLng ?? null,
+         order.text || '', order.note || '', order.status, order.rejectReason || null, order.total ?? null,
+         order.commission || 0, order.deliveryFee || 0, null, '', '']);
+      if (store.setNextIds) store.setNextIds({ order: order.id + 1 });
+      for (const item of order.items || []) {
+        await conn.query(
+          'INSERT INTO order_items (order_id,product_id,product_name,price,quantity,line_total,image_url) VALUES (?,?,?,?,?,?,?)',
+          [order.id, item.productId, item.name, item.price, item.quantity, item.lineTotal, item.imageUrl || null]);
+      }
+      for (const n of notificationList) {
+        n.orderId = order.id;
+        n.body = String(n.body || '').replace(/طلب رقم \d+/, `طلب رقم ${order.id}`);
+        n.title = String(n.title || '').replace(/طلبك رقم \d+/, `طلبك رقم ${order.id}`);
+        await conn.query(
+          'INSERT INTO notifications (id,user_id,phone,shop_id,order_id,type,title,body,status,read_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+          [n.id, n.userId || null, n.phone || '', n.shopId || null, n.orderId, n.type, n.title, n.body, n.status || null, null]);
+      }
+      await conn.commit();
+      if (store.setNextIds && notificationList.length) {
+        store.setNextIds({ notification: Math.max(...notificationList.map((n) => n.id || 0)) + 1 });
+      }
+      return true;
+    } catch (e) {
+      try { await conn.rollback(); } catch (_) {}
+      if (e.status) throw e;
+      lastError = e;
+      if (!isDupEntry(e)) break;
+    } finally {
+      conn.release();
     }
-    for (const n of notificationList) {
-      n.orderId = order.id;
-      n.body = String(n.body || '').replace(/طلب رقم \d+/, `طلب رقم ${order.id}`);
-      n.title = String(n.title || '').replace(/طلبك رقم \d+/, `طلبك رقم ${order.id}`);
-      const [nr] = await conn.query(
-        'INSERT INTO notifications (user_id,phone,shop_id,order_id,type,title,body,status,read_at) VALUES (?,?,?,?,?,?,?,?,?)',
-        [n.userId || null, n.phone || '', n.shopId || null, n.orderId, n.type, n.title, n.body, n.status || null, null]);
-      if (nr && nr.insertId) n.id = nr.insertId;
-    }
-    await conn.commit();
-    return true;
-  } catch (e) {
-    try { await conn.rollback(); } catch (_) {}
-    if (e.status) throw e;
-    console.error('MySQL insertOrderAtomic failed:', e.message);
-    const err = new Error('السيرفر ما قدرش يحفظ الطلب، جرّب تاني');
-    err.status = 503; throw err;
-  } finally {
-    conn.release();
   }
+  console.error('MySQL insertOrderAtomic failed:', lastError && (lastError.code || ''),
+    lastError && (lastError.sqlMessage || lastError.message));
+  const err = new Error('السيرفر ما قدرش يحفظ الطلب، جرّب تاني');
+  err.status = 503; throw err;
 }
 
 // قبول الدليفري ذريًا عبر كل نسخ serverless: UPDATE واحدة مشروطة

@@ -129,18 +129,32 @@ function normalizeShopTime(value, fallback) {
   }
   return String(value).trim();
 }
+// توقيت القاهرة يدويًا: Intl على Vercel رجّع UTC فالمحلات بانت قافلة
+// الصبح وهي فاتحة. مصر UTC+2، وصيفي UTC+3 من آخر جمعة في أبريل
+// (منتصف الليل محلي) لآخر خميس في أكتوبر (منتصف الليل محلي).
+function cairoOffsetHours(date = new Date()) {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) date = new Date();
+  const year = date.getUTCFullYear();
+  const lastWeekdayUtc = (month, weekday) => {
+    const d = new Date(Date.UTC(year, month + 1, 0));
+    while (d.getUTCDay() !== weekday) d.setUTCDate(d.getUTCDate() - 1);
+    return d.getUTCDate();
+  };
+  // بداية الصيفي: آخر جمعة أبريل 00:00 محلي (+2) = الخميس 22:00 UTC.
+  const dstStart = Date.UTC(year, 3, lastWeekdayUtc(3, 5) - 1, 22, 0);
+  // نهاية الصيفي: آخر خميس أكتوبر 24:00 محلي (+3) = الخميس 21:00 UTC.
+  const dstEnd = Date.UTC(year, 9, lastWeekdayUtc(9, 4), 21, 0);
+  const t = date.getTime();
+  return t >= dstStart && t < dstEnd ? 3 : 2;
+}
 function cairoMinutes(date = new Date()) {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  }).formatToParts(date);
-  const hour = Number(parts.find((x) => x.type === 'hour')?.value || 0) % 24;
-  const minute = Number(parts.find((x) => x.type === 'minute')?.value || 0);
-  return hour * 60 + minute;
+  const utc = date.getUTCHours() * 60 + date.getUTCMinutes();
+  return (utc + cairoOffsetHours(date) * 60) % (24 * 60);
 }
 function cairoDateKey(date = new Date()) {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).format(date);
+  const shifted = new Date(date.getTime() + cairoOffsetHours(date) * 3600000);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())}`;
 }
 function isShopOpenAt(shop, date = new Date()) {
   if (!shop) return false;
@@ -195,7 +209,7 @@ function shopWithRating(shop, now = new Date()) {
 }
 
 function listShops({ categoryId, sort, delivery } = {}) {
-  let list = shops.map(shopWithRating);
+  let list = shops.map((shop) => shopWithRating(shop)); // map كانت بتمرر الـ index مكان الوقت
   if (categoryId) list = list.filter((s) => s.categoryId === Number(categoryId));
   if (delivery === 'true' || delivery === true) list = list.filter((s) => s.delivery);
   if (delivery === 'false' || delivery === false) list = list.filter((s) => !s.delivery);

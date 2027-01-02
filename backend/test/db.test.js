@@ -171,3 +171,65 @@ test('fast auth: login persists nothing, register persists only the user', async
   assert.match(writes[0].sql, /INSERT INTO users/);
   db._resetForTests();
 });
+
+test('order save: explicit ids (TiDB rejects AUTO_INCREMENT alter), dup id retries with MAX+1', async () => {
+  const queries = [];
+  let orderInsertAttempts = 0;
+  const conn = {
+    async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
+    async query(sql, params) {
+      const q = String(sql);
+      queries.push({ sql: q, params });
+      if (/FROM shops WHERE id=\? FOR UPDATE/.test(q)) {
+        return [[{ id: 1, is_open: 1, opening_time: '00:00', closing_time: '00:00', delivery_fee: 15 }]];
+      }
+      if (/MAX\(id\).*FROM orders/.test(q)) return [[{ nextId: 41 }]];
+      if (/MAX\(id\).*FROM notifications/.test(q)) return [[{ nextId: 101 }]];
+      if (/INSERT INTO orders/.test(q)) {
+        orderInsertAttempts++;
+        // أول محاولة: نسخة تانية خدت نفس الرقم.
+        if (orderInsertAttempts === 1) {
+          const e = new Error("Duplicate entry '14' for key 'PRIMARY'");
+          e.code = 'ER_DUP_ENTRY'; e.errno = 1062; throw e;
+        }
+        return [{ affectedRows: 1 }];
+      }
+      return [{ affectedRows: 1 }];
+    },
+  };
+  const fakePool = {
+    async query(sql, params) {
+      const q = String(sql);
+      queries.push({ sql: q, params });
+      if (/FROM categories/.test(q)) return [[{ id: 1, name: 'سوبر ماركت', icon: 'cart', image_url: null, delivery: 1 }]];
+      if (/FROM shops/.test(q)) return [[{ id: 1, category_id: 1, owner_id: 2, name: 'سوبر ماركت النور', description: '', phone: '01000000000', image_url: null, delivery: 1, is_open: 1, opening_time: '00:00', closing_time: '00:00', area: '', eta_minutes: 30, delivery_fee: 15, lat: 30.3042, lng: 30.9845 }]];
+      if (/information_schema/.test(q)) return [[{ t: 'orders', c: 'id' }]];
+      return [[]];
+    },
+    async getConnection() { return conn; },
+  };
+  db._resetForTests();
+  await db.init({ pool: fakePool });
+  if (!store.products.some((p) => p.id === 1)) {
+    store.products.push({ id: 1, shopId: 1, name: 'سكر 1 كيلو', price: 35, imageUrl: null });
+  }
+  const order = store.createOrder({
+    shopId: 1, customerName: 'زياد', customerPhone: '01011111111',
+    address: 'شارع الجلاء اشمون', customerLat: 30.3025, customerLng: 30.9835,
+    items: [{ productId: 1, quantity: 1 }],
+  }, 10);
+  const notifications = [{ id: 7, userId: 2, phone: '01000000000', shopId: 1, orderId: order.id, type: 'new_order', title: 'طلب توصيل جديد', body: `طلب رقم ${order.id}`, status: 'pending' }];
+  queries.length = 0;
+  assert.equal(await db.insertOrderAtomic(order, notifications), true);
+  assert.equal(orderInsertAttempts, 2, 'retried after duplicate id');
+  assert.equal(order.id, 41, 'order id recomputed from MAX(id)+1');
+  assert.equal(notifications[0].id, 101);
+  assert.equal(notifications[0].orderId, 41);
+  const orderInserts = queries.filter((q) => /INSERT INTO orders/.test(q.sql));
+  assert.match(orderInserts[0].sql, /INSERT INTO orders \(id,/);
+  assert.equal(orderInserts[1].params[0], 41, 'explicit id sent, no AUTO_INCREMENT reliance');
+  const notifInsert = queries.find((q) => /INSERT INTO notifications/.test(q.sql));
+  assert.match(notifInsert.sql, /INSERT INTO notifications \(id,/);
+  assert.equal(notifInsert.params[0], 101);
+  db._resetForTests();
+});
