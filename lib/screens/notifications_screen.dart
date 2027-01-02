@@ -45,6 +45,36 @@ class _State extends State<NotificationsScreen> {
     super.dispose();
   }
 
+  String _hideOrderNumber(String value) => value
+      .replaceAll(RegExp(r'الدليفري قبل طلبك رقم \d+'), 'الدليفري قبل طلبك')
+      .replaceAll(RegExp(r'طلبك رقم \d+\s*'), 'طلبك ')
+      .replaceAll(RegExp(r'طلب رقم \d+'), 'طلبك')
+      .replaceAll(RegExp(r'رقم الطلب\s*#?AS-?\d+', caseSensitive: false), 'طلبك')
+      .replaceAll(RegExp(r'#AS-\d+', caseSensitive: false), '')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+
+  String _displayTitle(AppNotification item) {
+    if (!(Api.currentUser.value?.isUser ?? false)) return item.title;
+    if (item.type == 'order_status') {
+      return switch (item.status) {
+        'pending' => 'طلبك مستني دليفري يقبله',
+        'accepted' => 'الدليفري قبل طلبك',
+        'preparing' => 'الدليفري بيستلم طلبك',
+        'out_for_delivery' => 'طلبك خرج للتوصيل',
+        'delivered' => 'طلبك تم توصيله',
+        'rejected' => 'طلبك اترفض أو غير متوفر',
+        _ => _hideOrderNumber(item.title),
+      };
+    }
+    return _hideOrderNumber(item.title);
+  }
+
+  String _displayBody(AppNotification item) =>
+      (Api.currentUser.value?.isUser ?? false)
+          ? _hideOrderNumber(item.body)
+          : item.body;
+
   Future<void> _refresh() async {
     setState(() => _future = Api.notifications());
     await _future;
@@ -180,7 +210,7 @@ class _State extends State<NotificationsScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  item.title,
+                                  _displayTitle(item),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
@@ -190,10 +220,10 @@ class _State extends State<NotificationsScreen> {
                                     color: kInk,
                                   ),
                                 ),
-                                if (item.body.isNotEmpty) ...[
+                                if (_displayBody(item).isNotEmpty) ...[
                                   const SizedBox(height: 3),
                                   Text(
-                                    item.body,
+                                    _displayBody(item),
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(color: kMuted, height: 1.45),

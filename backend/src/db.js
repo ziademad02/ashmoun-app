@@ -545,7 +545,6 @@ async function insertOrderAtomic(order, notificationList = []) {
       for (const n of notificationList) {
         n.orderId = order.id;
         n.body = String(n.body || '').replace(/طلب رقم \d+/, `طلب رقم ${order.id}`);
-        n.title = String(n.title || '').replace(/طلبك رقم \d+/, `طلبك رقم ${order.id}`);
         await conn.query(
           'INSERT INTO notifications (id,user_id,phone,shop_id,order_id,type,title,body,status,read_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
           [n.id, n.userId || null, n.phone || '', n.shopId || null, n.orderId, n.type, n.title, n.body, n.status || null, null]);

@@ -767,6 +767,36 @@ const ORDER_STATUS_AR = {
   delivered: 'تم توصيله',
   rejected: 'اترفض أو غير متوفر',
 };
+// العميل ما يشوفش رقم الطلب العام؛ الرقم للإدارة والدليفري وصاحب المحل بس.
+const CUSTOMER_ORDER_TITLE_AR = {
+  pending: 'طلبك مستني دليفري يقبله',
+  accepted: 'الدليفري قبل طلبك',
+  preparing: 'الدليفري بيستلم طلبك',
+  out_for_delivery: 'طلبك خرج للتوصيل',
+  delivered: 'طلبك تم توصيله',
+  rejected: 'طلبك اترفض أو غير متوفر',
+};
+function hideOrderNumberForCustomer(value) {
+  return String(value || '')
+    .replace(/الدليفري قبل طلبك رقم \d+/g, 'الدليفري قبل طلبك')
+    .replace(/طلبك رقم \d+\s*/g, 'طلبك ')
+    .replace(/طلب رقم \d+/g, 'طلبك')
+    .replace(/رقم الطلب\s*#?AS-?\d+/gi, 'طلبك')
+    .replace(/#AS-\d+/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+function publicNotificationForUser(notification, user) {
+  if (!notification || !user || user.role !== 'user') return notification;
+  const title = notification.type === 'order_status' && CUSTOMER_ORDER_TITLE_AR[notification.status]
+    ? CUSTOMER_ORDER_TITLE_AR[notification.status]
+    : hideOrderNumberForCustomer(notification.title);
+  return {
+    ...notification,
+    title,
+    body: hideOrderNumberForCustomer(notification.body),
+  };
+}
 const normalizePhoneDigits = (v) => {
   let d = String(v || '').replace(/[٠-٩]/g, (x) => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/[^0-9]/g, '');
   if (d.startsWith('20') && d.length === 12) d = `0${d.slice(2)}`;
@@ -816,7 +846,7 @@ function notifyDeliveryClaim(order, ownerUser = null) {
   const created = [createNotification({
     userId: order.customerUserId, phone: order.customerPhone,
     shopId: order.shopId, orderId: order.id, type: 'order_status',
-    title: `الدليفري قبل طلبك رقم ${order.id}`,
+    title: 'الدليفري قبل طلبك',
     body: `${order.deliveryName || 'الدليفري'} رايح ${order.shopName} يستلم طلبك`,
     status: order.status,
   })];
@@ -836,7 +866,7 @@ function notifyOrderStatus(order, customerUser = null) {
     shopId: order.shopId,
     orderId: order.id,
     type: 'order_status',
-    title: `طلبك رقم ${order.id} ${ORDER_STATUS_AR[order.status] || order.status}`,
+    title: CUSTOMER_ORDER_TITLE_AR[order.status] || `طلبك ${ORDER_STATUS_AR[order.status] || order.status}`,
     body: `${order.shopName}${order.total != null ? ` • الإجمالي ${order.total} ج` : ''}`,
     status: order.status,
   });
@@ -861,7 +891,8 @@ function listNotifications(user, { unreadOnly = false, limit = 100 } = {}) {
     .filter((n) => notificationBelongsTo(n, user))
     .filter((n) => !unreadOnly || !n.readAt)
     .sort((a, b) => b.id - a.id)
-    .slice(0, Math.min(200, Math.max(1, Number(limit) || 100)));
+    .slice(0, Math.min(200, Math.max(1, Number(limit) || 100)))
+    .map((n) => publicNotificationForUser(n, user));
 }
 function markNotificationRead(user, id) {
   const notification = notifications.find((n) => n.id === Number(id));
@@ -871,7 +902,7 @@ function markNotificationRead(user, id) {
     throw err;
   }
   if (!notification.readAt) notification.readAt = new Date().toISOString();
-  return notification;
+  return publicNotificationForUser(notification, user);
 }
 function markAllNotificationsRead(user) {
   let count = 0;
@@ -1070,6 +1101,7 @@ module.exports = {
   notifyDeliveryClaim,
   notifyOrderStatus,
   listNotifications,
+  publicNotificationForUser,
   markNotificationRead,
   markAllNotificationsRead,
   ORDER_STATUS_AR,

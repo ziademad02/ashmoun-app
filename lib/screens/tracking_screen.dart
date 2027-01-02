@@ -119,7 +119,7 @@ class _State extends State<TrackingScreen> {
     final canCall = order != null && status != 'rejected' && status != 'delivered';
     return Scaffold(
       appBar: AppBar(
-        title: Text('متابعة الطلب رقم ${widget.orderId}',
+        title: const Text('متابعة طلبك',
             maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
       body: Column(
@@ -401,10 +401,6 @@ class _State extends State<TrackingScreen> {
                 Text(subtitle,
                     style: const TextStyle(
                         color: kMuted, height: 1.55, fontSize: 13.5)),
-                const SizedBox(height: 8),
-                Text('رقم الطلب #AS-${widget.orderId}',
-                    style: const TextStyle(
-                        color: kGreenDark, fontWeight: FontWeight.w800)),
               ],
             ),
           ),

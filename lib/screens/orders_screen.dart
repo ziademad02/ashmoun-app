@@ -146,7 +146,11 @@ class _State extends State<OrdersScreen> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'طلب رقم ${order.id}',
+                          order.displayAddress.isEmpty
+                              ? 'طلب توصيل'
+                              : order.displayAddress,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],
